@@ -1,5 +1,5 @@
 // Castle sandbox: the ready-made starting maps (a cliff-top castle above a river, and on the Large table a hill castle
-// with two rings of walls), built only from the same cells and parts you place by hand.
+// with two rings of walls, and an elven castle between two waterfalls), built only from the same cells and parts you place by hand.
 import * as THREE from 'three';
 import { HX, HZ, vn, fbm, rr, rnd, reseed } from './parts.js';
 import { NX, NZ } from './land.js';
@@ -125,5 +125,53 @@ export function hillCastle(presets) {
     spots.push([x, z]); put(rnd() < (z < 4 ? .72 : .35) ? 'pine' : 'oak', +x.toFixed(2), +z.toFixed(2), { r: +(rnd() * 24).toFixed(1), s: +rr(.72, 1.15).toFixed(2) });
   }
   for (let i = 0; i < 1100; i++) { const x = rr(-HX + 1, HX - 1), z = rr(-HZ + 1, HZ - 1), b = outer(x, z), foot = b > 4.6 && b < 7 && (x < -14 || (z > 12 && x < 22)); if (b < 3 || wet(x, z) < 2.6 || roadNear(x, z, ramp)[0] < 2 || roadNear(x, z, lane)[0] < 2 || rnd() > (foot ? .8 : .05)) continue; put('rock', +x.toFixed(2), +z.toFixed(2), { r: +(rnd() * 24).toFixed(1), s: +(foot ? rr(.15, .5) : rr(.1, .3)).toFixed(2) }); }
+  return { grid: g, objs };
+}
+
+// ---------- the elven valley ----------
+/* A river falls twice: from the cliffs behind onto a terrace, and from the terrace into the valley. The castle stands on the right
+   bank, the halls among tall trees on the left one, with an arched bridge between them. */
+const FAIR = [[25, -.8], [25, -7.2], [20.5, -13.6], [4.4, -13.8], [3.6, 3.2], [12.5, 5.6], [21.6, 4]], SIDE = [3.95, -5];
+
+export function elvenValley(presets) {
+  reseed(9);
+  const ROCK = 14, STEP = 7, LOW = 2, E = 2;
+  const river = path(140, [[-9, 0, -30], [-6, 0, -23], [-4.4, 0, -17], [-4.2, 0, -9], [-4, 0, 0], [-4.4, 0, 9], [-7, 0, 14.5], [-16, 0, 19], [-27, 0, 18], [-40, 0, 20]]), wet = (x, z) => roadNear(x, z, river)[0];
+  const road = path(120, [[17, 7, -4], [26, 7, -4], [29.4, 6.7, -2.6], [31.4, 5.6, 2], [30, 4, 8], [25, 2.6, 12.4], [17, 2, 15.6], [9, 2, 19], [5, 2, 24], [4, 2, 30]]), lane = path(60, [[-11, 7, -5], [-14, 7, -2.4], [-19, 7, -1], [-25, 7, -3.4], [-29, 7, -7]]);
+  const N = NX * NZ, g = { lev: new Uint8Array(N).fill(LOW), wat: new Uint8Array(N), ford: new Uint8Array(N), surf: new Uint8Array(N) }, objs = [];
+  let id = 1; const add = o => { o.id = id++; objs.push(o); return o; }, ring = (x, z) => polyDist(x, z, FAIR);
+  const back = (x, z) => -17.6 + (fbm(x * .16 + 4, 2) - .5) * 5 * Math.min(1, Math.abs(x + 4.4) / 8) - z;                       // above 0: up on the cliffs
+  const front = x => 8 + (fbm(x * .15, 7) - .5) * 4 * Math.min(1, Math.abs(x + 4.4) / 7) - Math.max(0, -x - 24) * .3;            // where the terrace on the left ends
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const c = j * NX + i, x = i - HX + .5, z = j - HZ + .5, rough = (fbm(x * .3, z * .3) - .5) * 1.4, t = ring(x, z) - 3 - rough, b = back(x, z), [rd, ry] = roadNear(x, z, road), wd = wet(x, z), left = x < 1 && z < front(x);
+    let y = b > 0 ? ROCK : b > -1 && x > 7 ? 11 : left || t < 0 ? STEP : x < 11 ? (t < 1.2 ? 4 : LOW) : Math.max(LOW, STEP - Math.ceil(t / 1.6));   // sheer near the falls, steps on the right where an army can climb
+    if (y === LOW && z > 9) y += Math.floor(2.6 * Math.max(0, fbm(x * .09 + 9, z * .09 + 3) - .5) * 2.4);
+    if (b < 0 && rd < 1.8 && ring(x, z) > 1.2) y = Math.round(ry); if (rd < 1.15 || (roadNear(x, z, lane)[0] < .9 && left)) g.surf[c] = 1; if (ring(x, z) < .3) g.surf[c] = 4;
+    if (wd < 2.4 || Math.hypot(x + 4.3, z + 14.8) < 3.3 || Math.hypot(x + 4.8, z - 11.4) < 4.3) { const W = b > 0 ? ROCK : z < front(x) && z < 9 ? STEP : LOW; g.wat[c] = W; y = W - 1; g.surf[c] = 0; }
+    g.lev[c] = y;
+  }
+  const put = (t, x, z, o = {}) => add({ t, x, z, r: 0, ...o }), walls = [];
+  const preset = (name, x, z, r = 0) => { const map = {}; presets[name](x, z, r, E).forEach((o, i) => { const on = o.on; o = { ...o }; if (on) o.on = map[on]; map[i + 1] = add(o).id; }); };
+  for (let i = 1; i < FAIR.length; i++) {
+    const a = FAIR[i], b = FAIR[(i + 1) % FAIR.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, wall = (p, q) => walls.push(put('wall', +p[0].toFixed(2), +p[1].toFixed(2), { x2: +q[0].toFixed(2), z2: +q[1].toFixed(2), m: E }));
+    if (i === 3) { wall(a, [SIDE[0] - dx * 1.9, SIDE[1] - dz * 1.9]); wall([SIDE[0] + dx * 1.9, SIDE[1] + dz * 1.9], b); } else wall(a, b);
+  }
+  preset('gatehouse', 25, -4, 6); { const q = put('gate', ...SIDE, { r: 18, m: E }); put('battle', ...SIDE, { r: 18, m: E, on: q.id }); }
+  FAIR.forEach((p, i) => i > 1 && preset(i === 5 || i === 6 ? 'watchtower' : 'roundtower', ...p)); preset('keep', 12.6, -7.6);
+  put('bridge', -9.2, -5, { x2: 1.6, z2: -5, m: E }); put('bridge', -9.6, -22, { x2: -1.6, z2: -22, m: E });
+  put('elfhouse', 8, .4, { r: 12 }); put('pavilion', 18.4, -.2); put('well', 19, -9.6);
+  // the left bank, the cliffs above and the valley below
+  put('elfhall', -20, -7.6, { r: .6 }); [[-13, -10.6, 3], [-27.4, -11, 1], [-29.6, -2.4, 6], [-14.6, 2.4, 11], [-23, 3, 13]].forEach(([x, z, r]) => put('elfhouse', x, z, { r })); put('pavilion', -9.6, 4.6);
+  put('pavilion', -13.4, -22); put('elfhouse', 13, 20.6, { r: 11 }); put('elfhouse', 1.4, 20.4, { r: 15 }); preset('roundtower', 5.4, -22.4);
+  [[28, -6.7], [28, -1.3], [-9.8, -6.9], [-9.8, -3.1], [22.6, 15.4], [12, 15.8]].forEach(([x, z]) => put('torch', x, z)); [[-16, -4.6], [-24.4, -4.6], [-11.6, 3.4], [15.4, 1.6], [7.4, -5], [3.4, 22.4], [-11.4, -21]].forEach(([x, z]) => put('lantern', x, z)); [[17.8, -4.6], [7.2, -10.4]].forEach(([x, z]) => put('brazier', x, z));
+  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 6) put('torch', w.x + dx * .5 + nx * .64, w.z + dz * .5 + nz * .64, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (Math.PI / 12) }); }
+  const level = (x, z) => { const q = (a, b) => g.lev[Math.min(NZ - 1, Math.max(0, Math.floor(z + HZ + b))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x + HX + a)))], l = q(0, 0); return q(.7, 0) === l && q(-.7, 0) === l && q(0, .7) === l && q(0, -.7) === l; };
+  const far = { elfhall: 4.6, bridge: 0 }, clear = (x, z) => ring(x, z) > 4.6 && wet(x, z) > 3.6 && Math.hypot(x + 4.8, z - 11.4) > 5.2 && !(x > -25.5 && x < -13.5 && z > -5 && z < 5.4) && roadNear(x, z, road)[0] > 2.6 && roadNear(x, z, lane)[0] > 1.8 && !objs.some(o => o.t === 'bridge' ? Math.abs(o.z - z) < 2.4 && x > o.x - 2.5 && x < o.x2 + 2.5 : o.t !== 'wall' && Math.hypot(o.x - x, o.z - z) < (far[o.t] || 2.9)), spots = [];
+  for (let i = 0; i < 5200 && spots.length < 190; i++) {
+    const x = rr(-HX + 1.4, HX - 1.4), z = rr(-HZ + 1.4, HZ - 1.4), army = x > -2 && z > 8, grove = x < -7 && z < front(x) - 1, high = back(x, z) > .8, tall = rnd() < (grove ? .8 : high ? .4 : .2);
+    if (rnd() > (army ? .05 : grove ? .8 : high ? .6 : .4) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (tall && p[2] ? 2.3 : 1.25)) || !clear(x, z) || !level(x, z)) continue;
+    spots.push([x, z, tall]); put(tall ? 'tall' : high && rnd() < .7 ? 'pine' : 'oak', +x.toFixed(2), +z.toFixed(2), { r: +(rnd() * 24).toFixed(1), s: +(tall ? rr(.7, 1.12) : rr(.72, 1.1)).toFixed(2) });
+  }
+  for (let i = 0; i < 900; i++) { const x = rr(-HX + 1, HX - 1), z = rr(-HZ + 1, HZ - 1), foot = z > front(x) + .8 && z < front(x) + 3 && x < 9; if (ring(x, z) < 3.4 || wet(x, z) < 2.7 || Math.hypot(x + 4.8, z - 11.4) < 4.6 || roadNear(x, z, road)[0] < 1.9 || rnd() > (foot ? .8 : .05)) continue; put('rock', +x.toFixed(2), +z.toFixed(2), { r: +(rnd() * 24).toFixed(1), s: +(foot ? rr(.15, .5) : rr(.1, .3)).toFixed(2) }); }
   return { grid: g, objs };
 }

@@ -75,30 +75,64 @@ export const edge = new THREE.Mesh(edgeGeo, new THREE.MeshStandardMaterial({ ver
 // water: poured resin, with painted white falls where it drops
 const waterMat = enhance(new THREE.MeshPhysicalMaterial({ roughness: .12, clearcoat: 1, clearcoatRoughness: .08, transparent: true, opacity: .9, side: THREE.DoubleSide }), {
   clean: 1, vary: 'attribute float edge; varying float vE;', pass: 'vE=edge;', fragVary: 'varying float vE;', bump: ['.1', '1.6'],
-  colour: `{ float n=f3(vec3(vW.x*1.1,vW.y*.6,vW.z*1.7)); vec3 w=mix(S(84.,124.,112.),S(38.,78.,80.),smoothstep(.45,1.,vE+(n-.5)*.4));
-    float foam=smoothstep(.62,.8,n+smoothstep(.85,.35,vE)*.3); float fall=step(vE,-.5); foam=mix(foam,smoothstep(.25,.6,f3(vec3(vW.x*4.,vW.y*.7,vW.z*4.))),fall);
-    diffuseColor.rgb=mix(w,S(214.,222.,212.),foam*mix(.65,.9,fall)); }` });
+  colour: `{ float n=f3(vec3(vW.x*1.1,vW.y*.6,vW.z*1.7)); vec3 w=mix(S(84.,124.,112.),S(38.,78.,80.),smoothstep(.45,1.,vE+(n-.5)*.4)); w=mix(w,S(120.,160.,156.),step(vE,-.5));
+    float foam=smoothstep(.62,.8,n+smoothstep(.85,.35,vE)*.3+smoothstep(.2,0.,vE)*.22); float fall=step(vE,-.5); float veil=f3(vec3(vW.x*5.5,vW.y*.3,vW.z*5.5))*.6+f3(vec3(vW.x*13.+3.,vW.y*.55,vW.z*13.))*.5; foam=mix(foam,smoothstep(.36,.66,veil+smoothstep(-1.6,-2.,vE)*.3-smoothstep(-1.15,-1.,vE)*.35),fall);
+    diffuseColor.rgb=mix(w,S(214.,222.,212.),foam*mix(.65,.92,fall)); }` });
 export const water = new THREE.Mesh(new THREE.BufferGeometry(), waterMat); water.receiveShadow = true; water.frustumCulled = false;
+// foam and spray where a fall lands: white cotton-wool balls
+const spray = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), enhance(new THREE.MeshStandardMaterial({ color: 0xeef3f0, roughness: 1, emissive: 0x2c3433 }), { clean: 1 }), 1500); spray.frustumCulled = false; spray.receiveShadow = true; spray.count = 0; water.add(spray);
+/* Falls: one curved sheet per run of falling edges. Each corner has one profile, shared by the edges that meet there, that
+   follows the rock on its way down, so there are no gaps and no stone pokes through. */
+const DROPS = 9, spot = new THREE.Matrix4();
+function falls(list, sheet, foot) {
+  const ends = new Map(), key = (x, z, y) => x + ',' + z + ',' + y; let n = 0;
+  for (const f of list) for (const [x, z] of [f.a, f.b]) { const k = key(x, z, f.y), e = ends.get(k) || { x, z, dx: 0, dz: 0, n: 0 }; e.dx += f.dx; e.dz += f.dz; e.n++; ends.set(k, e); }
+  const line = (x, z, dx, dz, y, low, out) => {
+    const l = Math.hypot(dx, dz) || 1, p = []; dx /= l; dz /= l; let s = 0; const drop = y - low; p.push([x - dx * .12, y + .012, z - dz * .12, -1]);   // tucked over the edge of the water above
+    for (let k = 0; k < DROPS; k++) { const t = k / (DROPS - 1), Y = y - drop * t * (.35 + .65 * t); while (s < 1.3 && heightAt(x + dx * s, z + dz * s) > Y - .02) s += .08; const d = s >= 1.3 ? -.15 /* solid rock this way: stay hidden in it */ : Math.max(s + out, (.05 + .34 * Math.sqrt(t) * Math.min(1, drop / 3)) * (out > 0 ? 1 : .3)); p.push([x + dx * d, Y, z + dz * d, -1 - t]); } return p;
+  };
+  for (const f of list) {
+    const E = [f.a, f.b].map(([x, z]) => ends.get(key(x, z, f.y))), ux = f.b[0] - f.a[0], uz = f.b[1] - f.a[1], L = [], S = 4;
+    for (let i = 0; i <= S; i++) {
+      const u = i / S, e = i === 0 ? E[0] : i === S ? E[1] : null, lone = e && e.n < 2, v = lone ? u + (i ? .16 : -.16) : u, wa = 1 - u;
+      L.push(line(f.a[0] + ux * v, f.a[1] + uz * v, e ? e.dx : E[0].dx * wa / E[0].n + E[1].dx * u / E[1].n, e ? e.dz : E[0].dz * wa / E[0].n + E[1].dz * u / E[1].n, f.y, f.low, lone ? -.1 : .1 + .05 * Math.sin((f.a[0] + ux * u) * 5 + (f.a[1] + uz * u) * 7)));
+    }
+    for (let i = 0; i < S; i++) for (let k = 0; k < DROPS; k++) sheet(L[i][k], L[i][k + 1], L[i + 1][k + 1], L[i + 1][k]);
+    const drop = f.y - f.low; if (drop < 1.2 || !f.wet) continue;
+    for (const q of [L[1][DROPS], L[3][DROPS]]) for (const a of [0, 1]) for (const b of [0, 1]) foot.add((Math.floor(q[0]) + a) + ',' + (Math.floor(q[2]) + b));
+    for (let i = 0; i < 6 + Math.min(8, drop); i++) { // the same balls every time, so nothing jumps when the land is redrawn
+      if (n >= 1500) break; const q = Math.abs(Math.sin(f.a[0] * 12.9 + f.a[1] * 78.2 + i * 37.7) * 43758.5) % 1, r = q * 17 % 1, b = L[i % 5][DROPS], s = (.07 + .13 * r * r) * Math.min(1.5, .8 + drop / 14), o = q * q * .9;
+      spot.makeScale(s * 1.2, s * .7, s * 1.2).setPosition(b[0] + f.dx * o + (r - .5) * .5 * (uz ? 0 : 1), f.low + s * .1 + (o < .2 ? r * .35 * Math.min(1, drop / 5) : 0), b[2] + f.dz * o + (r - .5) * .5 * (uz ? 1 : 0)); spray.setMatrixAt(n++, spot);
+    }
+  }
+  spray.count = n; spray.instanceMatrix.needsUpdate = true;
+}
 
 function buildWater() {
   const { lev, wat } = grid, p = [], n = [], e = [];
   const quad = (a, b, c, d, nn, ee) => { for (const [q, k] of [[a, 0], [b, 1], [c, 2], [a, 0], [c, 2], [d, 3]]) { p.push(...q); n.push(...nn); e.push(ee[k]); } };
   const isW = (i, j) => i < 0 || j < 0 || i >= NX || j >= NZ ? wat[cell(i, j)] : wat[j * NX + i];
-  const corner = (i, j) => ((isW(i - 1, j - 1) ? 1 : 0) + (isW(i, j - 1) ? 1 : 0) + (isW(i - 1, j) ? 1 : 0) + (isW(i, j) ? 1 : 0)) / 4;
+  const corner = (i, j) => ((isW(i - 1, j - 1) ? 1 : 0) + (isW(i, j - 1) ? 1 : 0) + (isW(i - 1, j) ? 1 : 0) + (isW(i, j) ? 1 : 0)) / 4, drops = [];
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const c = j * NX + i, x = i - HX, z = j - HZ; let W = wat[c];
     if (!W) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { if (i + a < 0 || j + b < 0 || i + a >= NX || j + b >= NZ) continue; const q = wat[(j + b) * NX + i + a]; if (q && q <= lev[c] && q > W) W = q; }
     if (!W) continue;
-    const y = waterY(W), x0 = i ? x : x + .03, x1 = i < NX - 1 ? x + 1 : x + .97, z0 = j ? z : z + .03, z1 = j < NZ - 1 ? z + 1 : z + .97;
+    // the strip under a dry bank stops short of a cliff, so it never sticks out into the air
+    const dry = !wat[c], cut = (a, b) => dry && i + a >= 0 && j + b >= 0 && i + a < NX && j + b < NZ && lev[(j + b) * NX + i + a] < W - 1.5 ? .7 : 0;
+    const y = waterY(W), x0 = (i ? x : x + .03) + cut(-1, 0), x1 = (i < NX - 1 ? x + 1 : x + .97) - cut(1, 0), z0 = (j ? z : z + .03) + cut(0, -1), z1 = (j < NZ - 1 ? z + 1 : z + .97) - cut(0, 1);
     quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0], [corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)]);
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const out = i + a < 0 || j + b < 0 || i + a >= NX || j + b >= NZ; let low;
       if (out) low = lev[c] - .3; else { if (!wat[c]) continue; const q = (j + b) * NX + i + a; low = wat[q] ? waterY(wat[q]) : lev[q] < W ? lev[q] : y; }
       if (low >= y) continue;
-      const X = a > 0 ? x1 : x0, Z = b > 0 ? z1 : z0, A = a ? [X, z0] : [x0, Z], B = a ? [X, z1] : [x1, Z], k = out ? [1, 1, 1, 1] : [-1, -1, -1, -1], off = out ? 0 : .04;
-      quad([A[0] + a * off, y, A[1] + b * off], [A[0] + a * off * 3, low, A[1] + b * off * 3], [B[0] + a * off * 3, low, B[1] + b * off * 3], [B[0] + a * off, y, B[1] + b * off], [a, 0, b], k);
+      if (!out) { drops.push({ a: a ? [x + (a > 0), z] : [x, z + (b > 0)], b: a ? [x + (a > 0), z + 1] : [x + 1, z + (b > 0)], dx: a, dz: b, y, low, wet: wat[(j + b) * NX + i + a] }); continue; }
+      const X = a > 0 ? x1 : x0, Z = b > 0 ? z1 : z0, A = a ? [X, z0] : [x0, Z], B = a ? [X, z1] : [x1, Z], k = [1, 1, 1, 1];
+      quad([A[0], y, A[1]], [A[0], low, A[1]], [B[0], low, B[1]], [B[0], y, B[1]], [a, 0, b], k);
     }
   }
+  const foot = new Set(), v = new THREE.Vector3(), w = new THREE.Vector3(), tops = p.length / 3;
+  falls(drops, (a, b, c, d) => { v.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]).cross(w.set(d[0] - b[0], d[1] - b[1], d[2] - b[2])).normalize(); quad(a.slice(0, 3), b.slice(0, 3), c.slice(0, 3), d.slice(0, 3), [v.x, v.y, v.z], [a[3], b[3], c[3], d[3]]); }, foot);
+  if (foot.size) for (let k = 0; k < tops; k++) if (n[k * 3 + 1] && foot.has(Math.round(p[k * 3]) + ',' + Math.round(p[k * 3 + 2]))) e[k] = 0;   // white water at the foot
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('edge', new THREE.Float32BufferAttribute(e, 1));
   water.geometry.dispose(); water.geometry = g; water.visible = p.length > 0;
 }

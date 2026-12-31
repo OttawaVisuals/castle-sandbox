@@ -1,12 +1,13 @@
 // Castle sandbox: where soldiers can walk, and the way there.
 // The map as half-unit squares on two levels: 0 = the ground, 1 = what you walk on top of
 // (bridge decks, gate passages, stairs, wall walks). Square k is on the ground, k + N is the one above it.
-import { HX, HZ, SIZE, WALL_H } from './parts.js';
+import { HX, HZ, ARCH, SIZE, WALL_H } from './parts.js';
 import { NX, NZ, grid, heightAt, topAt } from './land.js';
 
 export const W = NX * 2, D = NZ * 2, N = W * D;
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1], DIR = [6, 3, 7, 2, -1, 0, 5, 1, 4], FLOORS = { round: 1, square: 1, keep: 1, gate: 1 };
 const DOOR = 1.15;   // how far in front of a gate's middle its doors are
+const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, pavilion: 1 };
 export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4;
 /* y: height, pace: speed there (0 = closed), cost: what a route pays, link: which neighbours you can step to
    (bits 0-7 on the ground, 8-15 above), comp: squares with the same number can reach each other.
@@ -40,13 +41,13 @@ export function buildNav(w) {
 
   for (const o of w.objs) {
     if (o.t === 'wall') {
-      const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, e0 = o.e0 ? .8 : o.m ? .2 : .7, e1 = o.e1 ? .8 : o.m ? .2 : .7, [lo, hi] = o.m ? [-.9, .65] : [-.85, .95];
+      const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, e0 = o.e0 ? .8 : o.m === 1 ? .2 : .7, e1 = o.e1 ? .8 : o.m === 1 ? .2 : .7, [lo, hi] = o.m === 1 ? [-.9, .65] : [-.85, .95];
       stamp(x, z, a, len / 2 + 1, 1, (k, lx, lz) => { if (lx > -len / 2 - e0 && lx < len / 2 + e1 && lz > lo && lz < hi) close(k); });
-      for (const c of w.wallChunks(o)) { const top = c.y + (o.m ? 2.6 : WALL_H), [p, q] = o.m ? [-.72, .1] : [-.62, .3]; deck(x, z, a, len / 2, 1, WALK, .9, () => top, (lx, lz) => lx >= c.u0 - len / 2 && lx <= c.u1 - len / 2 && lz >= p && lz <= q); }
+      for (const c of w.wallChunks(o)) { const top = c.y + (o.m === 1 ? 2.6 : WALL_H), [p, q] = o.m === 1 ? [-.72, .1] : [-.62, .3]; deck(x, z, a, len / 2, 1, WALK, .9, () => top, (lx, lz) => lx >= c.u0 - len / 2 && lx <= c.u1 - len / 2 && lz >= p && lz <= q); }
     } else if (o.t === 'bridge') {
       const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, ya = topAt(o.x, o.z), yb = topAt(o.x2, o.z2), rise = Math.min(.8, len * .07), f = lx => { const u = Math.min(1, Math.max(0, lx / len + .5)); return ya + (yb - ya) * u + 4 * rise * u * (1 - u) + .12; };
-      const n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, pier = span / 2 - Math.min(span / 2 - .22, 1.6) + .15;
-      stamp(x, z, a, len / 2, 1.5, (k, lx) => { const u = ((lx + len / 2 - .6) % span + span) % span; if (f(lx) - y[k] < 1.6 || (!o.m && Math.min(u, span - u) < pier)) close(k); });
+      let n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, r = Math.min(span / 2 - .22, 1.6); if (o.m === 2) [n, span, r] = ARCH(len); const pier = span / 2 - r + .15;
+      stamp(x, z, a, len / 2, 1.5, (k, lx) => { const u = ((lx + len / 2 - .6) % span + span) % span; if (f(lx) - y[k] < 1.6 || (o.m !== 1 && Math.min(u, span - u) < pier)) close(k); });
       deck(x, z, a, len / 2 + .3, .8, BRIDGE, .95, f);
     } else if (o.on) continue;
     else if (FLOORS[o.t] || o.t === 'ruin') {
@@ -55,10 +56,10 @@ export function buildNav(w) {
       if (c === 'gate') deck(o.x, o.z, a, .65, SIZE.gate[1] + .45, GATE, o.t === 'ruin' ? .6 : 1, () => h);
       if (o.t === 'gate' && o.sh && !o.br) { const s = Math.sin(a), e = Math.cos(a), n = nav.doors.push({ id: o.id, x: o.x + s * DOOR, z: o.z + e * DOOR, y: h, nx: s, nz: e }); stamp(o.x + s * DOOR, o.z + e * DOOR, a, .75, .45, k => { shut[k] = n; }); }
     } else if (o.t === 'stairs') { const h = w.footY(o), a = o.r * w.TURN; stamp(o.x, o.z, a, 2.9, .85, close); deck(o.x, o.z, a, 3, .75, STAIRS, .6, lx => h + Math.min(1, Math.max(0, (lx + 2.8) / 5.6)) * WALL_H); }
-    else if (o.t === 'hall' || o.t === 'cottage' || o.t === 'townhouse') { const b = w.BOX[o.t]; stamp(o.x, o.z, o.r * w.TURN, b[0] + .15, b[2] + .15, close); }
+    else if (HOUSE[o.t]) { const b = w.BOX[o.t]; stamp(o.x, o.z, o.r * w.TURN, b[0] + .15, b[2] + .15, close); }
     else if (o.t === 'rubble') disc(o.x, o.z, 1.1 * (o.s || 1), k => { if (pace[k]) { pace[k] = Math.min(pace[k], .5); like[k] = 1.2; } });
     else if (o.t === 'rock') { if (o.s > .3) disc(o.x, o.z, o.s * .85 + .15, close); }
-    else { const r = { pine: .36, oak: .36, well: .9, brazier: .5, campfire: .7 }[o.t] || .26; disc(o.x, o.z, r + .55, (k, d) => { if (d < r) close(k); else like[k] = Math.max(like[k], 1.3); }); }
+    else { const r = { pine: .36, oak: .36, tall: .5, well: .9, brazier: .5, campfire: .7 }[o.t] || .26; disc(o.x, o.z, r + .55, (k, d) => { if (d < r) close(k); else like[k] = Math.max(like[k], 1.3); }); }
   }
   // towers standing in the way of a wall walk, and ground without headroom under a deck
   for (const p of w.shapes()) if (w.STACK[p.o.t]) { const f = k => { if (kind[k] > GATE && y[k + N] > p.y0 - .4 && y[k + N] < p.y1 - .2) pace[k + N] = 0; }; p.cyl ? disc(p.x, p.z, p.cyl + .1, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .1, f); }
@@ -79,17 +80,17 @@ function each(k, fn) { const m = link[k], g = k % N; for (let q = 0; q < 8; q++)
 /* Cheapest way to `goal` (one square or a list) from everywhere: dist, and next = the square to step to. Stops looking past `limit`.
    jam: extra cost per square, so routes bend around a crowd that is stuck. o.door: what a shut gate costs (nothing = no way
    through), o.side: whose ladders count, o.first: a head start in cost for each goal,
-   o.pass: the number of a gate that is open for them, o.need: squares that matter; it stops a little after the last of them is reached. */
+   o.foot: no ladders, o.pass: the number of a gate that is open for them, o.low: no stairs and wall walks (trolls), o.need: squares that matter; it stops a little after the last of them is reached. */
 const wanted = new Uint8Array(2 * N), heapK = new Float32Array(2 * N * 6), heapV = new Int32Array(2 * N * 6);
 export function field(goal, limit = 1e9, jam, o) {
   const dist = new Float32Array(2 * N).fill(Infinity), next = new Int32Array(2 * N).fill(-1), need = o?.need; let n = 0, left = 0; if (need) { wanted.fill(0); for (const k of need) if (k >= 0 && !wanted[k]) { wanted[k] = 1; left++; } }
   const push = (d, v) => { let i = n++; while (i) { const p = i - 1 >> 1; if (heapK[p] <= d) break; heapK[i] = heapK[p]; heapV[i] = heapV[p]; i = p; } heapK[i] = d; heapV[i] = v; };
-  const list = typeof goal === 'number' ? [goal] : goal, door = o?.door || 0, pass = o?.pass || 0, hops = o && o.side !== undefined && nav.hops.size ? nav.hops : null; list.forEach((g, i) => { const d = o?.first ? o.first[i] : 0; if (d < dist[g]) { dist[g] = d; push(d, g); } });
+  const list = typeof goal === 'number' ? [goal] : goal, door = o?.door || 0, pass = o?.pass || 0, low = !!o?.low, hops = o && o.side !== undefined && nav.hops.size ? nav.hops : null; list.forEach((g, i) => { const d = o?.first ? o.first[i] : 0; if (d < dist[g]) { dist[g] = d; push(d, g); } });
   while (n) {
     const d = heapK[0], k = heapV[0], ld = heapK[--n], lv = heapV[n]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && heapK[c + 1] < heapK[c]) c++; if (heapK[c] >= ld) break; heapK[i] = heapK[c]; heapV[i] = heapV[c]; i = c; } heapK[i] = ld; heapV[i] = lv;
     if (d > dist[k]) continue; if (d > limit) break; if (need && wanted[k] && !--left) limit = Math.min(limit, d + 12);
-    const m = link[k], g = k % N; for (let q = 0; q < 8; q++) { if (!(m >> q & 257)) continue; for (let u = 0; u < 2; u++) { if (!(m >> q + 8 * u & 1)) continue; const G = g + DX[q] + DZ[q] * W, t = G + u * N, bar = u && shut[G] && shut[G] !== pass; if (bar && !door) continue; const e = d + (cost[k] + cost[t] + (jam ? jam[t] : 0)) * (q < 4 ? .25 : .3536) + (bar ? door : 0); if (e < dist[t]) { dist[t] = e; next[t] = k; push(e, t); } } }
-    const h = hops && hops.get(k); if (h) for (const p of h) if (p.s === o.side) { const e = d + p.back + (jam ? jam[p.to] : 0); if (e < dist[p.to]) { dist[p.to] = e; next[p.to] = k; push(e, p.to); } }
+    const m = link[k], g = k % N; for (let q = 0; q < 8; q++) { if (!(m >> q & 257)) continue; for (let u = 0; u < 2; u++) { if (!(m >> q + 8 * u & 1)) continue; const G = g + DX[q] + DZ[q] * W, t = G + u * N, bar = u && shut[G] && shut[G] !== pass; if (bar && !door) continue; if (low && u && kind[G] > GATE) continue; const e = d + (cost[k] + cost[t] + (jam ? jam[t] : 0)) * (q < 4 ? .25 : .3536) + (bar ? door : 0); if (e < dist[t]) { dist[t] = e; next[t] = k; push(e, t); } } }
+    const h = hops && hops.get(k); if (h) for (const p of h) if (p.s === o.side && !(o.foot && p.e)) { const e = d + p.back + (jam ? jam[p.to] : 0); if (e < dist[p.to]) { dist[p.to] = e; next[p.to] = k; push(e, p.to); } }
   }
   return { dist, next };
 }
@@ -114,6 +115,6 @@ export function spread(list, out = new Float32Array(N)) {
 /* For battles: what arrows can hit, and how much room there is around each square on the ground. */
 export function buildTall(w) {
   for (let k = 0; k < N; k++) tall[k] = heightAt(cx(k), cz(k));
-  for (const p of w.shapes()) { const t = p.o.t; if (!w.STACK[t] && !{ wall: 1, hall: 1, cottage: 1, townhouse: 1 }[t]) continue; const top = t === 'wall' ? p.y1 + (p.o.m ? 0 : .75) : p.y1, f = k => { if (top > tall[k]) tall[k] = top; }; p.cyl ? disc(p.x, p.z, p.cyl, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .05, f); }
+  for (const p of w.shapes()) { const t = p.o.t; if (!w.STACK[t] && t !== 'wall' && !HOUSE[t]) continue; const top = t === 'wall' ? p.y1 + (p.o.m === 1 ? 0 : .75) : p.y1, f = k => { if (top > tall[k]) tall[k] = top; }; p.cyl ? disc(p.x, p.z, p.cyl, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .05, f); }
   const shutIn = []; for (let k = 0; k < N; k++) if (!pace[k] && !pace[k + N]) shutIn.push(k); spread(shutIn, room);
 }

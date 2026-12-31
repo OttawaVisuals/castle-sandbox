@@ -5,10 +5,10 @@ import { grid, cellAt, heightAt, inside, waterY } from './land.js';
 import { createEffects } from './effects.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), FLOORS = { round: 1, square: 1, keep: 1, gate: 1 }, STACK = { ...FLOORS, battle: 1, roof: 1, ruin: 1 };
-const HP = { round: 3, square: 3, keep: 4, gate: 3, stairs: 2, hall: 3, townhouse: 2, bridge: 2, wall: 2 };           // boulder hits; anything else falls at the first
+const HP = { round: 3, square: 3, keep: 4, gate: 3, stairs: 2, hall: 3, elfhall: 3, elfhouse: 2, townhouse: 2, bridge: 2, wall: 2 };           // boulder hits; anything else falls at the first
 /* seconds; in a battle fire is slower, so there is time to fight */
-const BURN = { pine: 6, oak: 7, cottage: 13, townhouse: 15, flag: 2.5, banner: 2.5, bridge: 13, wall: 9, stairs: 8, battle: 8, roof: 8, round: 14, square: 14, keep: 16, gate: 15 };   // seconds
-const ALWAYS = { pine: 1, oak: 1, cottage: 1, townhouse: 1, flag: 1, banner: 1 }, LITTER = { rubble: 1, snag: 1, rock: 1, ruin: 1 }, TREE = { pine: 1, oak: 1 };
+const BURN = { pine: 6, oak: 7, tall: 11, cottage: 13, townhouse: 15, flag: 2.5, banner: 2.5, bridge: 13, wall: 9, stairs: 8, battle: 8, roof: 8, round: 14, square: 14, keep: 16, gate: 15 };   // seconds
+const ALWAYS = { pine: 1, oak: 1, tall: 1, cottage: 1, townhouse: 1, flag: 1, banner: 1 }, LITTER = { rubble: 1, snag: 1, rock: 1, ruin: 1 }, TREE = { pine: 1, oak: 1, tall: 1 }, ELF = { elfhall: 3, elfhouse: 1, pavilion: 1 };
 const burns = o => !!BURN[o.t] && (ALWAYS[o.t] || o.m === 1);
 
 export function createDestroy(w) {
@@ -29,14 +29,14 @@ export function createDestroy(w) {
   /* Centre, half sizes and turn of a part, for breaking it up. */
   function body(o) {
     const y = w.footY(o);
-    if (o.t === 'wall' || o.t === 'bridge') { const h = o.t === 'wall' ? (o.m ? 3.6 : WALL_H) : .8; return { x: (o.x + o.x2) / 2, y: y + h / 2, z: (o.z + o.z2) / 2, h: [w.dragLen(o) / 2, h / 2, .6, w.dragAng(o)] }; }
+    if (o.t === 'wall' || o.t === 'bridge') { const h = o.t === 'wall' ? (o.m === 1 ? 3.6 : WALL_H) : .8; return { x: (o.x + o.x2) / 2, y: y + h / 2, z: (o.z + o.z2) / 2, h: [w.dragLen(o) / 2, h / 2, .6, w.dragAng(o)] }; }
     if (STACK[o.t]) { const c = SIZE[w.cls(o)], h = w.partH(o), k = o.t === 'roof' ? .7 : 1; return { x: o.x, y: y + h / 2, z: o.z, h: [c[0] * k, h / 2, c[1] * k, o.r * w.TURN] }; }
     const b = w.BOX[o.t] || [.25, .8, .25], s = o.s || 1; return { x: o.x, y: y + b[1] * s / 2, z: o.z, h: [b[0] * s, b[1] * s / 2, b[2] * s, (o.r || 0) * w.TURN] };
   }
-  const stuff = (o, burnt) => burnt ? 'burnt' : TREE[o.t] ? 'leaf' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' ? 'cloth' : o.t === 'roof' ? (o.m ? 'thatch' : 'slate') : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag'].includes(o.t) ? 'wood' : 'stone';
-  const BITS = { round: 34, square: 32, keep: 54, gate: 48, hall: 46, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10 };
+  const stuff = (o, burnt) => burnt ? 'burnt' : TREE[o.t] ? 'leaf' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag'].includes(o.t) ? 'wood' : 'stone';
+  const BITS = { round: 34, square: 32, keep: 54, gate: 48, hall: 46, elfhall: 56, elfhouse: 34, pavilion: 22, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10, tall: 20 };
   function crumble(o, at, dir, burnt, force = 1) { const n = BITS[o.t] || 5; fx.burst(at.x, at.y, at.z, at.h, stuff(o, burnt), n, dir, force); if (n > 9 && !TREE[o.t]) fx.dust(at.x, at.y - at.h[1], at.z, at.h[0] + .4, Math.min(12, n / 3 | 0), burnt ? 0x55504a : 0xb8a88e); }
-  function litter(x, z, m, s = 1) { if (!inside(x, z) || grid.wat[cellAt(x, z)]) return; if (w.objs.some(o => o.t === 'rubble' && Math.hypot(o.x - x, o.z - z) < 1)) return; w.add({ t: 'rubble', x, z, r: R(0, 24), s: s * R(1.05, 1.4), ...(m && { m: 1 }) }); }
+  function litter(x, z, m, s = 1) { if (!inside(x, z) || grid.wat[cellAt(x, z)]) return; if (w.objs.some(o => o.t === 'rubble' && Math.hypot(o.x - x, o.z - z) < 1)) return; w.add({ t: 'rubble', x, z, r: R(0, 24), s: s * R(1.05, 1.4), ...(m && { m: +m }) }); }
 
   // ---------- breaking ----------
   function family(o) { const l = [o]; for (let i = 0; i < l.length; i++) l.push(...w.kids(l[i])); return l; }
@@ -46,8 +46,9 @@ export function createDestroy(w) {
     const all = family(o), above = all.filter((k, i) => i && (STACK[k.t] || all.some(q => q !== o && STACK[q.t] && q.id === k.on))), at = body(o), cls = STACK[o.t] ? w.cls(o) : 0, fall = above.length ? topple(above, o, dir) : null;
     crumble(o, at, dir, burnt); for (const k of all) if (k !== o && !above.includes(k)) crumble(k, body(k), dir, false);
     w.drop(all); stale = true;
-    if (FLOORS[o.t]) { w.add({ t: 'ruin', c: cls, x: o.x, z: o.z, r: o.r, ...(o.m && { m: 1 }), ...(burnt && { ch: .8 }), ...(o.on && { on: o.on }) }); if (!o.on) for (let i = 0; i < 2; i++) around(o.x, o.z, SIZE[cls][0] + .9, dir, o.m); }
+    if (FLOORS[o.t]) { w.add({ t: 'ruin', c: cls, x: o.x, z: o.z, r: o.r, ...(o.m && { m: o.m }), ...(burnt && { ch: .8 }), ...(o.on && { on: o.on }) }); if (!o.on) for (let i = 0; i < 2; i++) around(o.x, o.z, SIZE[cls][0] + .9, dir, o.m); }
     else if (TREE[o.t]) { if (burnt) w.add({ t: 'snag', x: o.x, z: o.z, r: o.r, s: o.s }); }
+    else if (ELF[o.t]) { const n = ELF[o.t], a = o.r * w.TURN; for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.9; litter(o.x + Math.cos(a) * u, o.z - Math.sin(a) * u, 2, 1.15); } }
     else if (o.t === 'hall' || o.t === 'cottage' || o.t === 'townhouse') { const n = o.t === 'hall' ? 3 : 2, a = o.r * w.TURN; for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.7; litter(o.x + Math.cos(a) * u, o.z - Math.sin(a) * u, burnt, 1.15); } }
     else if (o.t === 'stairs' || o.t === 'well') litter(o.x, o.z, burnt, .8);
     else if (o.t === 'bridge' && grid.wat[cellAt(at.x, at.z)]) fx.splash(at.x, waterY(grid.wat[cellAt(at.x, at.z)]), at.z, 24);
@@ -64,10 +65,10 @@ export function createDestroy(w) {
     w.drop([o]); stale = true; return mid;
   }
   function smashWall(o, dir, burnt) {
-    const len = w.dragLen(o), n = Math.max(1, Math.round(len / 2)), [dx, dz] = [(o.x2 - o.x) / len, (o.z2 - o.z) / len], h = o.m ? 3.6 : WALL_H;
+    const len = w.dragLen(o), n = Math.max(1, Math.round(len / 2)), [dx, dz] = [(o.x2 - o.x) / len, (o.z2 - o.z) / len], h = o.m === 1 ? 3.6 : WALL_H;
     for (let i = 0; i < n; i++) {
       const u = (i + .5) * len / n, x = o.x + dx * u, z = o.z + dz * u, y = Math.max(grid.lev[cellAt(x, z)], w.footY(o));
-      fx.burst(x, y + h / 2, z, [len / n / 2, h / 2, .5, w.dragAng(o)], burnt ? 'burnt' : o.m ? 'wood' : 'stone', Math.min(22, 90 / n | 0), dir); if (i % 2 === 0 || n < 3) fx.dust(x, y, z, 1.2, 6, burnt ? 0x55504a : undefined);
+      fx.burst(x, y + h / 2, z, [len / n / 2, h / 2, .5, w.dragAng(o)], burnt ? 'burnt' : ['stone', 'wood', 'pale'][o.m || 0], Math.min(22, 90 / n | 0), dir); if (i % 2 === 0 || n < 3) fx.dust(x, y, z, 1.2, 6, burnt ? 0x55504a : undefined);
       hit(x, y + 1.5, z, 1.5, 55); const s = i % 2 ? 1 : -1; if (n < 5 || i % 2) litter(x - dz * .7 * s, z + dx * .7 * s, burnt || o.m, burnt ? .7 : .95);
     }
     for (const k of w.kids(o)) crumble(k, body(k), dir, false); w.drop(family(o)); stale = true;
@@ -76,7 +77,7 @@ export function createDestroy(w) {
 
   /* Damage from a boulder (1), falling stone (less) or a blast (lots). at: {x, y, z, n} */
   function hurt(o, amount, at, dir) {
-    if (!alive(o)) return; w.stir?.(); const hp = (HP[o.t] || 1) * (o.m ? .5 : 1);
+    if (!alive(o)) return; w.stir?.(); const hp = (HP[o.t] || 1) * (o.m === 1 ? .5 : 1);
     if (o.t === 'wall') {
       const d = w.onWall(o, at.x, at.z), L = d.L; o.h = o.h || []; o.h.push([at.x, at.z, amount].map(v => Math.round(v * 100) / 100));
       const close = o.h.filter(q => { const e = w.onWall(o, q[0], q[1]); return Math.abs(e.u - d.u) * L < 1.9; });

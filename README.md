@@ -6,7 +6,7 @@ A 3D castle siege toy that runs in the browser: shape the land, build a castle, 
 
 - Mouse: drag to turn, scroll to zoom, right-drag to move.
 - Tablet: one finger turns the view or uses the tool you picked, two fingers move, zoom and turn the view.
-- Start from the Cliff castle or the Hill castle (**Map**), or from an empty table.
+- Start from the Cliff castle, the Hill castle or the Elven valley (**Map**), or from an empty table.
 - Maps save by themselves in your browser. **Map > Save file** keeps a copy elsewhere.
 
 Made for laptops and tablets, not phones. Drawn with [Three.js](https://threejs.org), loaded from jsDelivr. There is no build step: serve the folder with any web server and open `index.html`.

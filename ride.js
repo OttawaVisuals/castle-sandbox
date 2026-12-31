@@ -21,7 +21,7 @@ export function createRides(A, war, h) {
   function danger(s, e, T, k) { const path = [e]; for (let n = 0; k >= 0 && n < 400; k = T.next[k], n++) if (n % 6 === 0) path.push({ x: cx(k), z: cz(k) }); let v = 0; for (const m of h.live[1 - s]) { const d = apart(m, e), c = m.e === e || path.some(p => apart(m, p) < 3.5); v += WORTH[m.t] * (c || d < 6 ? 1 : d < 11 ? .35 : d < 18 ? .15 : 0); } return v; }
   function plan(s) {
     if (h.breach()) return false; const prey = A.eng.list.filter(e => e.s !== s && parked(e) && e.crew.length && e.v < .05 && (e.st === 'load' || e.aim)); if (!prey.length) return false;
-    const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
+    const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && !m.big && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
     const e = prey[turn++ % prey.length], T = field(e.k, RIDE.far); let best = null, bs = 1e9;
     for (const d of nav.doors) { const o = w.get(d.id); if (!o || o.br || !o.sh) continue; for (const p of ends(d)) { const l = T.dist[p.out]; if (!(l < Infinity) || T.dist[p.in] < Infinity) continue; const v = l + sum(h.live[1 - s].filter(m => apart(m, d) < 5)) * 6; if (v < bs) { bs = v; best = { d, ...p }; } } }
     if (!best) return true; const home = field(best.in, 45, null, { side: s }), far = m => home.dist[m.k] + (m.k >= N && nav.kind[m.k - N] === WALK ? 10 : 0) - (WORTH[m.t] - 1) * 5;

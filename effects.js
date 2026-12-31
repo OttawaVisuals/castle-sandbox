@@ -37,7 +37,7 @@ export function createEffects(scene) {
 
   /* Breaks a box-shaped volume (centre, half sizes) into bits of a given stuff. */
   const STUFF = {
-    stone: [['chunk', 0xffffff, 1]], slate: [['chunk', 0x7f8ea3, .8], ['plank', 0x9a7a58, .2]], thatch: [['plank', 0xf0e0b8, .8], ['plank', 0x9a7a58, .2]], wood: [['plank', 0xe2d0b2, 1]], burnt: [['plank', 0x3a322b, 1]],
+    stone: [['chunk', 0xffffff, 1]], pale: [['chunk', 0xfff4dc, .93], ['chunk', 0xdcb55c, .07]], tiles: [['chunk', 0x87a05a, .8], ['chunk', 0xfff4dc, .2]], slate: [['chunk', 0x7f8ea3, .8], ['plank', 0x9a7a58, .2]], thatch: [['plank', 0xf0e0b8, .8], ['plank', 0x9a7a58, .2]], wood: [['plank', 0xe2d0b2, 1]], burnt: [['plank', 0x3a322b, 1]],
     house: [['chunk', 0xf0e4cc, .45], ['plank', 0x9a7a58, .35], ['chunk', 0xffffff, .2]], leaf: [['puff', 0x55693c, .7], ['plank', 0x7a5b3c, .3]], cloth: [['plank', 0x4a6386, 1]], earth: [['chunk', 0x8a6c48, 1]],
   };
   function burst(x, y, z, h, stuff, n, dir = [0, 0], force = 1) {

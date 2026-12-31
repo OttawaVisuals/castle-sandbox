@@ -10,11 +10,11 @@ import { createEngines } from './engines.js';
 import { createWar } from './battle.js';
 
 export const SIDES = ['Red', 'Blue'];
-const GAP = .56, SX = .66, SZ = .74, SPEED = 1.8, HS = .6, HW = Math.ceil(2 * HX / HS) + 2, HD = Math.ceil(2 * HZ / HS) + 2;
+const GAP = .56, GX = .66, GZ = .74, SPEED = 1.8, HS = .6, HW = Math.ceil(2 * HX / HS) + 2, HD = Math.ceil(2 * HZ / HS) + 2;
 const R = (a, b) => a + (b - a) * Math.random(), turnTo = (a, b, k) => { let d = (b - a) % 6.28319; if (d > 3.14159) d -= 6.28319; else if (d < -3.14159) d += 6.28319; return Math.abs(d) < k ? b : a + Math.sign(d) * k; };
 
 export function createArmy(w) {
-  /* Soldier: s side, t type (units.js: 0 spearman, 1 archer, 2 crew, 3 knight, 4 crossbowman, 5 swordsman), x y z, a heading, k square (paths.js; -1 on a tower), on + dy: the tower part he stands on,
+  /* Soldier: s side, t type (units.js: 0 spearman, 1 archer, 2 crew, 3 knight, 4 crossbowman, 5 swordsman, 6 orc, 7 armoured orc, 8 troll, 9 elf archer, 10 elf swordsman, 11 dwarf), big: how much wider than a man, x y z, a heading, k square (paths.js; -1 on a tower), on + dy: the tower part he stands on,
      hx hz ha: his place, go: walking, o: order, slot: his place in it, v: speed now, q: how much he squeezes past others,
      e: the engine he works on, hop: the ladder he is on, up: he is inside a tower, foe: who he is fighting, f: route in a battle */
   let men = [], stale = true, still = true, live = false, builtAt = -1e9, ticks = 0, lastSay = 0, lastSave = 0, shown = '';
@@ -42,22 +42,22 @@ export function createArmy(w) {
     for (const m of men) {
       if (m.up) continue;
       // toy pieces rock from side to side as they are walked along, and jab forward when they strike
-      const i = m.s * TN + m.t, amp = calm ? 0 : m.amp || 0, j = m.lunge || 0, r = Math.sin(m.ph) * .13 * amp, p = .07 * amp + (m.hop ? .22 : 0) + j * .34, up = (Math.abs(Math.sin(m.ph)) * .07 + .015) * amp, a = arr[i], o = at[i]++ * 16;
-      const ca = Math.cos(m.a), sa = Math.sin(m.a), cr = Math.cos(r), sr = Math.sin(r), cp = Math.cos(p), sp = Math.sin(p), f = j > 0 ? j * .2 : 0;
+      const i = m.s * TN + m.t, amp = calm ? 0 : m.amp || 0, j = m.lunge || 0, r = Math.sin(m.ph) * (m.big ? .075 : .13) * amp, p = .07 * amp + (m.hop ? .22 : 0) + j * (m.big ? .42 : .34), up = (Math.abs(Math.sin(m.ph)) * .07 + .015) * amp, a = arr[i], o = at[i]++ * 16;
+      const ca = Math.cos(m.a), sa = Math.sin(m.a), cr = Math.cos(r), sr = Math.sin(r), cp = Math.cos(p), sp = Math.sin(p), f = j > 0 ? j * (m.big ? .35 : .2) : 0;
       // turn(a) * lean forward(p) * rock(r)
       a[o] = ca * cr + sa * sp * sr; a[o + 1] = cp * sr; a[o + 2] = -sa * cr + ca * sp * sr; a[o + 3] = 0;
       a[o + 4] = -ca * sr + sa * sp * cr; a[o + 5] = cp * cr; a[o + 6] = sa * sr + ca * sp * cr; a[o + 7] = 0;
       a[o + 8] = sa * cp; a[o + 9] = -sp; a[o + 10] = ca * cp; a[o + 11] = 0; a[o + 12] = m.x + sa * f; a[o + 13] = m.y + up; a[o + 14] = m.z + ca * f; a[o + 15] = 1;
     }
     // the fallen: knocked over flat, and gone after a while
-    for (const f of war.fallen) { const i = f.s * TN + f.t, k = f.u * f.u * f.spin, sink = Math.max(0, f.life - 13.5) * .3; axis.set(Math.cos(f.d), 0, -Math.sin(f.d)); base.makeRotationY(f.a); lying.makeRotationFromQuaternion(tilt.setFromAxisAngle(axis, k)).multiply(base).setPosition(f.x, f.y + .16 * Math.sin(Math.min(1.57, k)) - sink, f.z).toArray(arr[i], at[i]++ * 16); }
+    for (const f of war.fallen) { const i = f.s * TN + f.t, k = f.u * f.u * f.spin, sink = Math.max(0, f.life - 13.5) * .3; axis.set(Math.cos(f.d), 0, -Math.sin(f.d)); base.makeRotationY(f.a); lying.makeRotationFromQuaternion(tilt.setFromAxisAngle(axis, k)).multiply(base).setPosition(f.x, f.y + .16 * (MEN[f.t].tall || 1) * Math.sin(Math.min(1.57, k)) - sink * (MEN[f.t].tall || 1), f.z).toArray(arr[i], at[i]++ * 16); }
     kinds.forEach((k, i) => { if (k) { k.count = n[i]; k.instanceMatrix.needsUpdate = true; k.castShadow = still; } }); eng.draw(still); war.draw();
     if (!still) {
       if (!streak || streak.instanceMatrix.count < men.length) { if (streak) { w.scene.remove(streak); streak.dispose(); } streak = mesh(streakGeo, streakMat, Math.max(64, Math.ceil(men.length * 1.5))); streak.renderOrder = 1; }
       const s = w.sun.position, h = Math.hypot(s.x, s.z), dx = -s.x / h, dz = -s.z / h, L = Math.min(2.6, h / s.y), a = streak.instanceMatrix.array;
       men.forEach((m, i) => {
         const o = i * 16; if (m.up) { a.fill(0, o, o + 16); return; } const x = m.x + dx * L, z = m.z + dz * L; let dy = m.k >= 0 && m.k < N && inside(x, z) ? heightAt(x, z) - m.y : 0; if (Math.abs(dy) > L * .7) dy = Math.sign(dy) * L * .7;
-        a[o] = dz * .62; a[o + 1] = 0; a[o + 2] = -dx * .62; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = dx * L; a[o + 9] = dy; a[o + 10] = dz * L; a[o + 11] = 0; a[o + 12] = m.x - dx * .18; a[o + 13] = m.y + .045; a[o + 14] = m.z - dz * .18; a[o + 15] = 1;
+        const z2 = m.big ? 2.6 : 1; a[o] = dz * .62 * z2; a[o + 1] = 0; a[o + 2] = -dx * .62 * z2; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = dx * L * z2; a[o + 9] = dy * z2; a[o + 10] = dz * L * z2; a[o + 11] = 0; a[o + 12] = m.x - dx * .18 * z2; a[o + 13] = m.y + .045; a[o + 14] = m.z - dz * .18 * z2; a[o + 15] = 1;
       });
       streak.count = men.length; streak.instanceMatrix.needsUpdate = true;
     }
@@ -75,7 +75,7 @@ export function createArmy(w) {
       const O = orders[s]; if (!O) continue; const again = new Set();
       for (const o of O.routes) {
         if (!nav.pace[o.goal]) { o.men.forEach(m => again.add(m)); continue; }
-        o.f = field(o.goal); for (const m of o.men) if (m.go && m.k >= 0 && o.f.dist[m.k] === Infinity) again.add(m);
+        o.f = way(o.goal, o.big); for (const m of o.men) if (m.go && m.k >= 0 && o.f.dist[m.k] === Infinity) again.add(m);
         // a way in opened up (a broken wall, a new bridge): those who had to stop short go on
         if (o.partial) { const t = target(O.want, o.men); if (t >= 0 && nav.comp[t] === nav.comp[o.goal]) o.men.forEach(m => again.add(m)); }
       }
@@ -88,33 +88,38 @@ export function createArmy(w) {
     m.k = under(m.x, m.z, m.y); m.esc = m.k < 0; if (m.esc) { m.k = nearest(m.x, m.z, m.y, .5); m.go = true; free(m); if (!m.o && m.k >= 0) { m.hx = cx(m.k); m.hz = cz(m.k); } }
     if (m.k >= 0 && !m.esc && Math.abs(yAt(m.k, m.x, m.z) - m.y) > .02) m.go = true;
   }
+  /* A route for men, or for trolls: they keep to the ground and to where there is room. */
+  const way = (goal, big, extra) => { if (big) rooms(); return field(goal, 1e9, big ? eng.wide() : extra, big ? { low: 1 } : undefined); }, low = k => k >= 0 && (k < N || nav.kind[k - N] <= GATE);
   const free = m => { if (m.slot) m.slot.by = null; m.slot = null; }, ready = () => { if (stale) refresh(); };
 
   // ---------- placing ----------
-  const taken = (x, z, y, r = .5) => men.some(m => Math.abs(m.x - x) < r && Math.abs(m.z - z) < r && Math.hypot(m.x - x, m.z - z) < r && Math.abs(m.y - y) < 1) || eng.covers(x, z, y);
-  function make(p) { const m = { s: p.s, t: p.t, x: p.x, y: p.y, z: p.z, a: p.a || 0, k: -1, on: p.on || 0, dy: p.dy || 0, hx: p.x, hz: p.z, ha: p.a || 0, go: false, o: null, slot: null, v: 0, ph: R(0, 6), amp: 0, sp: R(.92, 1.1) * MEN[p.t].pace, side: R(-1, 1), q: 0, fall: 0, ax: p.x, az: p.z, stuck: 0, tries: 0, best: 1e9, e: p.e || null, lunge: 0, cool: 0 }; if (m.e) m.k = m.e.k; else if (!m.on) settle(m); men.push(m); return m; }
+  const taken = (x, z, y, r = .5) => men.some(m => { const q = r + m.big; return Math.abs(m.x - x) < q && Math.abs(m.z - z) < q && Math.hypot(m.x - x, m.z - z) < q && Math.abs(m.y - y) < 1; }) || eng.covers(x, z, y);
+  function make(p) { const m = { s: p.s, t: p.t, x: p.x, y: p.y, z: p.z, a: p.a || 0, k: -1, on: p.on || 0, dy: p.dy || 0, hx: p.x, hz: p.z, ha: p.a || 0, go: false, o: null, slot: null, v: 0, ph: R(0, 6), amp: 0, sp: R(.92, 1.1) * MEN[p.t].pace, side: R(-1, 1), q: 0, fall: 0, ax: p.x, az: p.z, stuck: 0, tries: 0, best: 1e9, e: p.e || null, lunge: 0, cool: 0, big: MEN[p.t].big || 0, push: MEN[p.t].push || 1 }; if (m.e) m.k = m.e.k; else if (!m.on) settle(m); men.push(m); return m; }
+  /* Has a troll room all around him here? */
+  const fits = (x, z, y, b) => { for (let i = 0; i < 8; i++) { const k = under(x + Math.sin(i * .7854) * (b + .15), z + Math.cos(i * .7854) * (b + .15), y); if (!low(k) || Math.abs(nav.y[k] - y) > 1.4) return false; } return true; };
   /* Adds one soldier; returns nothing if nobody can stand there. */
   function add(p) {
-    ready(); if (p.on) { if (taken(p.x, p.z, p.y, .42)) return null; return make(p); }
+    const b = MEN[p.t].big || 0; ready(); if (p.on) { if (b) return null; if (taken(p.x, p.z, p.y, .42)) return null; return make(p); }
     let k = under(p.x, p.z, p.y); if (k < 0) { k = nearest(p.x, p.z, p.y, 1); if (k < 0 || Math.hypot(cx(k) - p.x, cz(k) - p.z) > .7 || Math.abs(nav.y[k] - p.y) > 1) return null; p = { ...p, x: cx(k), z: cz(k) }; }
-    if (taken(p.x, p.z, nav.y[k], .48)) return null; return make({ ...p, y: yAt(k, p.x, p.z) });
+    if (b && (!low(k) || !fits(p.x, p.z, nav.y[k], b))) return null; if (taken(p.x, p.z, nav.y[k], .48 + b)) return null; return make({ ...p, y: yAt(k, p.x, p.z) });
   }
   /* Adds a siege engine with its crew: p.kind 0 ladder, 1 ram, 2 catapult, 3 fire catapult, 4 scorpion, 5 small catapult. */
   function engine(p) { ready(); return eng.add(p); }
   /* Free places in ranks around a square. dir: the way they face. */
-  function places(goal, n, f, dx, dz, skip) {
-    const out = [], ex = -dz, ez = dx, gx = cx(goal), gz = cz(goal), A = Math.ceil(Math.sqrt(n * .75) * 2.2) + 3, B = Math.ceil(Math.sqrt(n * .75) * 1.9) + 3, up = goal >= N, busy = men.filter(m => !skip.has(m));
+  function places(goal, n, f, dx, dz, skip, big = 0) {
+    const [SX, SZ] = big ? [1.95, 2.1] : [GX, GZ];
+    const out = [], ex = -dz, ez = dx, gx = cx(goal), gz = cz(goal), A = Math.ceil(Math.sqrt(n * .75) * 2.2) + 3, B = Math.ceil(Math.sqrt(n * .75) * 1.9) + 3, up = !big && goal >= N, busy = men.filter(m => !skip.has(m));
     for (let b = -B; b <= B; b++) for (let a = -A; a <= A; a++) {
-      const x = gx + ex * a * SX + dx * b * SZ, z = gz + ez * a * SX + dz * b * SZ; if (!inside(x, z)) continue; const k = under(x, z, up ? nav.y[goal] : heightAt(x, z)); if (k < 0 || nav.comp[k] !== nav.comp[goal]) continue;
+      const x = gx + ex * a * SX + dx * b * SZ, z = gz + ez * a * SX + dz * b * SZ; if (!inside(x, z)) continue; const k = under(x, z, up ? nav.y[goal] : heightAt(x, z)); if (k < 0 || nav.comp[k] !== nav.comp[goal] || (big && !fits(x, z, nav.y[k], big - .1))) continue;
       if (!up && (k >= N || grid.wat[cellAt(x, z)])) continue; const e = Math.hypot(a * SX, b * SZ); if (f.dist[k] > 2.1 * e + 4) continue;
       out.push({ x, z, k, a, b, y: nav.y[k], m: Math.max(Math.abs(a) * SX / 1.45, Math.abs(b) * SZ, f.dist[k] * .7 - 1.5) + (1 - Math.min(1, nav.pace[k])) * 7 + (nav.cost[k] > 1.25 ? .8 : 0) });
     }
-    out.sort((p, q) => p.m - q.m); const got = []; for (const p of out) { if (got.length >= n) break; if (!busy.some(m => Math.abs(m.x - p.x) < .5 && Math.abs(m.z - p.z) < .5 && Math.abs(m.y - p.y) < 1)) got.push(p); } return got;
+    out.sort((p, q) => p.m - q.m); const got = []; for (const p of out) { if (got.length >= n) break; if (!busy.some(m => Math.abs(m.x - p.x) < .5 + big + m.big && Math.abs(m.z - p.z) < .5 + big + m.big && Math.abs(m.y - p.y) < 1)) got.push(p); } return got;
   }
   /* Where a block of soldiers would stand if dropped here. */
   function block(p, n, a) { ready(); const k = nearest(p.x, p.z, p.y, 1); if (k < 0) return []; const f = field(k, 60); return places(k, n, f, Math.sin(a), Math.cos(a), new Set()).sort((u, v) => v.b - u.b || u.a - v.a); }
   /* Rows filling a rectangle on the ground: from a corner, along two directions. */
-  function area(p, ux, uz, lu, vx, vz, lv) { ready(); const out = [], su = Math.sign(lu) || 1, sv = Math.sign(lv) || 1; for (let v = 0; v <= Math.abs(lv) + .01 && out.length < 1500; v += SZ) for (let u = 0; u <= Math.abs(lu) + .01; u += SX) { const x = p.x + ux * u * su + vx * v * sv, z = p.z + uz * u * su + vz * v * sv; if (!inside(x, z)) continue; const y = heightAt(x, z), k = under(x, z, y); if (k >= 0 && k < N && !grid.wat[cellAt(x, z)] && !taken(x, z, y, .5)) out.push({ x, z, y }); } return out; }
+  function area(p, ux, uz, lu, vx, vz, lv, t = 0) { ready(); const big = MEN[t].big || 0, [SX, SZ] = big ? [1.95, 2.1] : [GX, GZ], out = [], su = Math.sign(lu) || 1, sv = Math.sign(lv) || 1; for (let v = 0; v <= Math.abs(lv) + .01 && out.length < 1500; v += SZ) for (let u = 0; u <= Math.abs(lu) + .01; u += SX) { const x = p.x + ux * u * su + vx * v * sv, z = p.z + uz * u * su + vz * v * sv; if (!inside(x, z)) continue; const y = heightAt(x, z), k = under(x, z, y); if (k >= 0 && k < N && !grid.wat[cellAt(x, z)] && (!big || fits(x, z, y, big)) && !taken(x, z, y, .5 + big)) out.push({ x, z, y }); } return out; }
 
   // ---------- orders ----------
   /* p without a height means a building was clicked: go next to it, preferably where this side can get to. */
@@ -126,13 +131,15 @@ export function createArmy(w) {
     ready(); const goal = target(want, list); if (goal < 0 || !list.length) return null; const t0 = performance.now();
     if (!quiet || !orders[s]) { for (const m of men) if (m.s === s) m.o = null; orders[s] = { want, routes: [] }; } const O = orders[s]; O.goal = goal; O.told = ''; const groups = new Map(), all = new Set(list);
     for (const o of O.routes) o.men = o.men.filter(m => !all.has(m)); O.routes = O.routes.filter(o => o.men.length);
-    for (const m of list) if (m.k >= 0) { const c = nav.comp[m.k]; (groups.get(c) || groups.set(c, []).get(c)).push(m); }
-    for (const [c, g] of groups) {
-      const partial = c !== nav.comp[goal], k = partial ? nearest(want.x, want.z, nav.y[goal], .6, q => nav.comp[q] === c && (q < N || g[0].k >= N)) : goal, f = field(k), o = { goal: k, partial, f, men: g, s };
+    for (const m of list) if (m.k >= 0) { const c = nav.comp[m.k] + (m.big ? .5 : 0); (groups.get(c) || groups.set(c, []).get(c)).push(m); }
+    for (let [c, g] of groups) {
+      const big = g[0].big; c = Math.floor(c); let partial = c !== nav.comp[goal], k = partial ? nearest(want.x, want.z, nav.y[goal], .6, q => nav.comp[q] === c && (big ? low(q) : q < N || g[0].k >= N)) : goal; if (big && !low(k)) k = nearest(want.x, want.z, nav.y[goal], .3, q => nav.comp[q] === c && low(q)); if (k < 0) continue; let f = way(k, big);
+      if (big && !g.some(m => f.dist[m.k] < Infinity)) { const h = way(g[0].k, big); k = nearest(want.x, want.z, nav.y[goal], .6, q => h.dist[q] < Infinity); partial = true; f = way(k, big); } if (big) { for (const m of g) if (f.dist[m.k] === Infinity) { free(m); rest(m); } g = g.filter(m => f.dist[m.k] < Infinity); if (!g.length) continue; }
+      const o = { goal: k, partial, f, men: g, s, big };
       g.sort((p, q) => f.dist[p.k] - f.dist[q.k]);
       // they face the way they came in
       const mid = g[g.length >> 1]; let b = mid.k, px = mid.x, pz = mid.z; while (f.dist[b] > 7 && f.next[b] >= 0) { b = f.next[b]; px = cx(b); pz = cz(b); } let dx = cx(k) - px, dz = cz(k) - pz, d = Math.hypot(dx, dz); if (d < .3) { dx = Math.sin(mid.a); dz = Math.cos(mid.a); d = 1; } dx /= d; dz /= d;
-      o.face = Math.atan2(dx, dz); const spots = places(k, g.length, f, dx, dz, all), rows = new Map(); let far = 0; for (const p of spots) far = Math.max(far, f.dist[p.k]);
+      o.face = Math.atan2(dx, dz); const spots = places(k, g.length, f, dx, dz, all, big), rows = new Map(); let far = 0; for (const p of spots) far = Math.max(far, f.dist[p.k]);
       // places fill up from the far end, seen from where they come in
       let e = mid.k; while (f.dist[e] > far + 2 && f.next[e] >= 0) e = f.next[e]; const back = field(e).dist; for (const p of spots) { const r = Math.floor(back[p.k] / .8); (rows.get(r) || rows.set(r, []).get(r)).push(p); }
       o.rows = [...rows].sort((p, q) => q[0] - p[0]).map(r => r[1]); o.near = far + 1.5; O.routes.push(o);
@@ -152,14 +159,18 @@ export function createArmy(w) {
   const jam = new Float32Array(2 * N); let turnOf = 0, lastJam = 0;
   function reroute(now) {
     if (now - lastJam < 1200) return; lastJam = now; const all = [0, 1].flatMap(s => orders[s]?.routes || []).filter(o => o.men.reduce((n, m) => n + (m.go && !m.slot), 0) > 25); if (!all.length) return; const o = all[turnOf++ % all.length];
-    jam.fill(0); for (const m of men) if (m.k >= 0) jam[m.k] += m.go ? Math.max(0, 1 - m.v / SPEED * 1.6) * 2.2 : 3; const t0 = performance.now(); o.f = field(o.goal, 1e9, jam); stats.field = performance.now() - t0;
+    jam.fill(0); for (const m of men) if (m.k >= 0) jam[m.k] += m.go ? Math.max(0, 1 - m.v / SPEED * 1.6) * 2.2 : 3; const t0 = performance.now(); o.f = way(o.goal, o.big, jam); stats.field = performance.now() - t0;
   }
 
   // ---------- walking ----------
   const head = new Int32Array(HW * HD), hop = [], hash = m => (Math.floor((m.z + HZ) / HS) + 1) * HW + Math.floor((m.x + HX) / HS) + 1;
   function around(m, fn) { const h = hash(m); for (let b = -HW; b <= HW; b += HW) for (let a = -1; a <= 1; a++) for (let i = head[h + a + b]; i >= 0; i = hop[i]) fn(men[i], i); }
+  /* The same, but further out (r cells), for trolls. */
+  function wider(m, r, fn) { const h = hash(m); for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const c = h + b * HW + a; if (c >= 0 && c < head.length) for (let i = head[c]; i >= 0; i = hop[i]) fn(men[i], i); } }
+  /* A troll keeps his shoulders off walls, houses and edges: pushed sideways, never backwards, or he would stop in front of a gate. */
+  function elbow(m, dt) { let x = 0, z = 0; for (let i = 0; i < 8; i++) { const u = Math.sin(i * .7854), v = Math.cos(i * .7854), k = under(m.x + u * .85, m.z + v * .85, m.y); if (!low(k) || Math.abs(nav.y[k] - m.y) > 1.6) { x -= u; z -= v; } } const sa = Math.sin(m.a), ca = Math.cos(m.a), b = Math.min(0, x * sa + z * ca); x -= sa * b; z -= ca * b; const l = Math.hypot(x, z); if (l > .3) shift(m, x / l * dt * 1.3, z / l * dt * 1.3); }
   function shift(m, dx, dz) {
-    if (m.k < 0 || m.esc) return false; const D = m.o ? m.o.f.dist : m.f?.dist; let k = step(m.k, m.x + dx, m.z + dz, D); if (k >= 0) { m.k = k; m.x += dx; m.z += dz; return true; }
+    if (m.k < 0 || m.esc) return false; const D = m.o ? m.o.f.dist : m.f?.dist; let k = step(m.k, m.x + dx, m.z + dz, D); if (m.big) { if (!low(k)) k = -1; if (k < 0) { k = step(m.k, m.x + dx, m.z, D); if (low(k)) { m.k = k; m.x += dx; return true; } k = step(m.k, m.x, m.z + dz, D); if (low(k)) { m.k = k; m.z += dz; return true; } return false; } } if (k >= 0) { m.k = k; m.x += dx; m.z += dz; return true; }
     k = step(m.k, m.x + dx, m.z, D); if (k >= 0 && Math.abs(dx) > 1e-4) { m.k = k; m.x += dx; return true; } k = step(m.k, m.x, m.z + dz, D); if (k >= 0 && Math.abs(dz) > 1e-4) { m.k = k; m.z += dz; return true; } return false;
   }
   function rest(m) { m.go = false; m.hx = m.x; m.hz = m.z; }
@@ -187,10 +198,10 @@ export function createArmy(w) {
   function walk(m, dt, home, haste = 1) {
     let dx = m.ax - m.x, dz = m.az - m.z; const d = Math.hypot(dx, dz); dx /= d || 1; dz /= d || 1; let f = home ? Math.min(1, d * 2.2 + .15) : 1, side = 0;
     // slow down behind the man in front, and lean past whoever is standing or coming the other way
-    around(m, q => { if (q === m || q.hop || q.up || Math.abs(q.y - m.y) > .9) return; const ex = q.x - m.x, ez = q.z - m.z, a = ex * dx + ez * dz, c = ex * -dz + ez * dx; if (a <= 0 || a > .95 || Math.abs(c) > .42) return; const along = q.go && q.k >= 0 ? q.v * (Math.sin(q.a) * dx + Math.cos(q.a) * dz) / (SPEED * (nav.pace[q.k] || 1)) * 1.12 : 0; if (along < -.2) side += .9; else if (along < .45) side += c > 0 ? -.5 : .5; f = Math.min(f, Math.max(q.go && along > -.2 ? .5 : .25, along, (a - .2) * 1.7)); });
+    around(m, q => { if (q === m || q.hop || q.up || (m.big && !q.big) || Math.abs(q.y - m.y) > .9) return; const ex = q.x - m.x, ez = q.z - m.z, a = ex * dx + ez * dz, c = ex * -dz + ez * dx; if (a <= 0 || a > .95 || Math.abs(c) > .42) return; const along = q.go && q.k >= 0 ? q.v * (Math.sin(q.a) * dx + Math.cos(q.a) * dz) / (SPEED * (nav.pace[q.k] || 1)) * 1.12 : 0; if (along < -.2) side += .9; else if (along < .45) side += c > 0 ? -.5 : .5; f = Math.min(f, Math.max(q.go && along > -.2 ? .5 : .25, along, (a - .2) * 1.7)); });
     if (side) { side = Math.max(-1, Math.min(1, side)); const x = dx - dz * side * .7, z = dz + dx * side * .7, l = Math.hypot(x, z); dx = x / l; dz = z / l; }
     const want = SPEED * haste * m.sp * nav.pace[m.k] * f; m.v += (want - m.v) * Math.min(1, dt * 7); const s = Math.min(m.v * dt, d);
-    if (!shift(m, dx * s, dz * s)) m.v *= .5; m.a = turnTo(m.a, Math.atan2(dx, dz), dt * 7); m.ph += s * 7.5; m.amp += (Math.min(1, m.v / .7) - m.amp) * Math.min(1, dt * 8); return d;
+    if (!shift(m, dx * s, dz * s)) m.v *= .5; m.a = turnTo(m.a, Math.atan2(dx, dz), dt * 7); m.ph += s * (m.big ? 3.4 : 7.5); if (m.big) elbow(m, dt); m.amp += (Math.min(1, m.v / .7) - m.amp) * Math.min(1, dt * 8); return d;
   }
   /* Keeps his feet on whatever he walks on, and lets him fall if it is gone. */
   function foot(m, dt) { const y = yAt(m.k, m.x, m.z); if (m.y > y + .5 || m.fall > 0) { if (!(m.fall > 0) || m.top === undefined) m.top = m.y; m.fall += 15 * dt; m.y -= m.fall * dt; if (m.y <= y) { const d = m.top - y; m.y = y; m.fall = 0; m.top = undefined; war.landed(m, d); } } else m.y += (y - m.y) * Math.min(1, dt * 16); }
@@ -221,12 +232,21 @@ export function createArmy(w) {
     for (let i = 0; i < men.length; i++) {
       const m = men[i]; if (m.k < 0 || m.esc || m.e || m.hop || m.up) continue;
       around(m, (q, j) => {
-        if (j <= i || q.k < 0 || q.esc || q.e || q.hop || q.up) return; let dx = q.x - m.x, dz = q.z - m.z; const both = !m.go && !q.go, g = both ? .42 : GAP * (1 - .45 * Math.max(m.q, q.q)); if (Math.abs(dx) > g || Math.abs(dz) > g || Math.abs(q.y - m.y) > .9) return;
+        if (j <= i || q.k < 0 || q.esc || q.e || q.hop || q.up || m.big || q.big) return; let dx = q.x - m.x, dz = q.z - m.z; const both = !m.go && !q.go, g = both ? .42 : GAP * (1 - .45 * Math.max(m.q, q.q)); if (Math.abs(dx) > g || Math.abs(dz) > g || Math.abs(q.y - m.y) > .9) return;
         let d = Math.hypot(dx, dz); if (d >= g) return; if (d < .01) { dx = R(-1, 1); dz = R(-1, 1); d = Math.hypot(dx, dz) || 1; }
         // whoever is further along the same route has right of way; standing men give a little
-        let a = both ? .5 : m.go ? q.go ? .5 : .8 : .2; if (m.go && q.go && m.o && m.o === q.o && !m.slot && !q.slot) a = m.o.f.dist[m.k] > m.o.f.dist[q.k] ? .75 : .25;
+        let a = both ? .5 : m.go ? q.go ? .5 : .8 : .2; if (m.go && q.go && m.o && m.o === q.o && !m.slot && !q.slot) a = m.o.f.dist[m.k] > m.o.f.dist[q.k] ? .75 : .25; if (m.push !== q.push) a = a * q.push / (a * q.push + (1 - a) * m.push);
         const c = (g - d) * .5 / d; shift(m, -dx * c * a, -dz * c * a); shift(q, dx * c * (1 - a), dz * c * (1 - a));
         if (fight) return; if (both) { rest(m); rest(q); return; }
+        for (const u of [m, q]) if (!u.go && Math.hypot(u.hx - u.x, u.hz - u.z) > .22) { u.go = true; u.best = 1e9; u.stuck = 0; u.ax = u.hx; u.az = u.hz; }
+      });
+    }
+    // trolls shove everybody out of their way
+    for (let i = 0; i < men.length; i++) {
+      const m = men[i]; if (!m.big || m.k < 0 || m.esc || m.dead) continue;
+      wider(m, 3, (q, j) => {
+        if (q === m || (q.big && j < i) || q.k < 0 || q.esc || q.e || q.hop || q.up || q.dead || Math.abs(q.y - m.y) > 1.4) return; let dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz); const g = GAP + m.big + q.big - (!m.go && !q.go ? .1 : 0); if (d >= g) return; if (d < .01) { dx = R(-1, 1); dz = R(-1, 1); d = Math.hypot(dx, dz) || 1; }
+        const c = Math.min(.12, (g - d) * .5) / d, a = q.push / (q.push + m.push); shift(m, -dx * c * a, -dz * c * a); shift(q, dx * c * (1 - a), dz * c * (1 - a)); if (fight) return; if (!m.go && !q.go) { rest(m); rest(q); return; }
         for (const u of [m, q]) if (!u.go && Math.hypot(u.hx - u.x, u.hz - u.z) > .22) { u.go = true; u.best = 1e9; u.stuck = 0; u.ax = u.hx; u.az = u.hz; }
       });
     }
@@ -256,12 +276,14 @@ export function createArmy(w) {
 
   // ---------- the rest of the page ----------
   const r2 = v => Math.round(v * 100) / 100;
-  const save = () => [...men.filter(m => !m.e).map(m => m.on ? [m.s, m.t, r2(m.x), r2(m.y), r2(m.z), r2(m.a), m.on, r2(m.dy)] : [m.s, m.t, r2(m.x), r2(m.y), r2(m.z), r2(m.a)]), ...eng.save()];
-  const clean = l => (Array.isArray(l) ? l : []).filter(q => Array.isArray(q) && q.length >= 6 && q.every(Number.isFinite) && inside(q[2], q[4])).slice(0, 5000).map(q => q[1] >= 10 ? [q[0] ? 1 : 0, Math.min(15, q[1] | 0), ...q.slice(2, 6), Math.min(6, Math.max(0, q[6] | 0)), ...(q.length > 8 ? [q[7] | 0, q[8]] : [])] : [q[0] ? 1 : 0, Math.max(0, Math.min(MEN.length - 1, q[1] | 0)), ...q.slice(2)]);
-  function load(l) { war.reset(); eng.clear(); men = []; orders[0] = orders[1] = null; stale = true; if (l.length) { ready(); for (const [s, t, x, y, z, a, on, dy, h] of l) t >= 10 ? eng.add({ s, kind: t - 10, x, y, z, a, crew: on, on: dy, dy: h, force: 1 }) : make({ s, t, x, y, z, a, on, dy }); } live = true; still = false; setStill(true); draw(); w.shadows(); }
+  // in a saved map 10-19 are siege engines, so soldiers from the tenth kind on are saved as 20 and up
+  const code = t => t < 10 ? t : t + 10, kindOf = c => c >= 20 ? c - 10 : c;
+  const save = () => [...men.filter(m => !m.e).map(m => m.on ? [m.s, code(m.t), r2(m.x), r2(m.y), r2(m.z), r2(m.a), m.on, r2(m.dy)] : [m.s, code(m.t), r2(m.x), r2(m.y), r2(m.z), r2(m.a)]), ...eng.save()];
+  const clean = l => (Array.isArray(l) ? l : []).filter(q => Array.isArray(q) && q.length >= 6 && q.every(Number.isFinite) && inside(q[2], q[4])).slice(0, 5000).map(q => q[1] >= 10 && q[1] < 20 ? [q[0] ? 1 : 0, Math.min(15, q[1] | 0), ...q.slice(2, 6), Math.min(6, Math.max(0, q[6] | 0)), ...(q.length > 8 ? [q[7] | 0, q[8]] : [])] : [q[0] ? 1 : 0, code(Math.max(0, Math.min(MEN.length - 1, kindOf(q[1] | 0)))), ...q.slice(2)]);
+  function load(l) { war.reset(); eng.clear(); men = []; orders[0] = orders[1] = null; stale = true; if (l.length) { ready(); for (const [s, t, x, y, z, a, on, dy, h] of l) t >= 10 && t < 20 ? eng.add({ s, kind: t - 10, x, y, z, a, crew: on, on: dy, dy: h, force: 1 }) : make({ s, t: kindOf(t), x, y, z, a, on, dy }); } live = true; still = false; setStill(true); draw(); w.shadows(); }
   /* Takes soldiers, or whole engines with their crew, off the table. */
   function drop(list) { const gone = new Set(list); for (const q of list) { const e = q.crew ? q : q.e; if (e) { e.crew.forEach(m => gone.add(m)); eng.drop(e); } } men = men.filter(m => !gone.has(m)); for (const O of orders) if (O) { for (const o of O.routes) o.men = o.men.filter(m => !gone.has(m)); O.routes = O.routes.filter(o => o.men.length); } orders.forEach((O, s) => { if (O && !O.routes.length) { orders[s] = null; flags[s].visible = false; } }); draw(); w.shadows(); }
   /* The soldier under the mouse. */
-  function pick(o, d, max = 1e9) { let best = null, t1 = max; for (const m of men) { const x = m.x - o.x, y = m.y + .5 - o.y, z = m.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - .4 > t1) continue; const e = x * x + y * y + z * z - t * t; if (e < .15) { t1 = t; best = m; } } return best?.e || (best ? best : eng.pick(o, d, max)); }
+  function pick(o, d, max = 1e9) { let best = null, t1 = max; for (const m of men) { const x = m.x - o.x, y = m.y + (m.big ? 1.2 : .5) - o.y, z = m.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - .4 > t1) continue; const e = x * x + y * y + z * z - t * t; if (e < (m.big ? .9 : .15)) { t1 = t; best = m; } } return best?.e || (best ? best : eng.pick(o, d, max)); }
   return { war, engines: eng, engine, add, block, area, march, halt, preview, drop, pick, load, save, clean, count, update, draw, geo, mapChanged() { stale = true; }, placed() { live = true; draw(); w.shadows(); }, get men() { return men; }, get orders() { return orders; }, stats };
 }

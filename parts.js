@@ -2,6 +2,7 @@
 // One unit = 2 m in the castle's world. No build step: plain ES module.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import * as elf from './elven.js';
 
 // ---------- small helpers ----------
 let seed = 7;
@@ -143,6 +144,21 @@ const thatchT = tex(512, (c, b, s) => {
 }, .5);
 const plasterT = tex(256, (c, b, s) => { c.fillStyle = '#e2d6bd'; c.fillRect(0, 0, s, s); b.fillStyle = '#888'; b.fillRect(0, 0, s, s); speckle(c, 5000, s, .09); speckle(b, 5000, s, .4); }, .5);
 
+// smooth pale ashlar for the elven parts, and roof tiles shaped like leaves
+const paleT = tex(1024, (c, b, s) => {
+  c.fillStyle = '#a89a7e'; c.fillRect(0, 0, s, s); b.fillStyle = '#777'; b.fillRect(0, 0, s, s); const rows = 8, rh = s / rows;
+  for (let r = 0; r < rows; r++) { let x = 0; const off = rnd() * 90; while (x < s - 1) { let w = rr(150, 290); if (s - x - w < 110) w = s - x; for (const dx of [0, -s]) { c.fillStyle = `hsl(${rr(36, 44)} ${rr(24, 34)}% ${rr(74, 83)}%)`; c.beginPath(); c.roundRect(x + off + dx + 1.5, r * rh + 1.5, w - 3, rh - 3, 4); c.fill(); b.fillStyle = '#ddd'; b.beginPath(); b.roundRect(x + off + dx + 2, r * rh + 2, w - 4, rh - 4, 5); b.fill(); } x += w; } }
+  for (let i = 0; i < 26; i++) { c.strokeStyle = `rgba(150,140,115,${rnd() * .16})`; c.lineWidth = rr(1, 3); const x = rnd() * s, y = rnd() * s; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + rr(-80, 80), y + 40, x + rr(-80, 80), y + 90, x + rr(-60, 60), y + 150); c.stroke(); }
+  speckle(c, 5000, s, .06);
+}, .25);
+const leafT = tex(512, (c, b, s) => {
+  c.fillStyle = '#3c4a2c'; c.fillRect(0, 0, s, s); b.fillStyle = '#000'; b.fillRect(0, 0, s, s); const n = 12, h = s / n, w = s / 12;
+  for (let r = n; r >= -1; r--) for (let i = -1; i < 13; i++) {
+    const x = (i + (r % 2 ? .5 : 0)) * w, y = r * h, gold = rnd() < .07; for (const [q, k] of [[c, 0], [b, 1]]) { if (k) { const g = q.createLinearGradient(0, y, 0, y + h * 1.7); g.addColorStop(0, '#333'); g.addColorStop(1, '#fff'); q.fillStyle = g; } else q.fillStyle = gold ? `hsl(${rr(46, 58)} 34% ${rr(48, 56)}%)` : `hsl(${rr(72, 100)} ${rr(17, 27)}% ${rr(34, 48)}%)`; q.beginPath(); q.moveTo(x + 1, y); q.quadraticCurveTo(x + 1, y + h * 1.1, x + w / 2, y + h * 1.7); q.quadraticCurveTo(x + w - 1, y + h * 1.1, x + w - 1, y); q.closePath(); q.fill(); }
+    c.strokeStyle = 'rgba(225,235,190,.2)'; c.beginPath(); c.moveTo(x + w / 2, y + 4); c.lineTo(x + w / 2, y + h * 1.5); c.stroke();
+  }
+  speckle(c, 1500, s, .1);
+}, .5);
 const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, ...o });
 const mats = {
   stone: std({ ...stoneT, bumpScale: 3 }),
@@ -151,6 +167,9 @@ const mats = {
   thatch: std({ ...thatchT, bumpScale: 3, roughness: 1 }),
   plaster: std({ ...plasterT, bumpScale: .8 }),
   plain: std({}),
+  pale: std({ ...paleT, bumpScale: 1, roughness: .72 }),
+  leaf: std({ ...leafT, bumpScale: 2.2, roughness: .68, side: THREE.DoubleSide }),
+  gold: std({ roughness: .32, metalness: .5 }),
   iron: std({ roughness: .45, metalness: .7 }),
   cloth: std({ side: THREE.DoubleSide, roughness: .95 }),
   glow: std({ emissive: 0xffa040, emissiveIntensity: 0, roughness: .4 }),
@@ -237,7 +256,8 @@ function rough(g, k) { const p = g.attributes.position; for (let i = 0; i < p.co
 
 // ---------- castle parts ----------
 const WALL_H = 4.2, DEEP = 14;
-const look = m => m ? { mt: 'timber', c: 0xf0e2cb, base: 0xc4b195, trim: DARKWOOD } : { mt: 'stone', c: 0xffffff, base: 0xd8d2c6, trim: 0xe8e2d6 };
+/* What a part is made of (m): 0 stone, 1 timber, 2 elven. */
+const look = m => m === 2 ? { mt: 'pale', c: 0xffffff, base: 0xd9d3c1, trim: 0xf6eedb } : m ? { mt: 'timber', c: 0xf0e2cb, base: 0xc4b195, trim: DARKWOOD } : { mt: 'stone', c: 0xffffff, base: 0xd8d2c6, trim: 0xe8e2d6 };
 function crenel(l, len, y, z, along = 'x') {
   const n = Math.max(2, Math.round(len / .95)), s = len / n;
   for (let i = 0; i < n; i++) { const u = -len / 2 + s * (i + .5); put(l.mt, along === 'x' ? box(.55, .55, .3) : box(.3, .55, .55), along === 'x' ? u : z, y, along === 'x' ? z : u, { c: l.c }); }
@@ -248,7 +268,7 @@ const slit = (x, y, z, ry = 0) => put('plain', box(.1, .72, .06), x, y, z, { ry,
 function buildWall(len, chunks, m, broken = []) {
   const l = look(m), t = 1.25, h = WALL_H;
   for (const k of chunks) at((k.u0 + k.u1) / 2 - len / 2, k.y, 0, 0, () => {
-    const L = k.u1 - k.u0;
+    const L = k.u1 - k.u0; if (m === 2) return elf.wall(L);
     if (m) {
       const n = Math.max(1, Math.round(L / .33)), s = L / n;
       for (let i = 0; i < n; i++) { const u = -L / 2 + s * (i + .5), top = 3.7 + rr(-.12, .12); put('timber', cyl(.155, .165, top + 4, 6), u, top / 2 - 2, .3, { c: 0xe2d0b2, ry: rnd() * 3 }); put('timber', cyl(.01, .155, .4, 6), u, top + .2, .3, { c: 0xf5e8d0 }); }
@@ -263,23 +283,25 @@ function buildWall(len, chunks, m, broken = []) {
   });
   [[-len / 2, chunks[0], -1], [len / 2, chunks.at(-1), 1]].forEach(([u, k, sg], q) => {
     if (!broken[q]) return;
-    if (m) { for (let i = 0; i < 3; i++) { const top = rr(.5, 2.2); put('timber', cyl(.12, .165, top + 2, 6), u + sg * (.2 + i * .36), k.y + top / 2 - 1, .3 + rr(-.15, .15), { rz: rr(-.3, .3), rx: rr(-.25, .25), c: 0xa08a6c }); } return; }
-    [.76, .47, .2].forEach((f, i) => { const H = h * f * rr(.85, 1.12), W = rr(.46, .6); put('stone', box(W, H + 3, t * rr(.84, .98)), u + sg * (.24 + i * .5), k.y + H / 2 - 1.5, rr(-.05, .05), { c: 0xdcd6ca }); put('stone', box(rr(.3, .5), .3, rr(.35, .6)), u + sg * (.24 + i * .5), k.y + H + .1, rr(-.3, .3), { ry: rnd() * 3, rz: rr(-.3, .3) }); });
-    for (let i = 0; i < 7; i++) put('stone', box(rr(.3, .55), rr(.2, .32), rr(.3, .5)), u + sg * rr(0, .16), k.y + rr(h * .6, h - .1), rr(-.45, .45), { ry: rr(-.15, .15) });
+    if (m === 1) { for (let i = 0; i < 3; i++) { const top = rr(.5, 2.2); put('timber', cyl(.12, .165, top + 2, 6), u + sg * (.2 + i * .36), k.y + top / 2 - 1, .3 + rr(-.15, .15), { rz: rr(-.3, .3), rx: rr(-.25, .25), c: 0xa08a6c }); } return; }
+    [.76, .47, .2].forEach((f, i) => { const H = h * f * rr(.85, 1.12), W = rr(.46, .6); put(l.mt, box(W, H + 3, t * rr(.84, .98)), u + sg * (.24 + i * .5), k.y + H / 2 - 1.5, rr(-.05, .05), { c: 0xdcd6ca }); put(l.mt, box(rr(.3, .5), .3, rr(.35, .6)), u + sg * (.24 + i * .5), k.y + H + .1, rr(-.3, .3), { ry: rnd() * 3, rz: rr(-.3, .3) }); });
+    for (let i = 0; i < 7; i++) put(l.mt, box(rr(.3, .55), rr(.2, .32), rr(.3, .5)), u + sg * rr(0, .16), k.y + rr(h * .6, h - .1), rr(-.45, .45), { ry: rr(-.15, .15) });
   });
-  if (!m) for (const [u, k] of [[-len / 2, chunks[0]], [len / 2, chunks.at(-1)]].filter((_, q) => !broken[q])) { put('stone', cyl(.78, .78, h + DEEP + .02, 16), u, k.y + (h - DEEP) / 2 + .01, 0); put('stone', cyl(.9, .9, .2, 16), u, k.y + h - .1, 0, { c: l.trim }); }
+  if (m !== 1) for (const [u, k] of [[-len / 2, chunks[0]], [len / 2, chunks.at(-1)]].filter((_, q) => !broken[q])) { put(l.mt, cyl(.78, .78, h + DEEP + .02, 16), u, k.y + (h - DEEP) / 2 + .01, 0); put(l.mt, cyl(.9, .9, .2, 16), u, k.y + h - .1, 0, { c: l.trim }); }
 }
 /* Local x runs along the bridge; ya and yb are the ground heights at its ends, low is the river bed. */
+/* Elven bridges have wide arches: how many, how far apart, half their width (paths.js asks too, for where the piers stand). */
+export const ARCH = len => { const n = Math.max(1, Math.round((len - 1.2) / 7)), span = (len - 1.2) / n; return [n, span, Math.min(span / 2 - .22, 3.4)]; };
 function buildBridge(len, ya, yb, low, m) {
   const rise = Math.min(.8, len * .07), top = u => ya + (yb - ya) * u + 4 * rise * u * (1 - u) + .12, X = u => (u - .5) * len, W = 2.6;
-  if (m) {
+  if (m === 1) {
     const n = Math.round(len / .34);
     for (let i = 0; i < n; i++) { const u = (i + .5) / n; put('timber', box(len / n * .9, .1, W), X(u), top(u), 0, { rz: Math.atan((top(u + .01) - top(u - .01)) / (len * .02)), c: rnd() < .5 ? 0xf0e2cb : 0xd9c6a8 }); }
     const q = Math.max(1, Math.round(len / 2.2));
     for (let i = 0; i <= q; i++) for (const k of [-1, 1]) { const u = i / q, h = top(u) - low + 1; put('timber', box(.16, h + .8, .16), X(u), top(u) + .8 - (h + .8) / 2, k * W / 2, { c: DARKWOOD }); if (i < q) { const v = (i + 1) / q, d = len / q; put('timber', box(d + .1, .1, .1), (X(u) + X(v)) / 2, (top(u) + top(v)) / 2 + .7, k * W / 2, { rz: Math.atan((top(v) - top(u)) / d), c: OAK }); } }
     return;
   }
-  const n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, r = Math.min(span / 2 - .22, 1.6), bot = low - 1.2, s = new THREE.Shape();
+  const n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, r = Math.min(span / 2 - .22, 1.6), bot = low - 1.2, s = new THREE.Shape(); if (m === 2) return elf.bridge(len, top, X, low, W);
   s.moveTo(-len / 2, bot); for (let i = 0; i <= 20; i++) s.lineTo(X(i / 20), top(i / 20)); s.lineTo(len / 2, bot);
   for (let i = n - 1; i >= 0; i--) { const cx = -len / 2 + .6 + span * (i + .5), cy = Math.max(bot + .1, top(cx / len + .5) - r - .4); s.lineTo(cx + r, bot); s.lineTo(cx + r, cy); s.absarc(cx, cy, r, 0, Math.PI, false); s.lineTo(cx - r, bot); }
   s.closePath(); put('stone', extrude(s, W), 0, 0, 0, { c: 0xe6dfd0 });
@@ -289,6 +311,7 @@ function buildBridge(len, ya, yb, low, m) {
 const SIZE = { round: [2, 2], square: [1.85, 1.85], keep: [3.3, 3.3], gate: [1.9, 1.7] };
 const FLOOR_H = { round: 3.2, square: 3.2, keep: 3.7, gate: 6 };
 function floor(kind, m, root) {
+  if (m === 2) return elf.floor(kind, root);
   const l = look(m), h = FLOOR_H[kind], [a, b] = SIZE[kind];
   if (kind === 'round') {
     put(l.mt, cyl(2, 2, h), 0, h / 2, 0, { c: l.c });
@@ -318,6 +341,7 @@ function floor(kind, m, root) {
   });
 }
 function battlements(cls, m) {
+  if (m === 2) return elf.battlements(cls);
   const l = look(m), [a, b] = SIZE[cls];
   if (cls === 'round') {
     put(l.mt, cyl(2.3, 2, .5), 0, -.15, 0, { c: l.trim });
@@ -332,6 +356,7 @@ function battlements(cls, m) {
 }
 const roofH = (cls, onB) => cls === 'round' ? 4 : cls === 'keep' ? (onB ? 2.7 : 4) : 3;
 function roof(cls, m, onB) {
+  if (m === 2) return elf.roof(cls, onB, roofH(cls, onB));
   const [a] = SIZE[cls], h = roofH(cls, onB), c = m ? 0xf0e0b8 : SLATE, mt = m ? 'thatch' : 'slate';
   if (cls === 'round') { for (let i = 0; i < 6; i++) { const q = i / 6 * Math.PI * 2; put('timber', box(.14, 1.3, .14), Math.sin(q) * 1.8, -.3, Math.cos(q) * 1.8, { c: DARKWOOD }); } put(mt, cyl(.02, 2.62, h), 0, h / 2 + .1, 0, { c }); }
   else if (cls === 'keep') put(mt, pyramid(onB ? 2.6 : 3.7, h), 0, h / 2 + (onB ? -.9 : 0), 0, { c });
@@ -339,7 +364,7 @@ function roof(cls, m, onB) {
 }
 /* What is left standing when a floor breaks: a jagged stub. */
 function ruin(cls, m, root) {
-  const l = look(m), [a, b] = SIZE[cls], c = m ? 0x7d6a55 : 0xe6e0d4, lean = rnd() * 6.3, bit = (x, z, ry) => { if (rnd() < .1) return; const H = rr(.35, 1) + Math.max(0, Math.cos(Math.atan2(x, z) - lean)) * rr(1, 2.1); put(l.mt, box(.86, H + .3, .5), x, H / 2 - .15, z, { ry, c }); if (rnd() < .5) put(l.mt, box(.4, .3, .4), x, H + .08, z, { ry: ry + rr(-.5, .5), rz: rr(-.3, .3), c }); };
+  const l = look(m), [a, b] = SIZE[cls], c = m === 1 ? 0x7d6a55 : 0xe6e0d4, lean = rnd() * 6.3, bit = (x, z, ry) => { if (rnd() < .1) return; const H = rr(.35, 1) + Math.max(0, Math.cos(Math.atan2(x, z) - lean)) * rr(1, 2.1); put(l.mt, box(.86, H + .3, .5), x, H / 2 - .15, z, { ry, c }); if (rnd() < .5) put(l.mt, box(.4, .3, .4), x, H + .08, z, { ry: ry + rr(-.5, .5), rz: rr(-.3, .3), c }); };
   if (cls === 'round') { for (let i = 0; i < 14; i++) { const q = i / 14 * Math.PI * 2; bit(Math.sin(q) * 1.76, Math.cos(q) * 1.76, q); } if (root) { put(l.mt, cyl(2.12, 2.45, .7), 0, .1, 0, { c: l.base }); put(l.mt, cyl(2.45, 2.45, DEEP), 0, -DEEP / 2 - .2, 0, { c: l.base }); } }
   else {
     for (const k of [-1, 1]) { for (let x = -a + .4; x < a; x += .84) if (cls !== 'gate' || Math.abs(x) > 1) bit(x, k * (b - .25), 0); for (let z = -b + .9; z < b - .5; z += .84) bit(k * (a - .25), z, Math.PI / 2); }
@@ -350,6 +375,7 @@ function ruin(cls, m, root) {
 /* A toy soldier on a round base, about 1 high, looking along +z. side: 0 red, 1 blue. type: 0 spearman, 1 archer, 2 crew of a siege engine,
    3 knight, 4 crossbowman, 5 swordsman (the numbers are in units.js). */
 function soldier(side, type) {
+  if (type > 5) return folk(side, type);
   const c = side ? BLUE : RED, met = 0xa9abad, g = THREE, P = (geo, col, x, y, z, ry, rx, rz) => put('paint', geo, x, y, z, { c: col, ry, rx, rz });
   P(new g.CylinderGeometry(.27, .3, .08, 10), 0x2f2a20, 0, .04, 0); for (const k of [-1, 1]) P(new g.BoxGeometry(.1, .32, .12), 0x4a3b2c, k * .08, .23, -k * .03);
   P(new g.CylinderGeometry(.14, .19, .4, 8), c, 0, .55, 0); P(new g.CylinderGeometry(.168, .168, .05, 8, 1, true), 0x3d2c1d, 0, .5, 0); P(new g.SphereGeometry(.095, 7, 5), 0xc79a77, 0, .84, 0);
@@ -376,6 +402,52 @@ function soldier(side, type) {
   } else {
     P(new g.SphereGeometry(.112, 8, 4, 0, 6.3, 0, 1.75), met, 0, .86, 0); P(new g.ConeGeometry(.05, .1, 5), met, 0, .99, 0); P(new g.BoxGeometry(.08, .3, .09), c, .18, .58, .05, 0, -.5);
     P(new g.CylinderGeometry(.014, .014, 1.35, 4), 0x7a5b3c, .22, .72, .13); P(new g.ConeGeometry(.035, .15, 5), met, .22, 1.46, .13); P(new g.CylinderGeometry(.19, .19, .045, 10), c, -.15, .56, .17, -.35, Math.PI / 2); P(new g.ConeGeometry(.05, .05, 6), 0xd9c179, -.16, .56, .21, 0, Math.PI / 2);
+  }
+}
+/* The fantasy fighters, same scale: 6 orc, 7 armoured orc, 8 troll (about two and a half men high), 9 elf archer, 10 elf swordsman, 11 dwarf. */
+function folk(side, type) {
+  const c = side ? BLUE : RED, g = THREE, H = Math.PI / 2, iron = 0x5b5853, dark = 0x3f3e43, gold = 0xd6b968, tan = 0xe2bfa0, P = (geo, col, x, y, z, ry, rx, rz) => put('paint', geo, x, y, z, { c: col, ry, rx, rz });
+  const B = (w, h, d) => new g.BoxGeometry(w, h, d), Y = (a, b, h, n = 8, open) => new g.CylinderGeometry(a, b, h, n, 1, !!open), S = (r, a = 9, b = 6, part = Math.PI) => new g.SphereGeometry(r, a, b, 0, 6.3, 0, part), K = (r, h, n = 6) => new g.ConeGeometry(r, h, n), two = fn => { fn(-1); fn(1); };
+  const flat = (pts, d = .035) => { const s = new g.Shape(); pts.forEach((p, i) => i ? p.length > 2 ? s.quadraticCurveTo(...p) : s.lineTo(...p) : s.moveTo(...p)); s.closePath(); return new g.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 5 }); };
+  const size = (k, fn) => { const p = T; T = p.clone().multiply(M(0, 0, 0, 0, 0, 0, k)); fn(); T = p; };
+  if (type === 6) { // bent forward, big ears, scrap iron cap, jagged blade
+    const skin = 0x74824c, low = 0x5c693c; P(Y(.27, .3, .08, 10), 0x2f2a20, 0, .04, 0);
+    two(k => { P(B(.1, .3, .12), low, k * .11, .22, -.03, 0, 0, k * .16); P(B(.12, .06, .19), 0x3d3022, k * .13, .11, .03); }); P(Y(.17, .23, .17, 7), 0x4a3c2a, 0, .37, 0); P(Y(.2, .15, .34, 8), c, 0, .56, .04, 0, .32); P(B(.06, .42, .03), 0x3d2c1d, 0, .57, .215, 0, .3, .75); P(S(.1), 0x4a3c2a, .17, .7, .06);
+    P(S(.12), skin, 0, .8, .17); P(B(.14, .06, .1), low, 0, .735, .235); two(k => { P(K(.015, .065, 4), 0xe9e0c4, k * .05, .78, .285); P(K(.036, .19, 4), skin, k * .17, .83, .13, 0, 0, -k * 1.25); P(B(.024, .016, .01), 0xf0cf4a, k * .045, .825, .285); P(B(.08, .36, .085), skin, k * .225, .55, .14, 0, -.75); });
+    P(S(.128, 8, 4, 1.5), iron, 0, .83, .155, 0, -.12); P(K(.028, .11, 5), iron, 0, .985, .14, 0, -.1); P(B(.052, .3, .016), 0x8b877c, .24, .62, .34, 0, .42); P(B(.075, .2, .016), 0x8b877c, .24, .83, .46, 0, .85); P(B(.13, .03, .04), 0x3d2c1d, .24, .48, .28, 0, .42);
+    P(Y(.2, .2, .04, 7), 0x66503a, -.22, .52, .27, -.3, H); P(B(.36, .07, .014), c, -.228, .52, .297, -.3, 0, .5); P(S(.05, 7, 4, H), iron, -.226, .52, .292, 0, H);
+  } else if (type === 7) size(1.12, () => { // black iron, spiked shoulders, crest, tall jagged shield
+    const skin = 0x5f6a40; P(Y(.27, .3, .08, 10), 0x2f2a20, 0, .04, 0); two(k => { P(B(.125, .32, .145), dark, k * .1, .22, -.01); P(B(.13, .06, .2), 0x2b2a2e, k * .1, .11, .04); }); P(Y(.19, .26, .2, 8), c, 0, .4, 0); P(Y(.215, .175, .36, 8), dark, 0, .62, .01, 0, .1); P(B(.28, .22, .06), iron, 0, .64, .18, 0, .02); P(B(.045, .24, .03), gold, 0, .64, .208, 0, .02); P(Y(.195, .195, .05, 8, true), 0x3d2c1d, 0, .47, 0);
+    two(k => { P(S(.125, 8, 5), iron, k * .24, .77, .01); P(K(.032, .15, 5), 0xb9b2a2, k * .28, .9, 0, 0, 0, -k * .55); P(K(.026, .11, 5), 0xb9b2a2, k * .33, .82, .02, 0, 0, -k * 1.1); P(B(.1, .32, .11), dark, k * .23, .58, .11, 0, -.8); });
+    P(Y(.115, .14, .23, 8), dark, 0, .93, .05); P(S(.115, 8, 4, H), dark, 0, 1.04, .05); P(B(.15, .05, .03), skin, 0, .93, .172); two(k => P(B(.03, .016, .012), 0xf0cf4a, k * .038, .935, .19)); P(B(.026, .17, .035), dark, 0, .91, .185); P(B(.028, .15, .3), c, 0, 1.15, .02, 0, -.12); two(k => P(K(.026, .16, 5), 0xb9b2a2, k * .15, 1.06, .05, 0, 0, -k * .7));
+    P(B(.05, .2, .05), 0x3d2c1d, .24, .5, .26, 0, .3); P(flat([[-.05, 0], [.05, 0], [.09, .5], [-.02, .62], [-.05, .4], [-.085, .34]], .02), 0xa9a69c, .25, .6, .29, H, 0, 0);
+    P(flat([[-.17, .3], [-.06, .24], [.02, .33], [.09, .25], [.18, .31], [.17, -.16], [.06, -.3], [0, -.24], [-.07, -.34], [-.18, -.14]], .04), dark, -.22, .56, .2, -.3); P(flat([[-.12, .2], [-.05, .22], [.13, -.12], [.06, -.18]], .014), c, -.232, .56, .24, -.3); P(flat([[-.02, .22], [.06, .2], [-.03, -.2], [-.09, -.14]], .012), c, -.232, .56, .243, -.3);
+  }); else if (type === 8) size(1.12, () => { // a mountain of a creature with a tree trunk; a flag on his back shows the side
+    const skin = 0x7f8a7c, pale = 0x98a08c, low = 0x666f64, R = (geo, k = .1) => rough(geo, k); P(Y(.74, .8, .1, 16), 0x2f2a20, 0, .05, 0);
+    two(k => { P(R(Y(.25, .27, .8, 9)), low, k * .33, .5, -.05, 0, 0, k * .08); P(R(B(.36, .17, .54)), low, k * .37, .18, .08); for (const i of [-1, 0, 1]) P(S(.065, 6, 4), pale, k * .37 + i * .11, .15, .36); }); P(R(S(.56, 11, 8).scale(1.08, 1.05, .95)), skin, 0, 1.15, .02); P(R(S(.46, 10, 7)), pale, 0, 1.08, .19); P(R(S(.62, 11, 7).scale(1.22, .8, .92)), skin, 0, 1.72, -.05); for (let i = 0; i < 4; i++) P(K(.09, .22, 5), low, 0, 2.18 - i * .16, -.22 - i * .13, 0, -.7 - i * .25);
+    P(Y(.52, .6, .32, 10), 0x4a3c2a, 0, .78, .02); P(B(.44, .56, .05), c, 0, .64, .6, 0, -.06); P(B(.5, .5, .05), c, 0, .66, -.57, 0, .08); P(Y(.555, .555, .09, 12, true), 0x2f2318, 0, .93, .02); P(S(.1, 7, 4), iron, 0, .93, .57);
+    P(R(S(.29, 10, 7).scale(1, .95, 1.1), .07), skin, 0, 1.92, .56); P(B(.44, .1, .16), low, 0, 2.02, .76, 0, .2); P(R(B(.4, .17, .3), .06), pale, 0, 1.76, .7); P(S(.085, 7, 5), pale, 0, 1.92, .88); two(k => { P(K(.045, .22, 5), 0xe9e0c4, k * .15, 1.9, .84, 0, .1, k * -.12); P(S(.032, 6, 4), 0xf5c93e, k * .12, 1.965, .83); P(K(.085, .34, 4), skin, k * .37, 2.0, .5, 0, 0, -k * 1.2); });
+    two(k => { P(R(Y(.21, .18, .78, 9)), skin, k * .82, 1.45, .08, 0, -.25, k * .22); P(R(Y(.17, .22, .68, 9)), skin, k * .92, .98, .4, 0, -1.05); P(R(S(.21, 8, 6)), low, k * .92, .86, .72); });
+    P(R(Y(.25, .1, 1.7, 9), .12), 0x6f5236, .92, 1.48, .98, 0, .36); P(Y(.235, .225, .12, 9), iron, .92, 1.9, 1.135, 0, .36); for (let i = 0; i < 7; i++) { const q = i * 2.4, y = 1.75 + (i % 3) * .19; P(K(.045, .2, 5), 0xb9b2a2, .92 + Math.cos(q) * .28, y, .98 + (y - 1.48) * .377 + Math.sin(q) * .28, -q, 0, -H); }
+    P(S(.38, 9, 5, H), iron, -.7, 1.72, -.02, 0, 0, .35); P(B(.12, .03, .7), c, -.74, 2.1, -.02, 0, 0, .35); two(k => P(K(.05, .24, 5), 0xb9b2a2, -.82, 2.1, k * .2, 0, k * .4, .5)); P(B(.13, 1.25, .05), 0x3d2c1d, .02, 1.5, .56, 0, -.12, .72);
+    P(Y(.03, .035, 1.5, 6), 0x5a4028, .25, 2.45, -.55); P(B(.035, .5, .66), c, .25, 2.88, -.89); P(S(.055, 6, 4), gold, .25, 3.22, -.55);
+  }); else if (type === 9) size(1.06, () => { // tall and slim, long hair, a bow almost his own height
+    const cloak = 0x66755c, hair = 0xdcc57e; P(Y(.25, .28, .08, 10), 0x2f3324, 0, .04, 0); two(k => P(B(.08, .34, .1), 0x5b4a35, k * .07, .23, -k * .03)); P(Y(.105, .2, .46, 9), c, 0, .53, 0); P(Y(.15, .15, .035, 9, true), gold, 0, .55, 0); P(Y(.07, .15, .08, 9), cloak, 0, .79, -.01); P(B(.035, .4, .02), gold, 0, .5, .165, 0, -.2);
+    P(S(.09), tan, 0, .905, .01); P(S(.103, 9, 5, 1.75), hair, 0, .92, -.012); P(B(.15, .26, .045), hair, 0, .82, -.1, 0, .06); P(Y(.105, .105, .018, 10, true), gold, 0, .945, -.005, 0, .08); two(k => { P(K(.018, .11, 4), tan, k * .105, .93, -.01, 0, -.35, -k * .45); P(B(.03, .2, .03), hair, k * .085, .84, .045); }); P(B(.32, .6, .028), cloak, 0, .5, -.185, 0, .13);
+    P(B(.062, .32, .07), c, -.165, .72, .15, 0, -1.4); P(B(.062, .28, .07), c, .155, .71, .06, -.5, -1.1); P(B(.075, .09, .08), 0x6b4a2b, -.165, .74, .25, 0, -1.4); P(new g.TorusGeometry(.46, .015, 5, 14, 2.3), 0xcfae6e, -.18, .72, -.1, -H, 0, -1.15); P(B(.006, .84, .006), 0xefe8d2, -.18, .72, .09); two(k => P(K(.018, .09, 4), 0xcfae6e, -.18, .72 + k * .45, .11, 0, k > 0 ? .5 : 2.64));
+    P(Y(.048, .036, .38, 6), 0x7a5b34, .08, .68, -.23, 0, .2, .35); for (const i of [0, 1, 2]) P(B(.02, .09, .012), 0xf2ecd8, .0 + i * .022, .895, -.2 - i * .012, 0, .2, .35);
+  }); else if (type === 10) size(1.07, () => { // golden scale armour, a tall helmet, a long curved sword
+    P(Y(.25, .28, .08, 10), 0x2f3324, 0, .04, 0); two(k => P(B(.085, .32, .1), 0x8a7a4c, k * .075, .22, k * .02)); P(Y(.13, .235, .32, 10), c, 0, .37, 0); P(Y(.15, .175, .1, 10), gold, 0, .52, 0); P(Y(.14, .125, .28, 10), gold, 0, .66, 0); for (const y of [.58, .65, .72]) P(Y(.143, .143, .014, 10, true), 0xa88c45, 0, y, 0); P(Y(.14, .14, .04, 10, true), 0x5b3f2a, 0, .535, 0);
+    P(S(.088), tan, 0, .885, .015); P(Y(.1, .112, .1, 10), gold, 0, .925, -.012); P(K(.1, .28, 10), gold, 0, 1.11, -.02, 0, -.1); two(k => { P(B(.02, .14, .07), gold, k * .098, .87, .035); P(K(.03, .16, 4), 0xf0e6c8, k * .115, 1.02, -.02, 0, -.3, -k * .35); P(flat([[0, .11], [.085, 0, 0, -.09], [-.085, 0, 0, .11]], .05), gold, k * .175, .78, -.02, k * H, 0, 0); }); P(flat([[0, 0], [.03, .22], [-.1, .1], [-.14, -.1], [-.05, -.05]], .02), c, .01, 1.12, -.08, H);
+    P(B(.33, .66, .028), 0xe9e2cc, 0, .47, -.19, 0, .12); P(B(.075, .3, .085), gold, .185, .64, .1, 0, -1.05); P(B(.075, .28, .085), gold, -.17, .64, .1, 0, -.9); P(B(.03, .2, .032), 0x5b3f2a, .19, .6, .23, 0, .3); P(B(.11, .024, .035), gold, .19, .7, .26, 0, .3); P(B(.042, .4, .013), 0xe6eaed, .19, .9, .325, 0, .3); P(B(.036, .28, .012), 0xe6eaed, .19, 1.21, .455, 0, .52);
+    const leaf = k => [[0, .34 * k], [.2 * k, .05 * k, 0, -.36 * k], [-.2 * k, .05 * k, 0, .34 * k]]; P(flat(leaf(1), .03), gold, -.19, .57, .185, -.35); P(flat(leaf(.8), .04), c, -.19, .57, .185, -.35); P(B(.014, .42, .012), gold, -.205, .565, .228, -.35);
+  }); else if (type === 11) { // short and broad, mostly beard, a two-bladed axe
+    const steel = 0xa3a8ad, beard = side ? 0xb06a2c : 0x9a4f24; P(Y(.3, .33, .08, 9), 0x2f2a20, 0, .04, 0); two(k => { P(B(.14, .17, .16), 0x4a4034, k * .115, .17, 0); P(B(.15, .07, .22), 0x33281c, k * .12, .115, .035); }); P(Y(.24, .285, .34, 8, true), 0x868b91, 0, .41, 0); P(Y(.29, .3, .035, 8, true), 0x6d7277, 0, .255, 0); P(B(.25, .28, .04), c, 0, .33, .262, 0, -.1); P(B(.27, .3, .04), c, 0, .38, -.255, 0, .1); P(Y(.279, .279, .06, 8, true), 0x4a3420, 0, .385, 0);
+    two(k => { P(S(.115, 7, 4), steel, k * .245, .555, 0); P(B(.1, .24, .11), 0x868b91, k * .27, .45, .11, 0, -.9); P(B(.05, .22, .045), beard, k * .1, .5, .235, 0, -.15, k * .2); P(B(.055, .04, .05), gold, k * .125, .4, .255); });
+    P(S(.125, 7, 5), 0xd29c78, 0, .69, .03); P(K(.155, .36, 7), beard, 0, .47, .185, 0, Math.PI - .12); P(S(.135, 7, 4), beard, 0, .625, .075); P(S(.032, 5, 3), 0xc98a68, 0, .71, .165); two(k => P(B(.075, .03, .03), beard, k * .045, .67, .168, 0, 0, -k * .3));
+    P(S(.145, 9, 4, 1.6), steel, 0, .715, .02); P(Y(.15, .15, .04, 9, true), gold, 0, .725, .02); P(B(.03, .1, .02), gold, 0, .73, .166); P(B(.028, .05, .27), gold, 0, .84, .02); P(K(.03, .08, 5), gold, 0, .89, .02);
+    P(Y(.02, .02, .95, 5, true), 0x7a5230, .29, .58, .24, 0, .16); P(flat([[-.055, .035], [-.2, .15], [-.27, 0, -.2, -.15], [-.055, -.035], [.055, -.035], [.2, -.15], [.27, 0, .2, .15], [.055, .035]], .03), 0xc9ced2, .275, .96, .3, H, 0, 0); P(K(.025, .1, 5), steel, .29, 1.09, .322, 0, .16); P(Y(.026, .026, .07, 5), gold, .29, .12, .165, 0, .16);
+    P(Y(.2, .2, .05, 9), 0x6b4a2b, -.235, .42, .25, -.35, H); P(Y(.165, .165, .06, 9), c, -.236, .42, .252, -.35, H); P(S(.065, 6, 3, H), gold, -.245, .42, .277, 0, H); for (let i = 0; i < 4; i++) { const q = i * H + .78; P(B(.028, .028, .02), steel, -.245 + Math.cos(q) * .17, .42 + Math.sin(q) * .17, .275 + Math.cos(q) * .06); }
   }
 }
 /* Siege engines, all painted wood, looking along +z. Moving pieces are separate shapes. */
@@ -421,9 +493,9 @@ const ENGINE = {
 };
 /* The doors of a shut gate, in the gate's own space. stage 1: battered. */
 function door(m, stage) {
-  const top = x => m ? Math.min(2.72, 1.8 + (1 - Math.abs(x)) * 2.1) : 1.8 + Math.sqrt(Math.max(0, .97 - x * x)), n = 6, wd = 1.94 / n;
-  for (let i = 0; i < n; i++) { const x = -.97 + wd * (i + .5), h = top(Math.abs(x) + wd * .3), hole = stage && (i === 2 || i === 3); if (hole) { const lo = i === 2 ? .5 : .75; put('timber', box(wd * .94, lo, .13), x, lo / 2, 1.1, { c: OAK, rz: i === 2 ? .05 : -.07 }); put('timber', box(wd * .9, h - 1.5, .13), x, h - (h - 1.5) / 2, 1.1, { c: OAK, rz: i === 2 ? -.06 : .04 }); } else put('timber', box(wd * .96, h, .13), x, h / 2, 1.1 - (stage ? rr(0, .1) : 0), { c: i % 2 ? 0xa3835f : OAK, rx: stage ? rr(-.03, .03) : 0 }); }
-  for (const y of [.45, 1.15, 1.85]) if (!stage || y > 1.5 || y < .5) put('iron', box(1.9, .1, .05), 0, y, 1.19, { c: 0x3a3632, rz: stage ? rr(-.04, .04) : 0 }); else for (const k of [-1, 1]) put('iron', box(.62, .1, .05), k * .66, y, 1.2, { c: 0x3a3632, rz: k * .2 });
+  const fair = m === 2, wood = fair ? 0xc3b592 : OAK, wood2 = fair ? 0xb3a684 : 0xa3835f, trim = fair ? 'gold' : 'iron', tc = fair ? 0xdcb55c : 0x3a3632, top = x => fair ? elf.doorTop(x) : m ? Math.min(2.72, 1.8 + (1 - Math.abs(x)) * 2.1) : 1.8 + Math.sqrt(Math.max(0, .97 - x * x)), n = 6, wd = 1.94 / n;
+  for (let i = 0; i < n; i++) { const x = -.97 + wd * (i + .5), h = top(Math.abs(x) + wd * .3), hole = stage && (i === 2 || i === 3); if (hole) { const lo = i === 2 ? .5 : .75; put('timber', box(wd * .94, lo, .13), x, lo / 2, 1.1, { c: wood, rz: i === 2 ? .05 : -.07 }); put('timber', box(wd * .9, h - 1.5, .13), x, h - (h - 1.5) / 2, 1.1, { c: wood, rz: i === 2 ? -.06 : .04 }); } else put('timber', box(wd * .96, h, .13), x, h / 2, 1.1 - (stage ? rr(0, .1) : 0), { c: i % 2 ? wood2 : wood, rx: stage ? rr(-.03, .03) : 0 }); }
+  for (const y of [.45, 1.15, 1.85]) if (!stage || y > 1.5 || y < .5) put(trim, box(1.9, .1, .05), 0, y, 1.19, { c: tc, rz: stage ? rr(-.04, .04) : 0 }); else for (const k of [-1, 1]) put(trim, box(.62, .1, .05), k * .66, y, 1.2, { c: tc, rz: k * .2 });
   for (const k of [-1, 1]) put('iron', cyl(.07, .07, .05, 8), k * .16, 1.3, 1.22, { rx: Math.PI / 2, c: 0x57524b });
 }
 /* The little flag that marks where a side is marching to. */
@@ -431,7 +503,8 @@ const marker = side => { flag(0, 0, 0, 2.1, side ? BLUE : RED, .8); put('stone',
 const cone = (r, h) => rough(new THREE.ConeGeometry(r, h, 9, 1), .28), blob = r => rough(new THREE.IcosahedronGeometry(r, 1), .3);
 function flame(x, y, z, s = 1) { put('flame', cyl(.01, .1 * s, .36 * s, 7), x, y + .2 * s, z, { c: 0xff8a1c }); put('flame', new THREE.IcosahedronGeometry(.105 * s, 1), x, y + .04 * s, z, { c: 0xffa630 }); put('flame', cyl(.01, .055 * s, .2 * s, 6), x + .06 * s, y + .14 * s, z + .03 * s, { c: 0xffe08a }); }
 const BUILD = {
-  stairs(m) { const l = look(m), n = 14; for (let i = 0; i < n; i++) put(l.mt, box(.4, WALL_H / n * (i + 1) + 3, 1.3), -2.6 + i * .4, WALL_H / n * (i + 1) / 2 - 1.5, 0, { c: m ? OAK : 0xe0dacd }); },
+  stairs(m) { const l = look(m), n = 14; for (let i = 0; i < n; i++) put(l.mt, box(.4, WALL_H / n * (i + 1) + 3, 1.3), -2.6 + i * .4, WALL_H / n * (i + 1) / 2 - 1.5, 0, { c: m === 1 ? OAK : 0xe0dacd }); },
+  ...elf.HOUSES,
   hall: () => house(0, 0, 0, 6.6, 3.2, 2.6, { stone: true, roof: 'slate', pitch: .75 }),
   cottage: () => house(0, 0, 0, 3.3, 2.3, 1.5),
   townhouse: () => house(0, 0, 0, 3.6, 2.5, 2.4, { roof: 'slate', rc: 0xb4694c, pitch: .8 }),
@@ -453,8 +526,8 @@ const BUILD = {
   oak() { put('vc', new THREE.CylinderGeometry(.1, .17, 1.2, 6), 0, .5, 0, { c: 0x5f4935 }); [[.75, 0, 1.65, 0, 0x5d6b34], [.55, .55, 1.4, .2, 0x68763a], [.55, -.5, 1.45, -.2, 0x566430], [.5, .1, 2.15, .1, 0x717f40], [.45, -.1, 1.4, .6, 0x5f6d35]].forEach(([r, x, y, z, c]) => put('vc', blob(r), x, y, z, { c })); },
   rock: () => put('vc', blob(1), 0, 0, 0, { c: 0xa39a8a }),
   rubble(m) {
-    for (let i = 0; i < 26; i++) { const q = rnd() * 6.3, d = Math.sqrt(rnd()) * 1.35, y = Math.max(0, .55 - d * .42) * rr(.4, 1.1); if (m || i % 6 === 0) put('timber', box(rr(.7, 1.5), .1, .13), Math.sin(q) * d * .8, y + .08, Math.cos(q) * d * .8, { ry: rnd() * 3, rz: rr(-.35, .35), c: m ? 0x3a322b : 0xa08a6c }); else put('stone', box(rr(.28, .6), rr(.22, .4), rr(.26, .5)), Math.sin(q) * d, y, Math.cos(q) * d, { ry: rnd() * 3, rx: rr(-.6, .6), rz: rr(-.5, .5), c: 0xe0dacd }); }
-    if (m) for (let i = 0; i < 6; i++) put('vc', blob(rr(.15, .3)), rr(-.8, .8), .02, rr(-.8, .8), { c: 0x2b2723 });
+    for (let i = 0; i < 26; i++) { const q = rnd() * 6.3, d = Math.sqrt(rnd()) * 1.35, y = Math.max(0, .55 - d * .42) * rr(.4, 1.1); if (m === 1 || (!m && i % 6 === 0)) put('timber', box(rr(.7, 1.5), .1, .13), Math.sin(q) * d * .8, y + .08, Math.cos(q) * d * .8, { ry: rnd() * 3, rz: rr(-.35, .35), c: m ? 0x3a322b : 0xa08a6c }); else put(m ? 'pale' : 'stone', box(rr(.28, .6), rr(.22, .4), rr(.26, .5)), Math.sin(q) * d, y, Math.cos(q) * d, { ry: rnd() * 3, rx: rr(-.6, .6), rz: rr(-.5, .5), c: 0xe0dacd }); }
+    if (m === 1) for (let i = 0; i < 6; i++) put('vc', blob(rr(.15, .3)), rr(-.8, .8), .02, rr(-.8, .8), { c: 0x2b2723 });
   },
   snag() { put('vc', new THREE.CylinderGeometry(.03, .12, 1.7, 6), 0, .75, 0, { c: 0x2b2420 }); for (const [y, a, l] of [[.8, .6, .5], [1.1, -2.2, .42], [1.35, 2.4, .3]]) put('vc', new THREE.CylinderGeometry(.015, .035, l, 5), Math.sin(a) * l * .4, y + l * .3, Math.cos(a) * l * .4, { ry: a, rx: .9, c: 0x2b2420 }); },
   crater() { put('vc', blob(.46).scale(1, .9, .22), 0, 0, 0, { c: 0x2c2823 }); for (let i = 0; i < 8; i++) { const q = i * .785 + rr(-.2, .2), d = rr(.42, .55); put('stone', box(rr(.18, .3), rr(.14, .22), .14), Math.cos(q) * d, Math.sin(q) * d, .01, { rz: q, rx: rr(-.4, .4), c: 0xf2ecdf }); } },
@@ -466,4 +539,4 @@ const BUILD = {
 // Where each light sits on its part, how far it reaches and how strong it is.
 const LIGHT = { torch: { y: 1.5, wy: .6, wz: .34, r: 5, p: 1 }, brazier: { y: 1.1, r: 6.5, p: 1.25 }, campfire: { y: .5, r: 7.5, p: 1.3 }, lantern: { y: 1.75, wy: -.1, wz: .5, r: 4.2, p: .75 } };
 
-export { ENGINE, LADDER, door, soldier, marker, ruin, bakeSoot, M, rr, rnd, reseed, lerp, ss, hash, vn, fbm, HX, HZ, SIZES, BIG, glowU, bakeGlow, enhance, mats, woodT, capture, buildWall, buildBridge, floor, battlements, roof, roofH, BUILD, SIZE, FLOOR_H, WALL_H, LIGHT };
+export { put, at, box, cyl, rough, blob, ENGINE, LADDER, door, soldier, marker, ruin, bakeSoot, M, rr, rnd, reseed, lerp, ss, hash, vn, fbm, HX, HZ, SIZES, BIG, glowU, bakeGlow, enhance, mats, woodT, capture, buildWall, buildBridge, floor, battlements, roof, roofH, BUILD, SIZE, FLOOR_H, WALL_H, LIGHT };
