@@ -1,0 +1,119 @@
+// Castle sandbox: where soldiers can walk, and the way there.
+// The map as half-unit squares on two levels: 0 = the ground, 1 = what you walk on top of
+// (bridge decks, gate passages, stairs, wall walks). Square k is on the ground, k + N is the one above it.
+import { HX, HZ, SIZE, WALL_H } from './parts.js';
+import { NX, NZ, grid, heightAt, topAt } from './land.js';
+
+export const W = NX * 2, D = NZ * 2, N = W * D;
+const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1], DIR = [6, 3, 7, 2, -1, 0, 5, 1, 4], FLOORS = { round: 1, square: 1, keep: 1, gate: 1 };
+const DOOR = 1.15;   // how far in front of a gate's middle its doors are
+export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4;
+/* y: height, pace: speed there (0 = closed), cost: what a route pays, link: which neighbours you can step to
+   (bits 0-7 on the ground, 8-15 above), comp: squares with the same number can reach each other.
+   shut: 1 + number of the shut gate in the way (doors[]), pass: the one gate that is open for whoever moves right now (ride-outs), tall: top of whatever stands on a square, for arrows,
+   hops: ladders, from a square to [{to, from, s: side that uses it, back: what coming the other way costs, ...}]. */
+export const nav = { pass: 0, doors: [], hops: new Map(), shut: new Uint8Array(N), tall: new Float32Array(N), room: new Float32Array(N), y: new Float32Array(2 * N), pace: new Float32Array(2 * N), cost: new Float32Array(2 * N), link: new Uint16Array(2 * N), comp: new Int32Array(2 * N), kind: new Uint8Array(N) };
+const { y, pace, cost, link, comp, kind, shut, tall, room } = nav, like = new Float32Array(2 * N), on = new Int16Array(N);
+let over = [];
+export const cx = k => (k % N % W + .5) / 2 - HX, cz = k => ((k % N / W | 0) + .5) / 2 - HZ;
+
+/* Exact height at a point of square k. */
+export function yAt(k, x, z) { if (k < N) return heightAt(x, z); const s = over[on[k - N]], dx = x - s.x, dz = z - s.z; return s.f(dx * s.c - dz * s.s, dx * s.s + dz * s.c); }
+
+/* Runs fn(square, local x, local z) for the squares inside a turned rectangle. */
+function stamp(x, z, a, hx, hz, fn) {
+  const c = Math.cos(a), s = Math.sin(a), r = Math.hypot(hx, hz) + .4, i0 = Math.max(0, Math.floor((x - r + HX) * 2)), i1 = Math.min(W - 1, Math.floor((x + r + HX) * 2)), j0 = Math.max(0, Math.floor((z - r + HZ) * 2)), j1 = Math.min(D - 1, Math.floor((z + r + HZ) * 2));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i, dx = cx(k) - x, dz = cz(k) - z, lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lx) <= hx && Math.abs(lz) <= hz) fn(k, lx, lz); }
+}
+const disc = (x, z, r, fn) => stamp(x, z, 0, r, r, (k, lx, lz) => { const d = Math.hypot(lx, lz); if (d <= r) fn(k, d); });
+
+export function buildNav(w) {
+  const { lev, wat, ford, surf } = grid; nav.doors = []; shut.fill(0); pace.fill(0); like.fill(1); kind.fill(0); on.fill(-1); link.fill(0); comp.fill(0); over = [];
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+    const k = j * W + i, x = cx(k), z = cz(k), c = (j >> 1) * NX + (i >> 1); y[k] = heightAt(x, z); if (!i || !j || i > W - 2 || j > D - 2 || (wat[c] && !ford[c])) continue;
+    const s = Math.max(Math.abs(heightAt(x + .25, z) - heightAt(x - .25, z)), Math.abs(heightAt(x, z + .25) - heightAt(x, z - .25))); if (s > 1.15) continue;
+    pace[k] = wat[c] ? .42 : 1 / (1 + s * .6); if (surf[c] === 1 || surf[c] === 4) like[k] = .78;
+  }
+  const close = k => { pace[k] = 0; };
+  /* Adds a surface to walk on top of. Where two overlap the higher one wins. */
+  const deck = (x, z, a, hx, hz, kd, speed, f, test) => { const q = over.push({ x, z, c: Math.cos(a), s: Math.sin(a), f }) - 1; stamp(x, z, a, hx, hz, (k, lx, lz) => { if (test && !test(lx, lz)) return; const h = f(lx, lz); if (pace[k + N] && y[k + N] >= h) return; on[k] = q; y[k + N] = h; pace[k + N] = speed; kind[k] = kd; }); };
+
+  for (const o of w.objs) {
+    if (o.t === 'wall') {
+      const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, e0 = o.e0 ? .8 : o.m ? .2 : .7, e1 = o.e1 ? .8 : o.m ? .2 : .7, [lo, hi] = o.m ? [-.9, .65] : [-.85, .95];
+      stamp(x, z, a, len / 2 + 1, 1, (k, lx, lz) => { if (lx > -len / 2 - e0 && lx < len / 2 + e1 && lz > lo && lz < hi) close(k); });
+      for (const c of w.wallChunks(o)) { const top = c.y + (o.m ? 2.6 : WALL_H), [p, q] = o.m ? [-.72, .1] : [-.62, .3]; deck(x, z, a, len / 2, 1, WALK, .9, () => top, (lx, lz) => lx >= c.u0 - len / 2 && lx <= c.u1 - len / 2 && lz >= p && lz <= q); }
+    } else if (o.t === 'bridge') {
+      const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, ya = topAt(o.x, o.z), yb = topAt(o.x2, o.z2), rise = Math.min(.8, len * .07), f = lx => { const u = Math.min(1, Math.max(0, lx / len + .5)); return ya + (yb - ya) * u + 4 * rise * u * (1 - u) + .12; };
+      const n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, pier = span / 2 - Math.min(span / 2 - .22, 1.6) + .15;
+      stamp(x, z, a, len / 2, 1.5, (k, lx) => { const u = ((lx + len / 2 - .6) % span + span) % span; if (f(lx) - y[k] < 1.6 || (!o.m && Math.min(u, span - u) < pier)) close(k); });
+      deck(x, z, a, len / 2 + .3, .8, BRIDGE, .95, f);
+    } else if (o.on) continue;
+    else if (FLOORS[o.t] || o.t === 'ruin') {
+      const c = o.t === 'ruin' ? o.c : o.t, a = o.r * w.TURN, h = w.footY(o);
+      if (c === 'round') disc(o.x, o.z, 2.55, close); else stamp(o.x, o.z, a, SIZE[c][0] + .3, SIZE[c][1] + .3, close);
+      if (c === 'gate') deck(o.x, o.z, a, .65, SIZE.gate[1] + .45, GATE, o.t === 'ruin' ? .6 : 1, () => h);
+      if (o.t === 'gate' && o.sh && !o.br) { const s = Math.sin(a), e = Math.cos(a), n = nav.doors.push({ id: o.id, x: o.x + s * DOOR, z: o.z + e * DOOR, y: h, nx: s, nz: e }); stamp(o.x + s * DOOR, o.z + e * DOOR, a, .75, .45, k => { shut[k] = n; }); }
+    } else if (o.t === 'stairs') { const h = w.footY(o), a = o.r * w.TURN; stamp(o.x, o.z, a, 2.9, .85, close); deck(o.x, o.z, a, 3, .75, STAIRS, .6, lx => h + Math.min(1, Math.max(0, (lx + 2.8) / 5.6)) * WALL_H); }
+    else if (o.t === 'hall' || o.t === 'cottage' || o.t === 'townhouse') { const b = w.BOX[o.t]; stamp(o.x, o.z, o.r * w.TURN, b[0] + .15, b[2] + .15, close); }
+    else if (o.t === 'rubble') disc(o.x, o.z, 1.1 * (o.s || 1), k => { if (pace[k]) { pace[k] = Math.min(pace[k], .5); like[k] = 1.2; } });
+    else if (o.t === 'rock') { if (o.s > .3) disc(o.x, o.z, o.s * .85 + .15, close); }
+    else { const r = { pine: .36, oak: .36, well: .9, brazier: .5, campfire: .7 }[o.t] || .26; disc(o.x, o.z, r + .55, (k, d) => { if (d < r) close(k); else like[k] = Math.max(like[k], 1.3); }); }
+  }
+  // towers standing in the way of a wall walk, and ground without headroom under a deck
+  for (const p of w.shapes()) if (w.STACK[p.o.t]) { const f = k => { if (kind[k] > GATE && y[k + N] > p.y0 - .4 && y[k + N] < p.y1 - .2) pace[k + N] = 0; }; p.cyl ? disc(p.x, p.z, p.cyl + .1, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .1, f); }
+  for (let k = 0; k < N; k++) if (pace[k + N] && y[k + N] - y[k] < 1.6) pace[k] = 0;
+
+  // which steps are possible
+  const can = (a, b) => pace[b] > 0 && (a < N && b < N ? Math.abs(y[a] - y[b]) <= 1.05 && Math.abs(lev[(a / W >> 1) * NX + (a % W >> 1)] - lev[(b / W >> 1) * NX + (b % W >> 1)]) <= 1 : Math.abs(y[a] - y[b]) <= .6);
+  const used = []; for (let k = 0; k < 2 * N; k++) if (pace[k]) used.push(k);
+  for (const k of used) { const g = k % N, i = g % W, j = g / W | 0; let m = 0; for (let q = 0; q < 4; q++) { const I = i + DX[q], J = j + DZ[q]; if (I < 0 || J < 0 || I >= W || J >= D) continue; const t = J * W + I; if (can(k, t)) m |= 1 << q; if (can(k, t + N)) m |= 256 << q; } link[k] = m; }
+  const via = (k, q1, q2, b) => { const g = k % N, t = g + DX[q1] + DZ[q1] * W, bit = b < N ? 1 << q2 : 256 << q2; return (link[k] >> q1 & 1 && link[t] & bit) || (link[k] >> q1 + 8 & 1 && link[t + N] & bit); };
+  const diag = new Uint16Array(2 * N);
+  for (const k of used) { const g = k % N; let m = 0; for (let q = 4; q < 8; q++) { const a = q - 4, b = (q - 3) % 4, t = g + DX[q] + DZ[q] * W; if (t < 0 || t >= N) continue; if (via(k, a, b, t) && via(k, b, a, t)) m |= 1 << q; if (via(k, a, b, t + N) && via(k, b, a, t + N)) m |= 256 << q; } diag[k] = m; }
+  for (const k of used) { link[k] |= diag[k]; let n = 0; for (let q = 0; q < 8; q++) if (link[k] >> q & 1 || link[k] >> q + 8 & 1) n++; cost[k] = like[k] / pace[k] * (n < 8 ? 1.3 : 1); }
+  let id = 0; const todo = []; for (const s of used) if (s >= N && shut[s - N]) comp[s] = ++id; for (const s of used) if (!comp[s]) { comp[s] = ++id; todo.push(s); while (todo.length) { const k = todo.pop(); each(k, t => { if (!comp[t]) { comp[t] = id; todo.push(t); } }); } }
+}
+function each(k, fn) { const m = link[k], g = k % N; for (let q = 0; q < 8; q++) { if (!(m >> q & 257)) continue; const t = g + DX[q] + DZ[q] * W; if (m >> q & 1) fn(t, q); if (m >> q + 8 & 1) fn(t + N, q); } }
+
+/* Cheapest way to `goal` (one square or a list) from everywhere: dist, and next = the square to step to. Stops looking past `limit`.
+   jam: extra cost per square, so routes bend around a crowd that is stuck. o.door: what a shut gate costs (nothing = no way
+   through), o.side: whose ladders count, o.first: a head start in cost for each goal,
+   o.pass: the number of a gate that is open for them, o.need: squares that matter; it stops a little after the last of them is reached. */
+const wanted = new Uint8Array(2 * N), heapK = new Float32Array(2 * N * 6), heapV = new Int32Array(2 * N * 6);
+export function field(goal, limit = 1e9, jam, o) {
+  const dist = new Float32Array(2 * N).fill(Infinity), next = new Int32Array(2 * N).fill(-1), need = o?.need; let n = 0, left = 0; if (need) { wanted.fill(0); for (const k of need) if (k >= 0 && !wanted[k]) { wanted[k] = 1; left++; } }
+  const push = (d, v) => { let i = n++; while (i) { const p = i - 1 >> 1; if (heapK[p] <= d) break; heapK[i] = heapK[p]; heapV[i] = heapV[p]; i = p; } heapK[i] = d; heapV[i] = v; };
+  const list = typeof goal === 'number' ? [goal] : goal, door = o?.door || 0, pass = o?.pass || 0, hops = o && o.side !== undefined && nav.hops.size ? nav.hops : null; list.forEach((g, i) => { const d = o?.first ? o.first[i] : 0; if (d < dist[g]) { dist[g] = d; push(d, g); } });
+  while (n) {
+    const d = heapK[0], k = heapV[0], ld = heapK[--n], lv = heapV[n]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && heapK[c + 1] < heapK[c]) c++; if (heapK[c] >= ld) break; heapK[i] = heapK[c]; heapV[i] = heapV[c]; i = c; } heapK[i] = ld; heapV[i] = lv;
+    if (d > dist[k]) continue; if (d > limit) break; if (need && wanted[k] && !--left) limit = Math.min(limit, d + 12);
+    const m = link[k], g = k % N; for (let q = 0; q < 8; q++) { if (!(m >> q & 257)) continue; for (let u = 0; u < 2; u++) { if (!(m >> q + 8 * u & 1)) continue; const G = g + DX[q] + DZ[q] * W, t = G + u * N, bar = u && shut[G] && shut[G] !== pass; if (bar && !door) continue; const e = d + (cost[k] + cost[t] + (jam ? jam[t] : 0)) * (q < 4 ? .25 : .3536) + (bar ? door : 0); if (e < dist[t]) { dist[t] = e; next[t] = k; push(e, t); } } }
+    const h = hops && hops.get(k); if (h) for (const p of h) if (p.s === o.side) { const e = d + p.back + (jam ? jam[p.to] : 0); if (e < dist[p.to]) { dist[p.to] = e; next[p.to] = k; push(e, p.to); } }
+  }
+  return { dist, next };
+}
+/* The square you are in after moving from square k to a point next to it, or -1 if something is in the way. */
+export function step(k, x, z, dist) {
+  const g = k % N, i = Math.floor((x + HX) * 2), j = Math.floor((z + HZ) * 2), di = i - g % W, dj = j - (g / W | 0); if (!di && !dj) return k; if (di * di > 1 || dj * dj > 1 || i < 0 || j < 0 || i >= W || j >= D) return -1;
+  const q = DIR[di + 1 + (dj + 1) * 3], t = j * W + i, m = link[k], a = m >> q & 1, b = m >> q + 8 & 1 && !(shut[t] && shut[t] !== nav.pass && !(k >= N && shut[g])); if (a && b) return (dist ? dist[t] <= dist[t + N] : Math.abs(y[t] - y[k]) <= Math.abs(y[t + N] - y[k])) ? t : t + N; return a ? t : b ? t + N : -1;
+}
+/* Can you walk there in a straight line? */
+export function sees(k, x, z, X, Z) { const n = Math.ceil(Math.hypot(X - x, Z - z) / .22); for (let i = 1; i <= n; i++) if ((k = step(k, x + (X - x) * i / n, z + (Z - z) * i / n)) < 0) return false; return true; }
+/* Nearest open square to a point. up: how much height counts. */
+export function nearest(x, z, h, up = 1, ok) { let best = -1, d = 1e9; for (let k = 0; k < 2 * N; k++) { if (!pace[k] || (ok && !ok(k))) continue; const a = cx(k) - x, b = cz(k) - z, c = (y[k] - h) * up, e = a * a + b * b + c * c; if (e < d) { d = e; best = k; } } return best; }
+/* The open square under a point: the level closest to height h. */
+export function under(x, z, h) { const i = Math.floor((x + HX) * 2), j = Math.floor((z + HZ) * 2); if (i < 0 || j < 0 || i >= W || j >= D) return -1; const t = j * W + i, a = pace[t] > 0, b = pace[t + N] > 0 && y[t + N] <= h + .9; return b && (!a || Math.abs(y[t + N] - h) <= Math.abs(y[t] - h)) ? t + N : a ? t : -1; }
+/* How far every square is from the nearest of a list of points, as the crow flies: two sweeps over the map. */
+export function spread(list, out = new Float32Array(N)) {
+  out.fill(1e9); for (const k of list) out[k % N] = 0; const H = .5, S = .7071;
+  for (let j = 0, k = 0; j < D; j++) for (let i = 0; i < W; i++, k++) { let v = out[k]; if (i) v = Math.min(v, out[k - 1] + H); if (j) { v = Math.min(v, out[k - W] + H); if (i) v = Math.min(v, out[k - W - 1] + S); if (i < W - 1) v = Math.min(v, out[k - W + 1] + S); } out[k] = v; }
+  for (let j = D - 1, k = N - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--, k--) { let v = out[k]; if (i < W - 1) v = Math.min(v, out[k + 1] + H); if (j < D - 1) { v = Math.min(v, out[k + W] + H); if (i < W - 1) v = Math.min(v, out[k + W + 1] + S); if (i) v = Math.min(v, out[k + W - 1] + S); } out[k] = v; }
+  return out;
+}
+/* For battles: what arrows can hit, and how much room there is around each square on the ground. */
+export function buildTall(w) {
+  for (let k = 0; k < N; k++) tall[k] = heightAt(cx(k), cz(k));
+  for (const p of w.shapes()) { const t = p.o.t; if (!w.STACK[t] && !{ wall: 1, hall: 1, cottage: 1, townhouse: 1 }[t]) continue; const top = t === 'wall' ? p.y1 + (p.o.m ? 0 : .75) : p.y1, f = k => { if (top > tall[k]) tall[k] = top; }; p.cyl ? disc(p.x, p.z, p.cyl, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .05, f); }
+  const shutIn = []; for (let k = 0; k < N; k++) if (!pace[k] && !pace[k + N]) shutIn.push(k); spread(shutIn, room);
+}
