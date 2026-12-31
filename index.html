@@ -12,7 +12,9 @@
   canvas.view.tool { cursor: crosshair; }
   canvas.view:focus { outline: none; }
   button, input, select { font: inherit; color: inherit; }
-  button { background: transparent; border: 0; border-radius: 5px; padding: 7px 12px; cursor: pointer; }
+  button { background: transparent; border: 0; border-radius: 5px; padding: 7px 12px; cursor: pointer; touch-action: manipulation; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } input { -webkit-user-select: text; user-select: text; }
+  @media (pointer: coarse) { button { min-height: 42px; } }
   button:hover:not(:disabled) { background: rgba(239, 230, 214, .13); }
   button:disabled { opacity: .35; cursor: default; }
   button[aria-pressed="true"] { background: var(--ink); color: #1d1712; }

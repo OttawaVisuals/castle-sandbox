@@ -278,11 +278,17 @@ const REMOVE = { id: 'remove', n: 'Remove', del: 1, tip: 'Click a part or a sold
 let tab = 'Look', tool = null, timber = 0, size = 1, stepBy = 1, turn = 0, flip = false, stroke = null, lastEv = null, side = 0;
 const RAD = [.6, 1.9, 4.2];
 function say(t, bad) { $('hint').textContent = t; $('hint').classList.toggle('bad', !!bad); $('hint').hidden = !t; }
-const LOOK = 'Drag to turn, scroll to zoom, right-drag to move.';
-const tipOf = t => t ? `${t.tip} ${t.stack || t.preset || t.free ? 'R turns it. ' : ''}Right-drag turns the view.` : tab === 'Look' ? LOOK : 'Pick something below, then use it on the table.';
+const LOOK = 'Drag to turn, scroll to zoom, right-drag to move.', LOOK_TOUCH = 'One finger turns the view, two fingers move it. Pinch to zoom.';
+/* touch: the last thing used was a finger, so the hints talk about tapping instead of clicking. A pen counts as a mouse. */
+let touch = matchMedia('(hover: none) and (pointer: coarse)').matches, fill = false;
+const words = t => !touch ? t : t.replace(/\bClick\b/g, 'Tap').replace('Shift and drag to fill an area', 'press Fill area to cover an area').replace(/\bR (turns|swaps)\b/g, 'The Turn button $1').replace('Right-drag turns the view', 'Two fingers move the view');
+const single = t => !!t?.men && !t.block, turns = t => !!t && (t.id === 'wall' || !!(t.stack || t.preset || t.free || t.men) || t.engine !== undefined);
+const tipOf = t => t ? words(`${fill && single(t) ? 'Drag to fill an area with soldiers. Press Fill area again to place them one by one.' : t.tip} ${(t.stack || t.preset || t.free) && !(touch && LIGHT[t.id]) ? 'R turns it. ' : ''}Right-drag turns the view.`) : tab === 'Look' ? touch ? LOOK_TOUCH : LOOK : 'Pick something below, then use it on the table.';
+addEventListener('pointerdown', ev => { const v = ev.pointerType === 'touch'; if (v === touch) return; const old = tipOf(tool); touch = v; controls.screenSpacePanning = !v; if ($('hint').textContent === old) say(tipOf(tool)); }, true); controls.screenSpacePanning = !touch;
 function setTool(t) {
-  tool = t; flip = false; clearGhost(); canvas.classList.toggle('tool', !!t); say(tipOf(t));
+  dropFinger(); tool = t; flip = false; clearGhost(); canvas.classList.toggle('tool', !!t); say(tipOf(t));
   controls.mouseButtons = t ? { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE } : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+  controls.touches.ONE = t ? null : THREE.TOUCH.ROTATE; if ($('turnit')) $('turnit').disabled = !turns(t); if ($('fillit')) $('fillit').disabled = !!t && !single(t);
   document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t?.id)); dirty = true;
 }
 const pics = {};
@@ -301,18 +307,21 @@ function showTab(name) {
     tray.append(b);
   }
   const brush = () => choice(name === 'Land' ? 'Brush' : 'Brush for trees and boulders', [['Small', 0], ['Medium', 1], ['Large', 2]], () => size, v => size = v);
-  if (name === 'Scenery') { brk(); tray.append(brush()); }
+  /* Does what R does. Holding it down keeps turning. */
+  const turner = () => { const b = document.createElement('button'); let t = 0; Object.assign(b, { id: 'turnit', textContent: 'Turn', title: 'Key R' }); const again = () => { if (b.isConnected && turnNow()) t = setTimeout(again, 140); };
+    b.onpointerdown = ev => { if (!ev.button && turnNow()) t = setTimeout(again, 450); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => clearTimeout(t); b.onclick = ev => { if (!ev.detail) turnNow(); b.blur(); }; return b; };
+  if (name === 'Scenery') { brk(); tray.append(brush(), turner()); }
   if (name === 'Destroy') {
     brk(); const rb = btn('Rebuild everything', false, () => { if (!whole) return; undo.push(snap()); redo.length = 0; restore({ ...whole, m: army.save() }); clearGhost(); changed(); say('Rebuilt. Undo brings the ruins back.'); }, { id: 'rebuild', disabled: !whole }); rb.removeAttribute('aria-pressed');
     const dz = btn('Put out fires', false, () => wreck.douse()); dz.removeAttribute('aria-pressed'); tray.append(choice('Blast size', [['Small', 0], ['Medium', 1], ['Large', 2]], () => size, v => size = v), dz, rb);
   }
   if (name === 'Troops') {
     brk(); const plain = (l, f) => { const b = btn(l, false, f); b.removeAttribute('aria-pressed'); return b; }, n = document.createElement('div'); n.className = 'group'; n.append(Object.assign(document.createElement('span'), { id: 'troopcount' }));
-    tray.append(choice('Side', SIDES.map((l, i) => [l, i]), () => side, v => side = v), plain('Stop marching', () => { army.halt(side); say(`${SIDES[side]} stays where it is.`); }), plain('Remove this side', () => { const l = [...army.men.filter(m => m.s === side && !m.e), ...army.engines.list.filter(e => e.s === side)]; if (!l.length) return say(`There are no ${SIDES[side].toLowerCase()} soldiers.`, true); const b = snap(); army.drop(l); record(b, 'troops'); countTroops(); say('Removed. Undo brings them back.'); }), n);
+    tray.append(choice('Side', SIDES.map((l, i) => [l, i]), () => side, v => side = v), turner(), btn('Fill area', fill, b => { fill = !fill; b.setAttribute('aria-pressed', fill); say(tipOf(tool)); }, { id: 'fillit', title: 'Shift and drag' }), plain('Stop marching', () => { army.halt(side); say(`${SIDES[side]} stays where it is.`); }), plain('Remove this side', () => { const l = [...army.men.filter(m => m.s === side && !m.e), ...army.engines.list.filter(e => e.s === side)]; if (!l.length) return say(`There are no ${SIDES[side].toLowerCase()} soldiers.`, true); const b = snap(); army.drop(l); record(b, 'troops'); countTroops(); say('Removed. Undo brings them back.'); }), n);
     const go = plain('Start the battle', startBattle); go.className = 'go'; tray.append(go);
   }
   if (name === 'Land') { brk(); tray.append(brush(), choice('Height per stroke', [['1 step (slope)', 1], ['3 steps (cliff)', 3]], () => stepBy, v => stepBy = v)); }
-  if (name === 'Castle') { brk(); tray.append(choice('Built from', [['Stone', 0], ['Timber', 1]], () => timber, v => timber = v)); }
+  if (name === 'Castle') { brk(); tray.append(choice('Built from', [['Stone', 0], ['Timber', 1]], () => timber, v => timber = v), turner()); }
   setTool(name === 'Remove' ? REMOVE : null); countTroops();
 }
 function countTroops() { const e = $('troopcount'); if (e) e.textContent = `On the table: ${army.count(0)} red, ${army.count(1)} blue`; }
@@ -425,7 +434,7 @@ function aim(ev) {
   const w = onWall(h.o, h.x, h.z), a = Math.max(0, w.u * w.L - 1.9), b = Math.min(w.L, w.u * w.L + 1.9), m = new THREE.Mesh(unit, gBad); ghost.clear(); m.matrixAutoUpdate = false; m.matrix.copy(dragM(h.o)).multiply(M((a + b) / 2 - w.L / 2, footY(h.o) + 2.4, 0)).scale(new THREE.Vector3(b - a, 5, 1.7)); ghost.add(m);
 }
 function strike(ev) {
-  const h = pick(ev); if (!h) return; if (tool.id === 'hammer' && !h.o) return say('Click a part of the castle, a house or a tree.', true); say(tipOf(tool)); record(snap(), 'damage');
+  const h = pick(ev); if (!h) return; if (tool.id === 'hammer' && !h.o) return say(words('Click a part of the castle, a house or a tree.'), true); say(tipOf(tool)); record(snap(), 'damage');
   if (tool.id === 'hammer') wreck.hammer(h); else if (tool.id === 'blast') wreck.blast(h.x, h.y, h.z, BLAST[size]); else wreck.shoot(h, tool.id === 'fireshot'); clearGhost();
 }
 function refreshGhost() { if (lastEv && tool && !stroke) hover(lastEv); }
@@ -479,7 +488,7 @@ function troopDown(ev) {
   }
   if (p.why) return say(p.why, true);
   if (tool.block) { const b = snap(), a = facing(p.x, p.z), l = army.block(p, tool.block, a); let n = 0; l.forEach((q, i) => { if (army.add({ s: side, t: mix(i, l.length), x: q.x, y: q.y, z: q.z, a })) n++; }); if (!n) return say('There is no room here.', true); army.placed(); army.preview(); record(b, 'troops'); countTroops(); return; }
-  stroke = { before: snap(), men: ev.shiftKey && !p.on && !p.top ? 'area' : 'line', from: p, at: [p.x, p.z], ground: !p.on && !p.top, list: [] };
+  stroke = { before: snap(), men: (ev.shiftKey || fill) && !p.on && !p.top ? 'area' : 'line', from: p, at: [p.x, p.z], ground: !p.on && !p.top, list: [] };
   if (stroke.men === 'line') { const ok = army.add({ s: side, t: tool.type, a: facing(p.x, p.z), ...p }); if (ok) { stroke.did = true; army.placed(); countTroops(); } else say('Nobody can stand there.', true); }
 }
 function troopDrag(ev) {
@@ -563,31 +572,59 @@ function endBattle(keep) {
 $('pause').onclick = () => speed(0); RATES.forEach(r => { $('x' + r).onclick = () => speed(r); }); $('stopwar').onclick = () => army.war.stop(); $('resetwar').onclick = () => endBattle(false); $('keepwar').onclick = () => endBattle(true);
 
 // ---------- mouse and keys ----------
-canvas.addEventListener('pointerdown', ev => {
-  if (ev.button !== 0 || !tool || stroke) return; lastEv = ev; if (tool.wreck) return strike(ev);
+function press(ev) {
+  if (ev.button !== 0 || !tool || stroke) return; lastEv = lastAt = ev; if (tool.wreck) return strike(ev);
   if (tool.men || tool.march || tool.engine !== undefined) { troopDown(ev); if (stroke) try { canvas.setPointerCapture(ev.pointerId); } catch {} return; }
   if (tool.land || tool.tree) { const g = pick(ev, () => false); if (!g) return; const c = cellAt(g.x, g.z); stroke = { before: snap(), y: g.y, seen: new Set(), level: grid.wat[c] || grid.lev[c] }; brushTo(ev); flush(performance.now(), true); }
   else if (tool.del) { const m = overMan(ev), o = m ? null : pick(ev)?.o; stroke = { before: snap(), man: !!m }; if (m) { army.drop([m]); stroke.did = true; } else if (o) { remove(o); stroke.did = true; } showDoomed(null); ring.visible = false; }
   else if (tool.drag) { const p = plan(ev); if (p) stroke = { before: snap(), from: p.at }; }
   else { const p = plan(ev); if (p?.ok) { const b = snap(); place(p); record(b); clearGhost(); if (LIGHT[tool.id] && !evening) say('Placed. Press Evening at the top to see it glow.'); } else showGhost(p); return; }
   if (stroke) try { canvas.setPointerCapture(ev.pointerId); } catch {}
-});
-canvas.addEventListener('pointermove', ev => {
+}
+function drag(ev) {
   lastEv = ev; if (!tool || (ev.buttons & 6)) return;
   if (!stroke) return hover(ev);
   if (stroke.men) return troopDrag(ev);
   if (tool.del && (stroke.man || !stroke.did)) { const m = overMan(ev); if (m) { army.drop([m]); stroke.man = stroke.did = true; } if (stroke.man) return; }
   if (tool.land || tool.tree) brushTo(ev); else if (tool.del) { const o = pick(ev)?.o; if (o && TREE[o.t]) { remove(o); stroke.did = true; } else showDoomed(o); } else showGhost(plan(ev));
-});
+}
 function endStroke(cancel) {
   const s = stroke; if (!s) return;
-  if (s.men) { if (s.men === 'area' && !cancel && s.list.length) { for (const q of s.list) army.add({ s: side, t: tool.type, a: facing(q.x, q.z), ...q }); army.placed(); s.did = true; countTroops(); } army.preview(); stroke = null; if (s.did) record(s.before, 'troops'); return; }
+  if (s.men) { if (s.men === 'area' && !cancel && s.list.length) { for (const q of s.list) army.add({ s: side, t: tool.type, a: facing(q.x, q.z), ...q }); army.placed(); s.did = true; countTroops(); say(tipOf(tool)); } army.preview(); stroke = null; if (s.did) record(s.before, 'troops'); return; }
   if (s.man) { stroke = null; record(s.before, 'troops'); return; }
   if (tool.land || tool.tree) flush(performance.now(), true);
   else if (tool.drag && !cancel && current?.ok) { const p = current; place(p); s.did = true; }
   stroke = null; if (s.did) record(s.before); if (tool.drag) { flip = false; clearGhost(); }
 }
-canvas.addEventListener('pointerup', ev => { if (ev.button === 0) endStroke(); }); canvas.addEventListener('pointercancel', () => endStroke(true));
+
+/* Fingers. One uses the tool, two only move the view. So a finger that draws waits until it has moved a little or rested a moment, in case a second
+   one follows; single things are placed when the finger lifts, so you can aim first. A second finger that comes too late takes back what was begun. */
+const SLIP = 9, REST = 150, LATE = 350, down = new Map(), draws = t => !!(t.land || t.tree || t.drag || t.del || single(t));
+let finger = null, lastAt = null, bent = 0;
+function begin(f) { if (f.begun || finger !== f) return; clearTimeout(f.timer); f.begun = true; press(f.ev); if (stroke) stroke.t0 = performance.now(); if (stroke && tool.drag) showGhost(plan(f.ev)); }
+function dropFinger() {
+  const f = finger; if (!f) return; finger = null; clearTimeout(f.timer); const s = stroke, later = redo.slice(); endStroke(true); lastEv = null; clearGhost();
+  if (s?.did && performance.now() - s.t0 < LATE) { restore(undo.pop()); redo.push(...later); changed(); countTroops(); } if (tool) say(tipOf(tool));
+}
+/* Two fingers slide and pinch through OrbitControls; turning them turns the table along. */
+const between = () => { const [a, b] = [...down.values()]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+function twist(d) { d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(bent) < .14) { bent += d; return; } camera.position.sub(controls.target).applyAxisAngle(camera.up, d).add(controls.target); dirty = true; }
+canvas.addEventListener('pointerdown', ev => {
+  if (ev.pointerType !== 'touch') return press(ev);
+  if (ev.isPrimary) down.clear(); down.set(ev.pointerId, [ev.clientX, ev.clientY]); bent = 0; if (down.size > 1) return dropFinger(); if (!tool || stroke) return;
+  const f = finger = { id: ev.pointerId, ev, begun: false }; if (draws(tool)) f.timer = setTimeout(begin, REST, f); else { lastEv = ev; hover(ev); }
+});
+canvas.addEventListener('pointermove', ev => {
+  if (ev.pointerType !== 'touch') return drag(ev); if (!down.has(ev.pointerId)) return;
+  const two = down.size === 2, was = two && between(); down.set(ev.pointerId, [ev.clientX, ev.clientY]); if (two) return twist(between() - was);
+  const f = finger; if (f?.id !== ev.pointerId) return; if (!draws(tool)) { lastEv = ev; return hover(ev); }
+  if (!f.begun) { if (Math.hypot(ev.clientX - f.ev.clientX, ev.clientY - f.ev.clientY) < SLIP) return; begin(f); } drag(ev);
+});
+canvas.addEventListener('pointerup', ev => {
+  if (ev.pointerType !== 'touch') { if (ev.button === 0) endStroke(); return; }
+  down.delete(ev.pointerId); bent = 0; const f = finger; if (f?.id !== ev.pointerId) return; if (draws(tool)) { begin(f); endStroke(); } else press(ev); finger = null;
+});
+canvas.addEventListener('pointercancel', ev => { if (ev.pointerType !== 'touch') return endStroke(true); down.delete(ev.pointerId); if (finger?.id === ev.pointerId) dropFinger(); });
 canvas.addEventListener('pointerleave', () => { if (!stroke) { lastEv = null; clearGhost(); } }); canvas.addEventListener('contextmenu', ev => ev.preventDefault());
 const keys = new Set();
 addEventListener('keydown', ev => {
@@ -596,10 +633,21 @@ addEventListener('keydown', ev => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (fought && (k === ' ' || '124'.includes(k))) { if (ev.target.tagName !== 'BUTTON' || k !== ' ') { ev.preventDefault(); speed(k === ' ' ? 0 : +k); } return; }
   if (k === 'escape') { if (stroke && tool.drag) { stroke = null; clearGhost(); } else if (!stroke && !fought) tab === 'Remove' ? showTab('Look') : setTool(null); }
-  else if (k === 'r' && tool) { if (tool.men || tool.engine !== undefined) { turn = (turn + (ev.shiftKey ? 21 : 3)) % 24; troopHover.t = 0; refreshGhost(); } else if (tool.drag) flip = !flip; else turn = (turn + (tool.id === 'stairs' || tool.id === 'gate' || tool.id === 'gatehouse' ? (pickWall() ? 12 : 1) : 1) * (ev.shiftKey ? 23 : 1)) % 24; if (lastEv) stroke?.from ? showGhost(plan(lastEv)) : refreshGhost(); }
+  else if (k === 'r' && tool) { turnTool(ev.shiftKey, lastEv); if (lastEv) stroke?.from && tool.drag ? showGhost(plan(lastEv)) : refreshGhost(); }
   else if ('wasd'.includes(k) || k.startsWith('arrow')) keys.add(k);
 });
-const pickWall = () => lastEv && pick(lastEv, o => o.t === 'wall')?.o;
+/* Turns what the tool places. at: where it would go, because on a wall a gate or stairs can only face one way or the other. Says whether it went all the way round. */
+function turnTool(back, at) {
+  if (tool.men || tool.engine !== undefined) { turn = (turn + (back ? 21 : 3)) % 24; troopHover.t = 0; return false; } if (tool.drag) { flip = !flip; return true; }
+  const round = ['stairs', 'gate', 'gatehouse'].includes(tool.id) && !!at && !!pick(at, o => o.t === 'wall')?.o; turn = (turn + (round ? 12 : 1) * (back ? 23 : 1)) % 24; return round;
+}
+/* The Turn button. Shows the result where you last used the tool, or in the middle of the view. True: holding the button may go on. */
+function turnNow() {
+  if (!turns(tool)) return false; const at = lastEv || lastAt || { clientX: innerWidth / 2, clientY: innerHeight * .42 }, round = turnTool(false, at);
+  if (tool.drag) { if (stroke) showGhost(plan(at)); say(flip ? 'Swapped: the next wall has its outer side the other way.' : 'The next wall has its usual outer side again.'); return false; }
+  if (tool.men || tool.engine !== undefined) { if (!stroke) hover(at); } else { const p = plan(at); p?.ok ? showGhost(p) : clearGhost(); }
+  say(round ? 'Turned round.' : `Turned to ${turn * 15}°.`); return !round;
+}
 addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase())); addEventListener('blur', () => keys.clear());
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo); $('evening').onclick = () => { setLight(!evening); changed(); };
 
