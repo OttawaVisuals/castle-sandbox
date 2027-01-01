@@ -41,9 +41,11 @@
   #tray .tight .card { width: 76px; } #tray .tight .card img { width: 70px; height: 46px; }
   @media (max-width: 1960px) { #tray .castle { gap: 4px 3px; } #tray .castle .card { width: 66px; font-size: 12px; } #tray .castle .card img { width: 60px; height: 40px; } }
   @media (max-width: 1180px) { #tray .tight { gap: 4px 3px; } #tray .tight .card { width: 62px; font-size: 11.5px; } #tray .tight .card img { width: 56px; height: 38px; } }
-  @media (max-width: 1660px) { #tray .many { gap: 4px 2px; } #tray .many .card { width: 55px; font-size: 10.5px; } #tray .many .card img { width: 49px; height: 34px; } }
-  @media (max-width: 1380px) { #tray .many .card { width: 50px; } #tray .many .card img { width: 46px; height: 32px; } }
-  @media (max-width: 1240px) { #tray .many .card { width: 45px; font-size: 10px; } #tray .many .card img { width: 41px; height: 30px; } }
+  @media (max-width: 2100px) { #tray .many { gap: 4px 2px; } #tray .many .card { width: 65px; font-size: 12px; } #tray .many .card img { width: 59px; height: 40px; } }
+  @media (max-width: 1770px) { #tray .many .card { width: 59px; font-size: 11px; } #tray .many .card img { width: 53px; height: 36px; } }
+  @media (max-width: 1620px) { #tray .many .card { width: 54px; font-size: 10.5px; } #tray .many .card img { width: 48px; height: 34px; } }
+  @media (max-width: 1490px) { #tray .many .card { width: 49px; font-size: 10px; letter-spacing: -.15px; padding: 3px 1px 4px; } #tray .many .card img { margin: 0 auto 3px; width: 46px; height: 32px; } }
+  @media (max-width: 1360px) { #tray .many .card { width: 45px; } #tray .many .card img { width: 42px; height: 30px; } }
   @media (max-width: 1670px) { #tray .castle { gap: 4px 2px; } #tray .castle .card { width: 60px; font-size: 11px; } #tray .castle .card img { width: 54px; height: 37px; } }
   @media (max-width: 1500px) { #tray .castle { gap: 4px 1px; } #tray .castle .card { width: 54px; font-size: 10.5px; } #tray .castle .card img { width: 48px; height: 34px; } }
   @media (max-width: 1350px) { #tray .castle .card { width: 50px; font-size: 10px; padding: 3px 1px 4px; } #tray .castle .card img { margin: 0 auto 3px; width: 46px; height: 32px; } }
@@ -68,6 +70,18 @@
   #score table { border-collapse: collapse; font-variant-numeric: tabular-nums; } #score table[hidden] { display: none; } #score th, #score td { padding: 2px 6px; text-align: right; white-space: nowrap; font-weight: 400; } #score th:first-child { text-align: left; } #score thead th { color: var(--dim); font-size: 12.5px; }
   #score td small { color: var(--dim); font-size: 12px; } #score td b { font-weight: 600; } #score .red b { color: #f0a596; } #score .blue b { color: #a9c3e6; } #score .gone b { color: var(--dim); } #score tr.hero { cursor: pointer; } #score tr.hero th { color: #f0cf73; } #score tr.hero:hover > * { background: rgba(255, 255, 255, .07); } #score tr.line > * { border-top: 1px solid var(--line); }
   #pickbox { position: fixed; border: 1.5px solid var(--gold); background: rgba(224, 180, 92, .14); border-radius: 2px; pointer-events: none; z-index: 2; }
+  /* playing one archer */
+  #sight { position: fixed; inset: 0; touch-action: none; cursor: none; z-index: 1; } #sight[hidden] { display: none; } #hint, #top, #war, #score { z-index: 2; } .eyes #orders, .eyes #beone { display: none; }
+  #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 22, 12, .85)); }
+  #cross { --gap: 15px; --load: 0; position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; color: #fff6e0; } #cross.foe { color: #ffa27e; }
+  #cross i { position: absolute; background: currentColor; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); } #cross i:nth-child(-n+2) { width: 2px; height: 9px; left: -1px; } #cross i:nth-child(n+3) { width: 9px; height: 2px; top: -1px; }
+  #cross i:nth-child(1) { bottom: var(--gap); } #cross i:nth-child(2) { top: var(--gap); } #cross i:nth-child(3) { right: var(--gap); } #cross i:nth-child(4) { left: var(--gap); } #cross b { position: absolute; width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 2px; background: currentColor; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
+  #cross u { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: conic-gradient(#fff6e0 calc(var(--load) * 1turn), rgba(0, 0, 0, .35) 0); -webkit-mask: radial-gradient(circle, transparent 20px, #000 21px); mask: radial-gradient(circle, transparent 20px, #000 21px); opacity: min(1, calc(var(--load) * 30)); }
+  #cross.hit::after { content: ''; position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; animation: hitmark .28s forwards; background: linear-gradient(45deg, transparent 47%, #fff 47% 53%, transparent 53%), linear-gradient(-45deg, transparent 47%, #fff 47% 53%, transparent 53%); } @keyframes hitmark { from { transform: scale(1.5); } to { transform: scale(.9); opacity: 0; } }
+  #crossword { position: absolute; left: 0; right: 0; top: calc(50% + 40px); text-align: center; pointer-events: none; opacity: 0; transition: opacity .2s; font-weight: 600; text-shadow: 0 1px 3px #000, 0 0 2px #000; } #crossword.good { color: #f4cf74; font-size: 18px; } #crossword.dull { color: #c9c2b4; }
+  #eyebar { left: 0; right: 0; bottom: 78px; margin: 0 auto; width: fit-content; max-width: calc(100vw - 28px); display: flex; align-items: center; gap: 6px; padding: 5px 7px; cursor: default; } #mine { padding: 0 8px; font-variant-numeric: tabular-nums; } #eyebar .key { border: 1px solid var(--line); } #eyebar kbd { font: inherit; color: var(--dim); }
+  #pad, #loose, #closer { display: none; } .touch #closer { display: block; } .touch #eyebar kbd { display: none; } .touch #pad { display: block; position: absolute; left: 26px; bottom: 120px; width: 116px; height: 116px; border-radius: 50%; background: rgba(29, 23, 18, .45); border: 1.5px solid rgba(239, 230, 214, .45); touch-action: none; } #pad i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(239, 230, 214, .6); }
+  .touch #loose { display: block; position: absolute; right: 26px; bottom: 120px; width: 112px; height: 112px; border-radius: 50%; background: rgba(224, 180, 92, .8); color: #1d1712; font-weight: 600; font-size: 17px; touch-action: none; }
   #result { font-size: 17px; font-weight: 600; padding: 0 12px 0 4px; }
   dialog { border: 1px solid var(--line); border-radius: 10px; background: #2a211a; color: var(--ink); width: min(760px, 94vw); max-height: 86vh; padding: 18px 20px; }
   dialog::backdrop { background: rgba(0, 0, 0, .5); }
@@ -120,6 +134,7 @@
     <button id="ownway" class="key">On their own</button>
     <button id="letgo" class="key" title="Escape">Pick nobody</button>
     <button id="all0">All red</button><button id="all1">All blue</button>
+    <button id="beone" class="key" title="Key E. Look through an archer's eyes and shoot yourself">Be an archer</button>
   </div>
   <div id="ended" hidden>
     <span id="result" role="status"></span>
@@ -132,6 +147,12 @@
   <table id="scores"><thead><tr><th></th><th>Red</th><th>Blue</th></tr></thead><tbody></tbody></table>
 </div>
 <div id="pickbox" hidden></div>
+<div id="sight" hidden>
+  <div id="hurt"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b><u></u></div><div id="crossword" role="status"></div>
+  <div id="pad" aria-label="Walk"><i></i></div><button id="loose">Shoot</button>
+  <div id="eyebar" class="panel"><span id="mine"></span><button id="closer" class="key" aria-pressed="false">Look closer</button><button id="nexteye" class="key" title="Key Q">Next archer<kbd> Q</kbd></button><button id="outeye" class="key" title="Key E or Escape">Leave<kbd> Esc</kbd></button></div>
+</div>
 <dialog id="dlg" aria-labelledby="dlgh">
   <h2 id="dlgh">Your maps</h2>
   <table id="maplist"></table>

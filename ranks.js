@@ -8,7 +8,7 @@ import { WORTH } from './ride.js';
 export function createRanks(A, war, h) {
   const { w } = A; let check = 0, tidy = 0, turn = 0, list = [] /* the gates with men behind them: { id, x z: just inside, ix iz: inwards, k, comp, n: how many of the attackers looked at go there } */, groups = [] /* { k, f: the way there, id, old } */, beat = null /* the round of the patrol: [{ k, f }] */, lanes = [] /* places in front of the gates the attackers will come past */, jobs = [], shares = null, due = 0, planned = false, stirred = 0, full0 = 0 /* what the fighters of a careful side were worth when the gate broke */, keep = null /* a careful side that is outnumbered falls back to here: { x z k } */;
   /* m.rank: { x z k: his place, a: the way he faces, g: his group } or { beat: 1, i: the point he walks to, wait } */
-  const free = m => { const t = MEN[m.t]; return !m.e && !m.ord && !m.out && !m.up && !m.hop && !m.on && !m.task && !m.raid && !m.axe && !m.haven && !m.dead && m.k >= 0 && m.k < N && !m.big && !m.low && !t.charge && !t.shot && !t.boom && t.aid !== 'mason' && h.within(m.k); };
+  const free = m => { const t = MEN[m.t]; return !m.e && !m.lurk && !m.ord && !m.out && !m.up && !m.hop && !m.on && !m.task && !m.raid && !m.axe && !m.haven && !m.dead && m.k >= 0 && m.k < N && !m.big && !m.low && !t.charge && !t.shot && !t.boom && t.aid !== 'mason' && h.within(m.k); };
   const strong = m => { const t = MEN[m.t]; return t.aid ? 0 : t.hp * (1 + t.block + t.arm[0]) + (t.brace ? 60 : 0) + (t.pavise ? 200 : 0); };
   /* Just inside a gate or back door. Between two yards of the castle, inside is the side nearer to the heart of it. */
   function inside(d) {

@@ -12,7 +12,7 @@ export function createGuard(A, war, h) {
   const { w } = A; let odd = false, spots = null, turn = 0, foes = [], nextSpots = 0, nextPosts = 0, nextLook = 0, nextIn = 0, nextWard = 0, slice = 0, run = null /* the way to the others: { f, flat, at } */, groups = null /* where the others are: { l, at } */, told = -99, heart = null /* the middle of the castle: { x z, k, comp } */, left = false; const doors = new Map() /* part id -> squares it is entered from */, danger = new Float32Array(2 * N), outer = new Float32Array(2 * N) /* extra cost of open ground outside the walls */, lastAsk = new Map();
   /* A man has m.task: { post: 1, k: the square to go to, s: the place, f: the route, t } (in: on his way into the castle, he stops that far from the middle of it) or { flee: 1, t }. m.hold: he stays where he is until then,
      m.calm: he does not run again until then, m.rally: he stays with the others until then. */
-  const mine = m => !m.e && !m.ord && !m.haven && !war.keep.stays(m) && !m.out && !m.up && !m.hop && !m.dead && !(m.fall > 0);
+  const mine = m => !m.e && !m.lurk && !m.ord && !m.haven && !war.keep.stays(m) && !m.out && !m.up && !m.hop && !m.dead && !(m.fall > 0);
   const doorsOf = id => { let l = doors.get(id); if (!l) { const p = w.get(id); doors.set(id, l = p ? h.doorsteps(p) : []); } return l; };
 
   // ---------- places for archers ----------

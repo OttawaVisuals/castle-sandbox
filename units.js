@@ -54,23 +54,38 @@ export const MEN = [
   // heroes, 42 to 49. hero: the power he has (POWERS, heroes.js). The engineer also works as a mason; aid 'healer' heals like a druid, aid 'seer' only keeps him behind the others.
   { n: 'Dwarf king', hero: 'hammer', hp: 950, reach: 1.25, hurt: [70, 110], cool: [1.3, 1.8], block: .3, arm: [.4, .6], pace: .86, door: 40, push: 10, sweep: 3, jab: .3 },
   { n: 'Dwarf engineer', hero: 'keg', aid: 'mason', hp: 420, reach: 1, hurt: [34, 56], cool: [1.2, 1.7], block: .1, arm: [.3, .45], pace: .9, door: 12, push: 4 },
-  { n: 'Elf queen', hero: 'rain', hp: 480, reach: 1.1, hurt: [34, 52], cool: [.7, 1.1], block: .1, arm: [.15, .3], pace: 1.2, door: 5, push: 3, shot: { range: 20, hurt: [42, 62], cool: [1.4, 2], fast: 21, slow: 11, off: [.05, .018] } },
-  { n: 'Elf healer', hero: 'light', aid: 'healer', hp: 360, reach: 1.1, hurt: [18, 30], cool: [1.2, 1.8], block: 0, arm: [.05, .15], pace: 1.1, door: 0, push: 2 },
+  { n: 'Elf queen', she: 1, hero: 'rain', hp: 480, reach: 1.1, hurt: [34, 52], cool: [.7, 1.1], block: .1, arm: [.15, .3], pace: 1.2, door: 5, push: 3, shot: { range: 20, hurt: [42, 62], cool: [1.4, 2], fast: 21, slow: 11, off: [.05, .018] } },
+  { n: 'Elf healer', she: 1, hero: 'light', aid: 'healer', hp: 360, reach: 1.1, hurt: [18, 30], cool: [1.2, 1.8], block: 0, arm: [.05, .15], pace: 1.1, door: 0, push: 2 },
   { n: 'King', hero: 'cry', hp: 860, reach: 1.25, hurt: [55, 85], cool: [.9, 1.3], block: .4, arm: [.35, .5], pace: 1, door: 20, push: 8, sweep: 2, jab: .3 },
   { n: 'Marshal', hero: 'wall', hp: 860, reach: 1.15, hurt: [48, 76], cool: [1, 1.5], block: .6, arm: [.45, .65], pace: .9, door: 18, push: 10 },
   { n: 'Orc warlord', hero: 'rage', hp: 1000, reach: 1.45, hurt: [65, 105], cool: [1.2, 1.7], block: .1, arm: [.3, .4], pace: 1.02, door: 35, push: 10, sweep: 3, jab: .3 },
   { n: 'Orc shaman', hero: 'curse', aid: 'seer', hp: 330, reach: 1.1, hurt: [20, 34], cool: [1.2, 1.8], block: 0, arm: [0, .1], pace: 1, door: 0, push: 2 },
+  // those who shoot with fire, 50 to 52 (flame.js, models of these and the next in elite.js). burn: how much one hit heats up what it lands on.
+  { n: 'Fire archer', hp: 65, reach: .9, hurt: [10, 17], cool: [1.3, 2], block: 0, arm: [0, 0], pace: 1, door: 2, shot: { burn: 1, range: 12.5, hurt: [17, 29], cool: [3.8, 5.3], fast: 14, slow: 8, off: [.1, .04] } },
+  { n: 'Orc fire archer', hp: 75, reach: 1, hurt: [13, 22], cool: [1.2, 1.9], block: 0, arm: [0, 0], pace: 1.05, door: 3, shot: { burn: 1, range: 11, hurt: [17, 28], cool: [3.8, 5.5], fast: 13, slow: 7.5, off: [.13, .05] } },
+  { n: 'Torch thrower', hp: 80, reach: 1, hurt: [17, 29], cool: [1.1, 1.7], block: .1, arm: [0, 0], pace: 1.18, door: 4, shot: { burn: 2, range: 8, hurt: [20, 33], cool: [4.2, 6], fast: 11, slow: 7, off: [.09, .035], size: .8 } },
+  // heroes of the medieval and the Celtic army, 53 to 56. she: for what is said about her.
+  { n: 'Black knight', hero: 'dare', hp: 980, reach: 1.35, hurt: [62, 98], cool: [1.2, 1.7], block: .25, arm: [.45, .65], pace: .92, door: 24, push: 10, sweep: 2, jab: .3 },
+  { n: 'Archer captain', hero: 'hail', hp: 430, reach: 1.1, hurt: [30, 48], cool: [.9, 1.4], block: .1, arm: [.1, .25], pace: 1.08, door: 5, push: 3, shot: { range: 17, hurt: [38, 58], cool: [1.7, 2.4], fast: 19, slow: 10, off: [.05, .02] } },
+  { n: 'War queen', she: 1, hero: 'leap', hp: 820, reach: 1.45, hurt: [48, 78], cool: [.8, 1.2], block: .25, arm: [.2, .3], pace: 1.2, door: 18, push: 7, sweep: 2, jab: .3 },
+  { n: 'High druid', hero: 'roots', aid: 'healer', hp: 340, reach: 1.1, hurt: [18, 30], cool: [1.2, 1.8], block: 0, arm: [0, .1], pace: 1, door: 0, push: 2 },
 ];
 /* "100 at once", from the front rank to the back: [kind, how many of a hundred]. */
-export const HOST = [[3, 10], [5, 16], [20, 12], [0, 16], [32, 6], [22, 2], [1, 24], [4, 14]], ORCS = [[7, 22], [6, 58], [24, 20]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [28, 12], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]],
+export const HOST = [[3, 10], [5, 16], [20, 12], [0, 16], [32, 6], [22, 2], [1, 20], [50, 4], [4, 14]], ORCS = [[7, 22], [6, 58], [51, 4], [24, 16]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [52, 4], [28, 8], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]],
   DWARVES = [[33, 24], [11, 46], [34, 30]], ELVES = [[36, 30], [10, 32], [9, 38]], ROYALS = [[39, 28], [38, 36], [40, 36]];
 /* Heroes (heroes.js). Men of his side within r of a hero hit this much harder and lose this much of what a blow takes (two heroes do not add up). When he falls, those within fall.r hit only fall.hit
    as hard for fall.last seconds. first: no power before this many seconds of a battle. */
 export const HERO = { r: 6.5, hit: 1.12, take: .9, first: 3, fall: { r: 9, hit: .75, last: 15 } };
+/* The medieval and Celtic heroes have these four as well: dare = a challenge: whoever is within r has to fight him (archers up to `far`), and only `take` of each blow gets through to him, hail = archers near him shoot faster (load: time between shots) and straighter (aim),
+   leap = she jumps up to `far` away, also onto a wall, and throws down whoever stands there, roots = they come out of the ground and hold a crowd in place, engines too. */
 /* What each hero can do. rest: seconds until he can do it again. foes, friends: on his own he waits until there are this many around him, or where it lands (cry, wall, rage: until so many of the friends have somebody to fight). far: how far away it lands, r: how wide it works, last: for how long.
    hammer: throws people down and cracks gates. keg: a powder keg. rain: n arrows on one spot. light: gives back `part` of everybody's health (big: of a troll's). cry: hit harder, run faster. wall: what is left of a blow.
    rage: the same as cry, and they strike faster. curse: enemies hit this much less hard and walk this much slower. load: how much faster engines near an engineer are loaded. */
 export const POWERS = {
+  dare: { n: 'Challenge', r: 6, far: 11, take: .35, hit: 1.25, last: 9, rest: 22, foes: 5 },
+  hail: { n: 'Quick shooting', r: 8, load: .42, aim: .65, last: 9, rest: 22, friends: 5 },
+  leap: { n: 'Leap', far: 8.5, up: 7, r: 2.5, hurt: [50, 85], down: 1.5, rest: 15, foes: 4 },
+  roots: { n: 'Roots', far: 13, r: 3.4, hurt: [8, 18], last: 6, rest: 20, foes: 6 },
   hammer: { n: 'Hammer blow', r: 3.1, hurt: [65, 110], gate: 240, down: 1.8, rest: 17, foes: 4 },
   keg: { n: 'Powder keg', far: 10, r: 2, hurt: 82, wall: .35, tower: .2, gate: 260, rest: 20, foes: 4, load: 1.6, near: 7 },
   rain: { n: 'Rain of arrows', far: 18, r: 2.6, lot: 48, last: 2.4, hurt: [26, 42], rest: 20, foes: 6 },
@@ -85,6 +100,17 @@ export const POWERS = {
    close by. It lies `r` wide around him for `last` seconds, then he needs `rest`. An enemy shot at anyone in it goes wide by `wide`
    times as much, and `lost` of those that would still have hit do nothing. His own side sees through it. */
 export const DRUID = { near: 4.5, heal: 3, foes: 3, friends: 4, r: 5.5, last: 15, rest: 26, wide: 2, lost: .6 };
+/* Trees (woods.js). near: how close a tree has to be to count, stop: share of the arrows each of them stops, and all of them together at most. thick: with so many trees around him a man who waits is not seen.
+   spring, bows: he comes out when an enemy is this close, or when at least `many` are within the second distance and no more are coming (or after `wait` seconds); the same for archers. far: nobody hides with an enemy this close.
+   last: for how long surprise helps, hit, haste: how much harder he hits and faster he runs then. shock: enemies this close hit less hard for so many seconds (HERO.fall.hit).
+   long: after this many seconds they stop waiting (battle in the open, castle). */
+export const WOODS = { near: 2.2, stop: [.2, .6], thick: 3, spring: [3.6, 8], bows: [5, 10], many: 4, wait: 5, far: 9, last: 10, hit: 1.6, shock: [5, 7], haste: 1.3, long: [75, 150] };
+/* Marsh. pace: how fast men wade, ride: how much slower still those who ride or run people down. Rams, catapults, siege towers and rolling shields cannot go in; a ladder is carried through. */
+export const MARSH = { pace: .4, ride: .6 };
+/* Fire archers (flame.js). share: how many of their shots go at things and not at men. engine: hits until each kind of engine burns (1 ram, 2 and 3 catapults, 4 scorpion, 5 small catapult, 6 oil, 7 siege tower, 8 rolling shield).
+   need: the same for parts of a castle, as far as they burn at all (timber, thatch, galleries). cool: how many hits wear off per second. */
+export const FLAME = { share: .5, cool: .08, engine: { 1: 15, 2: 9, 3: 9, 4: 9, 5: 9, 6: 6, 7: 20, 8: 13 },
+  need: { gallery: 5, turret: 6, stakes: 3, cottage: 4, roundhouse: 4, townhouse: 6, roundhall: 6, infirmary: 6, barracks: 7, belltower: 8, roof: 5, battle: 7, stairs: 8, wall: 10, gate: 13, round: 11, square: 11, keep: 15, bridge: 8 } };
 /* Those who run people down (chariot.js). hurt: damage of being run down at full speed, slow: below this speed they only push. keep: how much speed is left after
    each man, spear: damage to the chariot from a man who faces it with a spear (and it loses most of its speed). out: how far they drive
    on before they turn, stuck: seconds they put up with standing still. turn: how fast they turn (a full circle is 6.3).
@@ -192,3 +218,6 @@ export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, to
    pull: how many steps farther a strong man walks to stand in front; lanes: with so many men there are gaps between the files. */
 export const RANKS = { roam: [.12, 2, 8], home: .2, gap: 2.6, few: 3, arc: [.5, 1.5, 2.8], leash: 1.5, wait: [6, 14], back: [1.1, 1.4], lost: [.7, .4], pull: 4, lanes: 16 };
 export const GUARD = { key: .3, roof: .08, open: 14, idle: [6, 15, 8],  dry: 4, watch: [2, 2, 0], ward: 6, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };
+/* The archer you play yourself (eyes.js). take: how much of every blow or arrow he feels, hit: how much harder his arrows hit; draw, nock: seconds to pull the bow and to lay on the next arrow, as a part of the time an archer of his kind takes for a shot, click: the same for a crossbow, all of it;
+   fast: how much faster his arrows fly, weak: speed and damage of a bow that is hardly pulled, head: a head shot, pace: how quickly he walks; high, low: how high his eyes are behind a battlement and on the ground, lean: how far he leans out over it, sky: with nothing under the cross the arrow goes through the point this far away; zoom: how narrow you look with the right button, mouse: how far the view turns. */
+export const PLAYER = { take: .25, hit: 2.2, draw: .2, nock: .14, click: .42, fast: 1.25, weak: .45, head: 1.6, pace: 1.15, high: 1.42, low: 1, lean: .6, sky: 12, zoom: 26, mouse: .0021 };

@@ -23,7 +23,7 @@ export function createOrders(A, war, h) {
   function reach(f, m) { if (towerOf(m)) { const k = exit(m, f); return k < 0 ? Infinity : f.dist[k]; } const k = squareOf(m); return k < 0 ? Infinity : f.dist[k]; }
   const gateNo = id => nav.doors.findIndex(d => d.id === id) + 1;
   /* The holder's own gates open for men with an order; for the others a shut gate is a wall. */
-  const way = (O, goals, flat, claws) => { const own = O.s === war.holder, go = () => field(goals, 1e9, flat ? A.eng.wide() : null, { side: O.s, low: flat, claws, door: own ? 8 : 0 }); return own && !flat ? freely(go) : go(); };
+  const way = (O, goals, flat, claws) => { const own = O.s === war.holder, go = () => field(goals, 1e9, flat ? A.eng.byHand() : null, { side: O.s, low: flat, claws, door: own ? 8 : 0 }); return own && !flat ? freely(go) : go(); };
   function aims(O, flat) {
     const goals = [], doors = new Map(), seen = new Set(), add = k => { if (k >= 0 && nav.pace[k] > 0 && !seen.has(k) && (!flat || low(k))) { seen.add(k); goals.push(k); } };
     const tower = id => { const p = w.get(id); if (!p) return; if (flat) add(nearest(p.x, p.z, 0, 0, k => k < N)); else for (const k of h.doorsteps(p, O.s)) { add(k); if (seen.has(k)) doors.set(k, id); } };

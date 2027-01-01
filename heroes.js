@@ -2,23 +2,26 @@
 // A hero uses his power by himself at a good moment; `use` is for the player's button. `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers.
 // The numbers are in units.js (HERO, POWERS).
 import * as THREE from 'three';
-import { MEN, HERO, POWERS, HORN } from './units.js';
+import { MEN, HERO, POWERS, HORN, WOODS } from './units.js';
 import { ENGINE, capture, mats, reseed } from './parts.js';
+import { roots } from './elite.js';
 import { inside } from './land.js';
-import { N, nav, sees, under, yAt } from './paths.js';
+import { N, nav, cx, cz, sees, under, nearest, yAt } from './paths.js';
 
-const R = (a, b) => a + (b - a) * Math.random(), G = 14, GOLD = 0xf2cd62, LIGHT = 0xfff1b0, RED = 0xd8402a, GREEN = 0x7fd24f, PALE = 0xbfd4ea;
+const R = (a, b) => a + (b - a) * Math.random(), G = 14, GOLD = 0xf2cd62, LIGHT = 0xfff1b0, RED = 0xd8402a, GREEN = 0x7fd24f, PALE = 0xbfd4ea, EARTH = 0x8a6f4a;
 
 export function createHeroes(A, war, h) {
-  /* Until when something works on a man: m.aura a hero is near, m.cry, m.rage, m.shell his power, m.hex a curse, m.grief his hero fell, m.down he lies on the ground. m.rest: when a hero can use his power again. */
+  /* Until when something works on a man: m.aura a hero is near, m.cry, m.rage, m.shell his power, m.hex a curse, m.grief his hero fell, m.down he lies on the ground,
+     m.dare he has to fight m.darer, m.proud he has dared others, m.swift he shoots fast, m.root roots hold him (since m.root0). m.air: she is in the middle of a leap: { t, T, from and to }. m.rest: when a hero can use his power again. */
   const { w } = A, { live } = h; let slow = 0, told = {}, kegs = [], rains = [], all = [[], []];
   const of = m => POWERS[MEN[m.t].hero], is = m => !!MEN[m.t].hero, near = (m, q, r) => Math.abs(q.y - m.y) < 4 && Math.hypot(q.x - m.x, q.z - m.z) < r, until = (m, k) => m[k] > war.t, Side = s => A.SIDES[s];
 
   // ---------- what it does to a man ----------
   /* How much harder he hits, how much of a blow gets through to him, how much faster he runs, how long between his blows. */
-  const hit = m => (until(m, 'grief') ? HERO.fall.hit : until(m, 'aura') ? HERO.hit : 1) * (until(m, 'cry') ? POWERS.cry.hit : until(m, 'rage') ? POWERS.rage.hit : 1) * (until(m, 'hex') ? POWERS.curse.hit : 1);
-  const take = m => (until(m, 'aura') ? HERO.take : 1) * (until(m, 'shell') ? POWERS.wall.take : 1);
-  const pace = m => Math.max(until(m, 'loud') ? HORN.haste : 1, until(m, 'cry') ? POWERS.cry.pace : 1, until(m, 'rage') ? POWERS.rage.pace : 1) * (until(m, 'hex') ? POWERS.curse.pace : 1), cool = m => until(m, 'rage') ? POWERS.rage.cool : 1;
+  const hit = m => (until(m, 'grief') ? HERO.fall.hit : until(m, 'aura') ? HERO.hit : 1) * (until(m, 'cry') ? POWERS.cry.hit : until(m, 'rage') ? POWERS.rage.hit : 1) * (until(m, 'hex') ? POWERS.curse.hit : 1) * (until(m, 'amb') ? WOODS.hit : 1) * (until(m, 'proud') ? POWERS.dare.hit : 1);
+  const take = m => (until(m, 'aura') ? HERO.take : 1) * (until(m, 'shell') ? POWERS.wall.take : 1) * (until(m, 'proud') ? POWERS.dare.take : 1);
+  const load = m => until(m, 'swift') ? POWERS.hail.load : 1, aim = m => until(m, 'swift') ? POWERS.hail.aim : 1;
+  const pace = m => until(m, 'root') ? 0 : Math.max(until(m, 'amb') ? WOODS.haste : 1, until(m, 'loud') ? HORN.haste : 1, until(m, 'cry') ? POWERS.cry.pace : 1, until(m, 'rage') ? POWERS.rage.pace : 1) * (until(m, 'hex') ? POWERS.curse.pace : 1), cool = m => until(m, 'rage') ? POWERS.rage.cool : 1;
 
   // ---------- to look at ----------
   const puff = (q, hex, up = 1, size = .13) => w.fx().puff(q.x + R(-.25, .25), q.y + (MEN[q.t].tall || 1) * R(.3, 1), q.z + R(-.25, .25), R(size * .7, size * 1.3), w.fx().shade(hex), [R(-.2, .2), up, R(-.2, .2)], R(.5, .95));
@@ -42,10 +45,37 @@ export function createHeroes(A, war, h) {
   const bold = (m, P, key, hex) => { let n = 0; for (const q of live[m.s]) if (near(m, q, P.r)) { q[key] = war.t + P.last; q.grief = 0; n++; if (Math.random() < .7) puff(q, hex, 1.6); } wave(m.x, m.y, m.z, P.r, hex); return n; };
   /* Each returns '' when it worked, otherwise why not. asked: the player pressed the button, so he does not wait for a better moment. */
   const alone = (m, P) => count(live[m.s], m, P.r) ? '' : 'None of his men are near him.';
+  /* Throws down everybody in l, away from x z. */
+  function slam(m, P, l, x, z) { for (const q of l) { const dx = q.x - x, dz = q.z - z, r = Math.hypot(dx, dz) || .01, n = h.fallen.length; h.harm(q, R(...P.hurt) * hit(m) * (1 - MEN[q.t].arm[0] * .5) * (1.1 - .5 * r / P.r), dx / r * 4, dz / r * 4); if (q.dead) { const f = h.fallen[h.fallen.length - 1]; if (f && (h.fallen.length > n || n > 440)) { f.y += .08; f.v = -R(3, 5.5); } } else if (!q.on) { const k = 1.3 / q.push; for (let i = 0; i < 4; i++) A.shift(q, dx / r * k * .25, dz / r * k * .25); if (!q.big && !q.e) { q.down = war.t + R(.8, 1.2) * P.down; q.fellAt = war.t; q.fell = Math.atan2(dx, dz); } q.cool = Math.max(q.cool, P.down); } } }
+  /* Where she can come down for a leap at q: an open square next to him. The castle's own queen does not jump out of the castle. */
+  function ledge(m, q, P) { const d = Math.hypot(q.x - m.x, q.z - m.z), dy = q.y - m.y; if (q.on || q.hop || q.k < 0 || d < 2.2 || dy > P.up || dy < -P.up - 2) return -1; const k = nearest(q.x - (q.x - m.x) / d * .5, q.z - (q.z - m.z) / d * .5, q.y, 2, k => nav.pace[k] > .3 && !(k >= N && nav.shut[k - N])); return k < 0 || Math.abs(nav.y[k] - q.y) > 1 || (war.holder >= 0 && !war.attacks(m.s) && k < N && !h.within(k) && (m.k >= N || h.within(m.k))) ? -1 : k; }
+  function touch(m) {
+    const a = m.air, P = POWERS.leap; m.air = null; let k = under(a.X, a.Z, a.Y); if (k < 0) k = nearest(a.X, a.Z, a.Y, 1); if (k < 0) return; m.k = k; m.x = m.hx = a.X; m.z = m.hz = a.Z; m.y = yAt(k, m.x, m.z); m.f = m.foe = null; m.go = false; m.lunge = 1; m.cool = .3; if (!war.on) return;
+    slam(m, P, live[1 - m.s].filter(q => open(q) && !q.hop && !q.on && Math.abs(q.y - m.y) < 1.5 && Math.hypot(q.x - m.x, q.z - m.z) < P.r + q.big), m.x, m.z); w.jolt(.06); w.fx().burst(m.x, m.y + .1, m.z, [.5, .1, .5, 0], 'earth', 9, [0, 0], .9); wave(m.x, m.y, m.z, P.r, GOLD, .15);
+  }
   const DO = {
+    dare(m, P, asked) {
+      const l = live[1 - m.s].filter(q => open(q) && !q.hop && !(m.on && q.on !== m.on) && (near(m, q, P.r) || (MEN[q.t].shot && near(m, q, P.far)))), n = count(l, m, P.r); if (n < (asked ? 1 : P.foes)) return asked ? 'No enemy is close enough to hear him.' : 'wait';
+      m.proud = war.t + P.last; m.lunge = -.6; for (const q of l) { q.dare = war.t + P.last; q.darer = m; q.foe = null; if (Math.random() < .5) puff(q, RED, 1.2); } for (let i = 0; i < 8; i++) puff(m, GOLD, 2.6); wave(m.x, m.y, m.z, P.r, RED); return '';
+    },
+    hail(m, P, asked) {
+      const l = live[m.s].filter(q => MEN[q.t].shot && !q.up && near(m, q, P.r)); if (!asked && l.filter(q => q.shot && !q.shot.q.dead).length < P.friends) return 'wait'; if (l.length < 2) return 'No archers are near him.';
+      m.lunge = -.6; for (const q of l) { q.swift = war.t + P.last; q.cool = Math.min(q.cool, R(0, .9)); for (let i = 0; i < 2; i++) puff(q, i ? GOLD : LIGHT, 2); } wave(m.x, m.y, m.z, P.r, GOLD); return '';
+    },
+    leap(m, P, asked) {
+      if (m.on || m.k < 0) return asked ? 'She cannot leap from in here.' : 'wait'; if (until(m, 'root')) return asked ? 'Roots hold her.' : 'wait'; let best = null, bs = 0; const foes = live[1 - m.s]; for (let i = 0, n = Math.min(foes.length, 30), o = Math.random() * foes.length | 0; i < n; i++) {
+        const q = foes[(o + i * (1 + (foes.length / 30 | 0))) % foes.length]; if (!open(q) || Math.hypot(q.x - m.x, q.z - m.z) > P.far) continue; let v = (q.k >= N && war.attacks(m.s) && m.k < N ? 2.5 : 0) + (MEN[q.t].shot ? 1 : 0); for (const p of foes) if (open(p) && near(q, p, P.r)) v += p.big > .5 ? 2 : 1; if (v > bs) { const k = ledge(m, q, P); if (k >= 0) { bs = v; best = { q, k }; } }
+      } if (!best || bs < (asked ? 1 : P.foes)) return asked ? 'Nobody is within her reach.' : 'wait';
+      const k = best.k, X = cx(k), Z = cz(k), Y = yAt(k, X, Z), d = Math.hypot(X - m.x, Z - m.z), up = Math.max(0, Y - m.y); m.a = Math.atan2(X - m.x, Z - m.z); m.air = { t: 0, T: .55 + d * .045 + up * .05, x: m.x, y: m.y, z: m.z, X, Y, Z, high: 1.5 + d * .1 + up * .18 }; m.foe = m.f = m.slot = null; m.lunge = -.6; w.fx().burst(m.x, m.y + .1, m.z, [.3, .1, .3, 0], 'earth', 6, [0, 0], .6); return '';
+    },
+    roots(m, P, asked) {
+      const t = spot(m, P); if (!t || t.n < (asked ? 1 : P.foes)) return asked ? 'Nobody is within his reach.' : 'wait'; const q = t.q; m.a = Math.atan2(q.x - m.x, q.z - m.z); m.lunge = 1;
+      for (const p of [...live[1 - m.s]]) if (open(p) && !p.hop && near(q, p, P.r)) { p.root0 = war.t; p.root = war.t + P.last * (p.big > .5 ? .6 : 1) * R(.85, 1.1); p.v = 0; h.harm(p, R(...P.hurt)); for (let i = 0; i < 2; i++) puff(p, i ? GREEN : EARTH, 1.1, .15); } for (const e of A.eng.list) if (e.s !== m.s && !e.on && near(q, e, P.r)) e.held = Math.max(e.held || 0, war.t + P.last);
+      w.fx().burst(q.x, q.y + .1, q.z, [P.r * .6, .1, P.r * .6, 0], 'earth', 14, [0, 0], .8); wave(q.x, q.y, q.z, P.r, EARTH, .15); for (let i = 0; i < 5; i++) puff(m, GREEN, 2.4); return '';
+    },
     hammer(m, P, asked) {
       const l = live[1 - m.s].filter(q => open(q) && !q.hop && (q.on || 0) === (m.on || 0) && Math.abs(q.y - m.y) < 1.5 && Math.hypot(q.x - m.x, q.z - m.z) < P.r + q.big && (m.on || sees(m.k, m.x, m.z, q.x, q.z))), d = m.on ? null : gate(m, P.r); if (!asked && l.reduce((n, q) => n + (q.big > .5 ? 3 : 1), 0) < P.foes && !d) return 'wait'; if (!l.length && !d) return 'No enemy is close enough to him.';
-      m.lunge = 1; for (const q of l) { const dx = q.x - m.x, dz = q.z - m.z, r = Math.hypot(dx, dz) || .01, n = h.fallen.length; h.harm(q, R(...P.hurt) * hit(m) * (1 - MEN[q.t].arm[0] * .5) * (1.1 - .5 * r / P.r), dx / r * 4, dz / r * 4); if (q.dead) { const f = h.fallen[h.fallen.length - 1]; if (f && (h.fallen.length > n || n > 440)) { f.y += .08; f.v = -R(3, 5.5); } } else if (!q.on) { const k = 1.3 / q.push; for (let i = 0; i < 4; i++) A.shift(q, dx / r * k * .25, dz / r * k * .25); if (!q.big && !q.e) { q.down = war.t + R(.8, 1.2) * P.down; q.fellAt = war.t; q.fell = Math.atan2(dx, dz); } q.cool = Math.max(q.cool, P.down); } }
+      m.lunge = 1; slam(m, P, l, m.x, m.z);
       if (d) h.door(d.id, P.gate, d.x, d.z, Math.atan2(d.x - m.x, d.z - m.z)); w.jolt(.07); w.fx().burst(m.x + Math.sin(m.a) * .6, m.y + .1, m.z + Math.cos(m.a) * .6, [.5, .1, .5, 0], 'earth', 12, [0, 0], 1); wave(m.x, m.y, m.z, P.r, 0xc9b994, .12); return '';
     },
     keg(m, P, asked) {
@@ -63,13 +93,14 @@ export function createHeroes(A, war, h) {
     curse(m, P, asked) { const t = spot(m, P); if (!t || t.n < (asked ? 1 : P.foes)) return asked ? 'Nobody is within his reach.' : 'wait'; const q = t.q; m.a = Math.atan2(q.x - m.x, q.z - m.z); m.lunge = 1; for (const p of live[1 - m.s]) if (open(p) && near(q, p, P.r)) { p.hex = war.t + P.last; for (let i = 0; i < 2; i++) puff(p, GREEN, .9, .16); } wave(q.x, q.y, q.z, P.r, GREEN); for (let i = 0; i < 5; i++) puff(m, GREEN, 2.4); return ''; },
   };
   const SAY = {
+    dare: s => `${s}'s black knight challenges them: whoever is near has to fight him.`, hail: s => `${s}'s archer captain gives the word: the archers near him shoot twice as fast.`, leap: s => `${s}'s war queen leaps among them.`, roots: s => `${s}'s high druid calls up roots that hold them in place.`,
     hammer: s => `${s}'s dwarf king strikes the ground and throws them off their feet.`, keg: s => `${s}'s dwarf engineer throws a powder keg.`, rain: s => `${s}'s elf queen calls down a rain of arrows.`, light: s => `${s}'s elf healer heals everybody around her.`,
     cry: s => `${s}'s king shouts his battle cry: his men run faster and hit harder.`, wall: s => `${s}'s marshal calls for a shield wall: blows and arrows do half as much there.`, rage: s => `${s}'s orc warlord drives the men around him into a rage.`, curse: s => `${s}'s orc shaman lays a curse: they are slow and weak now.`,
   };
-  const can = m => war.on && !m.dead && !m.up && !m.hop && !(m.down > war.t), left = m => Math.max(0, (m.rest || 0) - war.t);
+  const can = m => war.on && !m.dead && !m.up && !m.hop && !m.air && !(m.down > war.t), left = m => Math.max(0, (m.rest || 0) - war.t);
   function power(m, asked) { const key = MEN[m.t].hero, P = of(m), no = DO[key](m, P, asked); if (no) return no; m.rest = war.t + P.rest * (asked ? 1 : R(1, 1.25)); war.last = war.t; if (asked || !told[key + m.s]) war.tell(SAY[key](Side(m.s))); told[key + m.s] = 1; A.wake?.(); return ''; }
   /* The player's button. Returns why it does not work, or ''. */
-  function use(m) { const she = m.t === 44 || m.t === 45; if (!is(m) || m.dead) return `${she ? 'She' : 'He'} has fallen.`; if (!can(m)) return `Not now: ${she ? 'she' : 'he'} is on a ladder or in a stairway.`; if (left(m) > .05) return `${she ? 'She' : 'He'} needs ${Math.ceil(left(m))} more second${left(m) > 1 ? 's' : ''}.`; return power(m, true); }
+  function use(m) { const she = MEN[m.t].she; if (!is(m) || m.dead) return `${she ? 'She' : 'He'} has fallen.`; if (!can(m)) return `Not now: ${she ? 'she' : 'he'} is on a ladder or in a stairway.`; if (left(m) > .05) return `${she ? 'She' : 'He'} needs ${Math.ceil(left(m))} more second${left(m) > 1 ? 's' : ''}.`; return power(m, true); }
 
   // ---------- kegs and arrows in the air ----------
   let kegGeo = null; const free = [];
@@ -90,20 +121,29 @@ export function createHeroes(A, war, h) {
 
   // ---------- each step ----------
   function tick(dt) {
-    if (kegs.length || rains.length) fly(dt); slow += dt; if (slow < .4) return; slow = 0;
+    if (kegs.length || rains.length) fly(dt);
+    for (const s of [0, 1]) for (const m of all[s]) if (m.air && !m.dead) { const a = m.air; a.t += dt; const u = Math.min(1, a.t / a.T); m.x = a.x + (a.X - a.x) * u; m.z = a.z + (a.Z - a.z) * u; m.y = a.y + (a.Y - a.y) * u + 4 * a.high * u * (1 - u); if (Math.random() < dt * 30) puff(m, GOLD, .3, .1); if (u >= 1) touch(m); }
+    slow += dt; if (slow < .4) return; slow = 0;
     for (const s of [0, 1]) {
       const l = all[s] = live[s].filter(m => is(m) && !m.dead), at = l.filter(m => !m.up); if (at.length) for (const q of live[s]) if (at.some(m => m !== q && near(m, q, HERO.r))) q.aura = war.t + .9;
       if (war.t > HERO.first) for (const m of l) if (can(m) && !left(m) && !h.runs(s)) power(m, false);
-      for (const q of live[s]) { const c = until(q, 'cry') ? GOLD : until(q, 'rage') ? RED : until(q, 'shell') ? PALE : until(q, 'hex') ? GREEN : 0; if (c && Math.random() < .16) puff(q, c); }
+      for (const q of live[s]) { const c = until(q, 'cry') ? GOLD : until(q, 'rage') ? RED : until(q, 'shell') ? PALE : until(q, 'hex') ? GREEN : until(q, 'proud') ? GOLD : until(q, 'swift') ? LIGHT : 0; if (c && Math.random() < .16) puff(q, c); }
     }
     const eng = [0, 1].map(s => all[s].filter(m => MEN[m.t].hero === 'keg' && !m.up)); for (const e of A.eng.list) e.quick = eng[e.s].some(m => near(m, e, POWERS.keg.near)) ? POWERS.keg.load : 1;
   }
   /* Somebody died: was it a hero? */
   function fell(m) {
-    if (!is(m)) return; all[m.s] = all[m.s].filter(q => q !== m); for (const q of live[m.s]) if (!q.dead && q !== m && !is(q) && near(m, q, HERO.fall.r)) { q.grief = war.t + HERO.fall.last; q.aura = q.cry = q.rage = q.shell = 0; if (Math.random() < .6) puff(q, 0x6b6a72, .5, .17); }
-    wave(m.x, m.y, m.z, HERO.fall.r * .6, 0x6b6a72); w.jolt(.05); war.tell(`${Side(m.s)}'s ${MEN[m.t].n.toLowerCase()} has fallen! The men near ${m.t === 44 || m.t === 45 ? 'her' : 'him'} lose heart.`);
+    m.air = null; if (!is(m)) return; if (MEN[m.t].hero === 'dare') for (const q of live[1 - m.s]) if (q.darer === m) q.dare = 0; all[m.s] = all[m.s].filter(q => q !== m); for (const q of live[m.s]) if (!q.dead && q !== m && !is(q) && near(m, q, HERO.fall.r)) { q.grief = war.t + HERO.fall.last; q.aura = q.cry = q.rage = q.shell = q.swift = 0; if (Math.random() < .6) puff(q, 0x6b6a72, .5, .17); }
+    wave(m.x, m.y, m.z, HERO.fall.r * .6, 0x6b6a72); w.jolt(.05); war.tell(`${Side(m.s)}'s ${MEN[m.t].n.toLowerCase()} has fallen! The men near ${MEN[m.t].she ? 'her' : 'him'} lose heart.`);
   }
-  function draw() { for (const k of kegs) { k.mesh.position.set(k.x, k.y, k.z); k.mesh.rotation.set(k.t * 7, k.a, 0, 'YXZ'); } }
-  function clear() { for (const k of kegs) stow(k); kegs = []; rains = []; told = {}; slow = 0; all = [[], []]; for (const e of A.eng.list) e.quick = 1; for (const m of A.men) m.aura = m.cry = m.rage = m.shell = m.hex = m.grief = m.down = 0; }
-  return { hit, take, pace, cool, tick, draw, clear, use, left, fell, is, busy: () => kegs.length > 0, any: s => live[s].some(m => is(m) && !m.dead), list: s => live[s].filter(m => is(m) && !m.dead) };
+  let rootMesh = null; const mx = new THREE.Matrix4(), turn = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), big = new THREE.Vector3();
+  function drawRoots() {
+    let n = 0; for (const s of [0, 1]) for (const m of live[s]) if (m.root > war.t && !m.dead && !m.up && n < 80) { rootMesh ||= (reseed(84), A.mesh(capture(roots).paint, mats.paint, 80)); const k = (1 + m.big * 1.6) * Math.min(1, (war.t - m.root0) * 4, (m.root - war.t) * 2.5); rootMesh.setMatrixAt(n++, mx.compose(at.set(m.x, m.y, m.z), turn.setFromAxisAngle(UP, m.root0 * 7 + n), big.set(k, k, k))); }
+    if (rootMesh) { rootMesh.count = n; rootMesh.instanceMatrix.needsUpdate = true; }
+  }
+  function draw() { drawRoots(); for (const k of kegs) { k.mesh.position.set(k.x, k.y, k.z); k.mesh.rotation.set(k.t * 7, k.a, 0, 'YXZ'); } }
+  /* The battle is over: whoever was in the middle of a leap comes down, the roots go. */
+  function land() { for (const m of A.men) { if (m.air && !m.dead) touch(m); m.root = 0; } }
+  function clear() { for (const k of kegs) stow(k); kegs = []; rains = []; told = {}; slow = 0; all = [[], []]; for (const e of A.eng.list) e.quick = 1; for (const m of A.men) { if (m.air && !m.dead) touch(m); m.air = m.darer = null; m.dare = m.proud = m.swift = m.root = 0; } for (const m of A.men) m.aura = m.cry = m.rage = m.shell = m.hex = m.grief = m.down = 0; }
+  return { land, hit, take, pace, cool, load, aim, tick, draw, clear, use, left, fell, is, busy: () => kegs.length > 0, any: s => live[s].some(m => is(m) && !m.dead), list: s => live[s].filter(m => is(m) && !m.dead) };
 }

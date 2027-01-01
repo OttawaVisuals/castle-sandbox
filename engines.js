@@ -52,7 +52,7 @@ export function createEngines(A) {
   }
 
   // ---------- making and moving ----------
-  function spot(x, z, y, kind) { let k = under(x, z, y); if (k < 0 || Math.hypot(cx(k) - x, cz(k) - z) > 1) return -1; if (k < N && grid.wat[cellAt(x, z)]) return -1; const r = HALF[kind]; for (const e of list) if (Math.hypot(e.x - x, e.z - z) < Math.max(r[0], HALF[e.kind][0]) + .7) return -1; return k; }
+  function spot(x, z, y, kind) { let k = under(x, z, y); if (k < 0 || Math.hypot(cx(k) - x, cz(k) - z) > 1) return -1; if (k < N && (grid.wat[cellAt(x, z)] || (nav.bog[k] && kind !== LAD))) return -1; const r = HALF[kind]; for (const e of list) if (Math.hypot(e.x - x, e.z - z) < Math.max(r[0], HALF[e.kind][0]) + .7) return -1; return k; }
   /* A saved engine that stood on the very edge of a closed square moves to the open one next to it. */
   function footing(p) { if (p.on || under(p.x, p.z, p.y) >= 0) return p; const k = nearest(p.x, p.z, p.y, 1); return k >= 0 && Math.hypot(cx(k) - p.x, cz(k) - p.z) < 1.5 ? { ...p, x: cx(k), z: cz(k) } : p; }
   function add(p) {
@@ -65,7 +65,7 @@ export function createEngines(A) {
     const s = Math.sin(p.a || 0), c = Math.cos(p.a || 0), near = (x, z, y) => list.some(e => Math.abs(e.y - y) < 1.6 && Math.hypot(e.x - x, e.z - z) < (fixed(e) ? 1.95 : 1.9)); let { x, y, z } = p, k = -1; A.rooms();
     if (p.on) { const o = w.get(p.on); if (!o || !w.STACK[o.t]) return null; if (!p.force) { if (near(x, z, y)) return null; const lim = A.war.room(o) - .6; for (const m of A.men) if (m.on === p.on && !m.e && !m.post) { let dx = m.x - x, dz = m.z - z; const d = Math.hypot(dx, dz); if (d > .95) continue; if (d < .05) { dx = s; dz = c; } const l = Math.hypot(dx, dz); dx = x + dx / l - o.x; dz = z + dz / l - o.z; const q = Math.min(1, lim / Math.hypot(dx, dz)); m.x = m.hx = o.x + dx * q; m.z = m.hz = o.z + dz * q; } } }
     else {
-      const firm = (x, z) => { const q = under(x, z, p.y); return q >= 0 && Math.abs(nav.y[q] - p.y) < .7 && (q < N ? !grid.wat[cellAt(x, z)] : nav.kind[q - N] === WALK); }, high = under(x, z, y) >= N; let ok = p.force;
+      const firm = (x, z) => { const q = under(x, z, p.y); return q >= 0 && Math.abs(nav.y[q] - p.y) < .7 && (q < N ? !grid.wat[cellAt(x, z)] && !nav.bog[q] : nav.kind[q - N] === WALK); }, high = under(x, z, y) >= N; let ok = p.force;
       for (const u of p.force ? [0] : high ? [0, .4, -.4, .8, -.8, 1.2, -1.2] : [0]) { const X = p.x + c * u, Z = p.z - s * u; if (p.force || (firm(X, Z) && firm(X + c * .72, Z - s * .72) && firm(X - c * .72, Z + s * .72) && !near(X, Z, p.y))) { x = X; z = Z; ok = true; break; } } if (!ok) return null; k = under(x, z, y); if (k < 0 || (p.kind === OIL && !p.force && (k < N || nav.kind[k - N] !== WALK))) return null; y = yAt(k, x, z);
     }
     const e = { id: nextId++, kind: p.kind, s: p.s, x, y, z, a: p.a || 0, b: p.a || 0, up: 0, rx: 0, k, on: p.on || 0, dy: p.dy || 0, crew: [], st: 'idle', t: 0, f: null, goal: -1, v: 0, arm: p.kind === OIL ? 0 : LOADED, ball: 1, log: 0, ax: x, az: z, side: 0, wait: 0, hurt: 0 };
@@ -85,12 +85,15 @@ export function createEngines(A) {
   function roll(e, dt, x, z, k = 1) {
     if (e.held > A.war.t) { e.v = 0; return Math.hypot(x - e.x, z - e.z); } /* in a pit */ const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz); if (d < .02) { e.v = 0; return d; } const off = Math.abs(diff(e.a, Math.atan2(dx, dz))); if (d > .3) e.a += Math.sign(diff(e.a, Math.atan2(dx, dz))) * Math.min(off, SPIN[e.kind] * dt);
     const want = PACE[e.kind] * k * Math.min(1, .25 + e.crew.length / NEED[e.kind]) * Math.max(.45, nav.pace[e.k] || 1) * (d < .3 || off < .5 ? 1 : off < 1.3 ? .3 : .04) * (e.crew.length ? 1 : 0); e.v += (want - e.v) * Math.min(1, dt * 3); const s = Math.min(d, e.v * dt), X = e.x + dx / d * s, Z = e.z + dz / d * s, D = e.f?.dist;
-    let q = step(e.k, X, Z, D); if (q >= 0) { e.k = q; e.x = X; e.z = Z; } else if ((q = step(e.k, X, e.z, D)) >= 0 && Math.abs(dx) > .05) { e.k = q; e.x = X; } else if ((q = step(e.k, e.x, Z, D)) >= 0 && Math.abs(dz) > .05) { e.k = q; e.z = Z; } else e.v *= .5;
+    let q = roll1(e, X, Z, D); if (q >= 0) { e.k = q; e.x = X; e.z = Z; } else if ((q = roll1(e, X, e.z, D)) >= 0 && Math.abs(dx) > .05) { e.k = q; e.x = X; } else if ((q = roll1(e, e.x, Z, D)) >= 0 && Math.abs(dz) > .05) { e.k = q; e.z = Z; } else e.v *= .5;
     return d;
   }
-  const roomy = new Float32Array(2 * N), plain = new Float32Array(2 * N); let roomyFor = null;
+  const roomy = new Float32Array(2 * N), plain = new Float32Array(2 * N), hand = new Float32Array(roomy.buffer) /* the same for what is carried, and for riders: they get through a marsh */; roomy.sink = 1; let roomyFor = null;
   /* Extra cost close to walls and edges, because engines are wide. over: for a troll, who walks over sharpened stakes. */
   function wide(over) { if (roomyFor !== nav.doors) { roomyFor = nav.doors; for (let k = 0; k < N; k++) { const r = nav.room[k], v = r < .8 ? 5 : r < 1.3 ? 1 : 0; plain[k] = v; roomy[k] = v + nav.spike[k] * STAKES.detour; roomy[k + N] = plain[k + N] = 0; if (nav.small[k]) plain[k] = roomy[k] = Infinity; /* nobody that big fits through a back door */ } } return over ? plain : roomy; }
+  const byHand = () => { wide(); return hand; };
+  /* The next square of an engine on its way; what rolls does not go into a marsh. */
+  const roll1 = (e, x, z, D) => { const q = step(e.k, x, z, D); return nav.boggy && q >= 0 && q < N && nav.bog[q] && e.kind !== LAD && !(e.k < N && nav.bog[e.k]) ? -1 : q; };
   function along(e, dt, k = 1) { if ((e.tick = (e.tick || 0) + 1) % 5 === 0 || Math.hypot(e.ax - e.x, e.az - e.z) < .4) A.ahead(e, e.f, 0); return roll(e, dt, e.ax, e.az, k); }
   /* Soldiers step aside for an engine, and slide along it when it stands in their way. */
   function shove(e, dt) {
@@ -115,7 +118,7 @@ export function createEngines(A) {
   // ---------- ladders ----------
   const occupied = e => list.filter(q => q !== e && (q.kind === LAD || q.kind === TOW) && q.site && q.st !== 'left' && q.st !== 'done').map(q => q.kind === TOW ? { px: q.site.px, pz: q.site.pz, wide: 1 } : q.site);
   function pickWall(e) {
-    const taken = occupied(e), d = field(e.k, 1e9, wide()).dist, foes = A.war.foes(e.s), F = A.war.routes[e.s]?.dist; let best = null, bs = 1e9;
+    const taken = occupied(e), d = field(e.k, 1e9, byHand()).dist, foes = A.war.foes(e.s), F = A.war.routes[e.s]?.dist; let best = null, bs = 1e9;
     const at = e.ord?.wall; for (const p of sites()) {
       if (at && Math.hypot(p.px - at.x, p.pz - at.z) > 4.5) continue; if (!A.war.theirs(p.o, e.s) || !(d[p.foot.k] < Infinity) || p.has.turret || taken.some(q => Math.hypot(q.px - p.px, q.pz - p.pz) < (q.wide ? 2.7 : 1.9))) continue;
       let v = (p.has.gallery ? GALLERY.shy : 0) + (p.has.talus ? FOOTING.shy : 0) + d[p.foot.k] + (p.far ? nav.comp[p.far.k] === nav.comp[p.foot.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); if (F && F[p.kt] === Infinity && !(p.far && F[p.far.k] < Infinity)) v += 200;   // from up there you cannot get at anybody
@@ -163,7 +166,7 @@ export function createEngines(A) {
   /* Where a siege tower stands against the wall at p: on flat, dry, open ground, with room on top for its men. Null if it cannot. A moat keeps it away. */
   function berth(p) {
     if (p.berth !== undefined) return p.berth; p.berth = null; if (p.has.talus || p.has.turret) return null; const S = wallOf(p.o), r = p.half + TOWER.off, x = p.px + p.nx * r, z = p.pz + p.nz * r, k = under(x, z, p.foot.y), ux = -p.nz, uz = p.nx; if (k < 0 || k >= N || nav.doors.some(d => Math.hypot(d.x - x, d.z - z) < 3.4)) return null; const y = nav.y[k];
-    const firm = (a, b) => { const X = x + ux * a + p.nx * b, Z = z + uz * a + p.nz * b, q = inside(X, Z) ? under(X, Z, y) : -1; return q >= 0 && q < N && nav.pace[q] > 0 && !grid.wat[cellAt(X, Z)] && Math.abs(nav.y[q] - y) <= TOWER.most ? q : -1; };
+    const firm = (a, b) => { const X = x + ux * a + p.nx * b, Z = z + uz * a + p.nz * b, q = inside(X, Z) ? under(X, Z, y) : -1; return q >= 0 && q < N && nav.pace[q] > 0 && !nav.bog[q] && !grid.wat[cellAt(X, Z)] && Math.abs(nav.y[q] - y) <= TOWER.most ? q : -1; };
     for (const a of [-1.05, -.5, 0, .5, 1.05]) for (const b of [-.95, -.3, .4, 1.1]) if (firm(a, b) < 0) return null;
     let up = y, low = y; for (const a of [-1.05, 0, 1.05]) for (const b of [-.95, 0, .95]) { const v = nav.y[under(x + ux * a + p.nx * b, z + uz * a + p.nz * b, y)]; up = Math.max(up, v); low = Math.min(low, v); } if (p.top - up < 1.2) return null;   // it stands on logs, level with the highest ground under it
     const ways = [], from = new Set(), to = new Set(); for (const u of [-.42, .42]) { const f = firm(u, 1.8), t = under(p.tx + ux * u, p.tz + uz * u, p.top); if (f < 0 || t < N || nav.kind[t - N] !== WALK || Math.abs(nav.y[t] - p.top) > .3 || from.has(f) || to.has(t)) continue; from.add(f); to.add(t); ways.push({ u, from: f, to: t }); } if (!ways.length) return null;
@@ -172,8 +175,8 @@ export function createEngines(A) {
   }
   /* Before it has picked a wall it is as high as the nearest one asks. */
   function guess(e) { let best = null, bs = 1e9; for (const p of sites()) { const d = Math.hypot(p.px - e.x, p.pz - e.z); if (d < bs) { bs = d; best = p; } } const S = best && wallOf(best.o); return best ? Math.max(2.6, best.top - best.foot.y + Math.max(S.rail, S.crest - S.top)) : 5; }
-  const bulk = new Float32Array(2 * N); let bulkFor = null; function bulky() { const v = wide(); if (bulkFor !== nav.doors) { bulkFor = nav.doors; for (let k = 0; k < N; k++) { bulk[k] = v[k] + (nav.room[k] < 1.15 ? 30 : 0); bulk[k + N] = nav.kind[k] === GATE ? 1e5 : 0; } } return bulk; }   // it does not fit through a gate
-  const ways = e => e.kind === TOW ? bulky() : wide();
+  const bulk = new Float32Array(2 * N); bulk.sink = 1; let bulkFor = null; function bulky() { const v = wide(); if (bulkFor !== nav.doors) { bulkFor = nav.doors; for (let k = 0; k < N; k++) { bulk[k] = v[k] + (nav.room[k] < 1.15 ? 30 : 0); bulk[k + N] = nav.kind[k] === GATE ? 1e5 : 0; } } return bulk; }   // it does not fit through a gate
+  const ways = e => e.kind === TOW ? bulky() : e.kind === LAD ? byHand() : wide();
   /* Is there a wall that a siege tower from here could use? */
   const room4 = k => { const d = field(k, 1e9, bulky()).dist; return sites().some(p => { const b = berth(p); return b && d[b.k] < TOWER.far; }); };
   function pickTower(e) {
@@ -205,7 +208,7 @@ export function createEngines(A) {
 
   // ---------- rams ----------
   function pickDoor(e) {
-    let best = null, bs = 1e9, wait = null; nav.doors.forEach((d, i) => { const o = w.get(d.id); if (!o || o.br || d.lift || d.small || !A.war.theirs(o, e.s) || (e.ord?.gate && e.ord.gate !== d.id)) return; if (list.some(q => q !== e && q.door?.id === d.id && q.crew.length)) { wait = 'wait'; return; } for (const g of [1, -1]) { const r = 2.05 * g, x = d.x + d.nx * r, z = d.z + d.nz * r, k = under(x, z, d.y + .3), q = under(d.x - d.nx * 3.2 * g, d.z - d.nz * 3.2 * g, d.y + .3); if (k < 0 || (q >= 0 && A.war.outside(q))) continue; /* what is behind it is ours already */ if (nav.comp[k] !== nav.comp[e.k]) { const b = k >= N && nav.doors[nav.shut[k - N] - 1]; if (b?.lift ? b.joins.includes(nav.comp[e.k]) : parted(nav.comp[k], nav.comp[e.k])) wait = 'dry'; continue; } const v = Math.hypot(x - e.x, z - e.z); if (v < bs) { bs = v; best = { id: d.id, n: i + 1, x, z, k, a: Math.atan2(-d.nx * g, -d.nz * g) }; } } }); return best || wait; // one ram per gate; the next one waits its turn. 'dry': once the drawbridge is down
+    let best = null, bs = 1e9, wait = null; const go = nav.boggy && field(e.k, 1e9, wide()).dist; e.mud = 0; nav.doors.forEach((d, i) => { const o = w.get(d.id); if (!o || o.br || d.lift || d.small || !A.war.theirs(o, e.s) || (e.ord?.gate && e.ord.gate !== d.id)) return; if (list.some(q => q !== e && q.door?.id === d.id && q.crew.length)) { wait = 'wait'; return; } for (const g of [1, -1]) { const r = 2.05 * g, x = d.x + d.nx * r, z = d.z + d.nz * r, k = under(x, z, d.y + .3), q = under(d.x - d.nx * 3.2 * g, d.z - d.nz * 3.2 * g, d.y + .3); if (k < 0 || (q >= 0 && A.war.outside(q))) continue; /* what is behind it is ours already */ if (nav.comp[k] !== nav.comp[e.k]) { const b = k >= N && nav.doors[nav.shut[k - N] - 1]; if (b?.lift ? b.joins.includes(nav.comp[e.k]) : parted(nav.comp[k], nav.comp[e.k])) wait = 'dry'; continue; } if (go && !(go[k] < Infinity)) { e.mud = 1; continue; } const v = Math.hypot(x - e.x, z - e.z); if (v < bs) { bs = v; best = { id: d.id, n: i + 1, x, z, k, a: Math.atan2(-d.nx * g, -d.nz * g) }; } } }); return best || wait; // one ram per gate; the next one waits its turn. 'dry': once the drawbridge is down
   }
   function ram(e, dt) {
     const d = e.door, o = d && w.get(d.id); if (e.st === 'go') { along(e, dt, A.war.siege.escort(e.s)); if (Math.hypot(d.x - e.x, d.z - e.z) < 1.2) e.st = 'line'; }
@@ -353,7 +356,7 @@ export function createEngines(A) {
     if (c.kind === 'hit') { if (e.kind === SCR) return 'cover'; if (opener(e)) return 'men'; stop(); e.ord = { hit: { prey: c.prey, e: c.e } }; return ''; }
     if (fixed(e)) return 'fixed'; if (c.on || (c.kind === 'gate')) return 'ground';
     const k = nearest(c.x, c.z, c.y ?? 0, c.y === undefined ? 0 : .6, k => k < N && nav.comp[k] === nav.comp[e.k] && nav.room[k] > .9 && !grid.wat[cellAt(cx(k), cz(k))] && !list.some(q => q !== e && !q.dead && Math.hypot((q.goal >= 0 ? cx(q.goal) : q.x) - cx(k), (q.goal >= 0 ? cz(q.goal) : q.z) - cz(k)) < 3.2)); if (k < 0) return 'ground';
-    stop(); e.ord = { go: 1 }; e.goal = k; if (rolls(e) && e.st === 'fire') e.ball = 0; e.st = 'sent'; e.redo = 1; e.t = 0; return '';
+    if (nav.boggy && e.kind !== LAD && !(field(k, 1e9, ways(e)).dist[e.k] < Infinity)) return 'marsh'; stop(); e.ord = { go: 1 }; e.goal = k; if (rolls(e) && e.st === 'fire') e.ball = 0; e.st = 'sent'; e.redo = 1; e.t = 0; return '';
   }
   /* On the way to the place the player picked. There a catapult shoots at whatever it can reach; a ram or a ladder waits. */
   function sent(e, dt) { if (!e.crew.length) { e.v = 0; return; } if (rolls(e)) { e.work = 0; e.arm += (LOADED - e.arm) * Math.min(1, dt); } if (!e.f) return; if (Math.hypot(cx(e.goal) - e.x, cz(e.goal) - e.z) < .5 || (e.t += dt) > 150) { e.v = 0; e.f = null; e.st = parks(e) ? 'wait' : e.ball ? 'aim' : 'load'; e.t = 0; return; } along(e, dt); }
@@ -383,7 +386,7 @@ export function createEngines(A) {
   function think(now) {
     for (const e of list) if (e.redo) { e.redo = 0; if (e.goal >= 0 && nav.pace[e.goal]) { e.f = field(e.goal, 1e9, ways(e)); if (e.f.dist[e.k] < Infinity) return true; } if (e.st === 'go') e.st = 'idle'; else if (e.st === 'sent') { e.f = null; e.goal = -1; e.st = parks(e) ? 'wait' : 'aim'; } return true; }
     for (const e of list) if (e.st === 'idle' && e.crew.length && opener(e) && !(e.lost > now) && (e.ord || !A.war.siege.holds(e.s))) {
-      const p = e.kind === LAD ? pickWall(e) : e.kind === TOW ? pickTower(e) : pickDoor(e); e.dry = p === 'dry'; if (p === 'wait' || e.dry) { e.lost = now + 1500; if (e.dry && !A.war.hands(e.s)) free(e); /* nobody else is there to pull the drawbridge down */ return true; } if (!p && e.ord) { e.ord = null; A.war.tell(`There is no room for that ${ENAMES[e.kind]} there. Its crew looks for another place.`); return true; } if (!p) { e.lost = now + 4000; e.fail = (e.fail || 0) + 1; if (e.fail > 1) { e.st = e.kind === LAD ? 'left' : 'done'; if (e.kind === TOW) A.war.tell(`${A.SIDES[e.s]}'s siege tower finds no flat, open ground at a wall. Its crew leaves it.`); free(e); } return true; }
+      const p = e.kind === LAD ? pickWall(e) : e.kind === TOW ? pickTower(e) : pickDoor(e); e.dry = p === 'dry'; if (p === 'wait' || e.dry) { e.lost = now + 1500; if (e.dry && !A.war.hands(e.s)) free(e); /* nobody else is there to pull the drawbridge down */ return true; } if (!p && e.ord) { e.ord = null; A.war.tell(`There is no room for that ${ENAMES[e.kind]} there. Its crew looks for another place.`); return true; } if (!p) { e.lost = now + 4000; e.fail = (e.fail || 0) + 1; if (e.fail > 1) { e.st = e.kind === LAD ? 'left' : 'done'; if (e.kind === TOW) A.war.tell(`${A.SIDES[e.s]}'s siege tower finds no flat, open ground at a wall. Its crew leaves it.`); else if (e.mud) A.war.tell(`${A.SIDES[e.s]}'s ram cannot get through the marsh. Its crew leaves it.`); free(e); } return true; }
       e.fail = 0; if (e.kind === LAD) { e.site = p; const f = p.foot, r = p.half + .08, run = Math.hypot(p.px + p.nx * r - f.x, p.pz + p.nz * r - f.z); e.foot = { x: f.x, y: f.y, z: f.z, a: Math.atan2(-p.nx, -p.nz), lean: Math.atan2(run, p.top - f.y), long: long(run, p.top - f.y) }; e.goal = f.k; } else if (e.kind === TOW) { e.site = p; e.dock = { ...berth(p) }; e.tall = e.dock.high; e.goal = e.dock.sk; } else { e.door = p; e.goal = p.k; } e.ang = undefined; e.f = field(e.goal, 1e9, ways(e)); e.st = 'go'; e.t = 0; return true;
     }
     for (const e of list) if (e.kind === SCR && e.crew.length && !e.ord && e.st !== 'turn' && !(e.lost > now) && A.war.attacks(e.s)) { const g = A.war.cover.place(e); e.lost = now + 2200; if (!g) return true; const f = field(g.k, 1e9, wide()); if (!(f.dist[e.k] < Infinity)) return true; e.at = g; e.goal = g.k; e.f = f; e.st = 'go'; e.t = 0; return true; }
@@ -421,7 +424,7 @@ export function createEngines(A) {
   /* Follows a marching side and parks behind it. */
   function send(s, o, near) {
     const mine = list.filter(e => e.s === s && !fixed(e)); if (!mine.length) return; const spots = []; for (let k = 0; k < N; k++) if (o.f.dist[k] > near && o.f.dist[k] < near + 16 && nav.pace[k] > .6 && !grid.wat[cellAt(cx(k), cz(k))]) spots.push(k); spots.sort((p, q) => o.f.dist[p] - o.f.dist[q]); const got = [];
-    for (const e of mine) { if (nav.comp[e.k] !== nav.comp[o.goal]) continue; const k = spots.find(k => got.every(g => Math.hypot(cx(g) - cx(k), cz(g) - cz(k)) > 3.2)); if (k === undefined) return; got.push(k); e.goal = k; e.to = { x: cx(k), z: cz(k) }; e.f = field(k); e.st = 'march'; e.t = 0; }
+    for (const e of mine) { if (nav.comp[e.k] !== nav.comp[o.goal]) continue; const k = spots.find(k => got.every(g => Math.hypot(cx(g) - cx(k), cz(g) - cz(k)) > 3.2)); if (k === undefined) return; got.push(k); e.goal = k; e.to = { x: cx(k), z: cz(k) }; e.f = field(k, 1e9, nav.boggy ? ways(e) : null); if (!(e.f.dist[e.k] < Infinity)) { e.f = null; continue; } e.st = 'march'; e.t = 0; }
   }
   function halt(s) { for (const e of list) if (e.s === s) { e.st = 'idle'; e.v = 0; e.f = null; e.goal = -1; } }
   /* Ready for a new battle, or tidy after one. */
@@ -432,5 +435,5 @@ export function createEngines(A) {
   const covers = (x, z, y) => list.some(e => { const dx = x - e.x, dz = z - e.z, s = Math.sin(e.a), c = Math.cos(e.a), h = HALF[e.kind]; return Math.abs(dx * c - dz * s) < h[0] + .45 && Math.abs(dx * s + dz * c) < h[1] + .35 && Math.abs(e.y - y) < 1.5; });
   function pick(o, d, max) { let best = null, t1 = max; for (const e of list) for (let h = .8; h < (e.kind === TOW ? e.high + 1 : 1); h += 1.3) { const x = e.x - o.x, y = e.y + h - o.y, z = e.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - 1 > t1) continue; if (x * x + y * y + z * z - t * t < 1.1) { t1 = t; best = e; } } return best; }
   const r2 = v => Math.round(v * 100) / 100, save = () => list.filter(e => !e.foot && !e.fire).map(e => [e.s, 10 + e.kind, r2(e.x), r2(e.y), r2(e.z), r2(e.a), e.crew.length, ...(e.on ? [e.on, r2(e.dy)] : [])]);
-  return { get list() { return list; }, room4, berth, dryLand, sites, barriers, wide, fixed, order, aimOf, chosen, add, draw, tick, think, climb, open, mount, enlist, busy, opening, craft, mapped, hit, light, touch, struck, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
+  return { get list() { return list; }, room4, berth, dryLand, sites, barriers, wide, byHand, fixed, order, aimOf, chosen, add, draw, tick, think, climb, open, mount, enlist, busy, opening, craft, mapped, hit, light, touch, struck, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
 }

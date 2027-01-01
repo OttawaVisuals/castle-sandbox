@@ -3,12 +3,13 @@
 // (bridge decks, gate passages, stairs, wall walks). Square k is on the ground, k + N is the one above it.
 import { HX, HZ, ARCH, SIZE, WALL_H, wallOf } from './parts.js';
 import { TURRET, galleryOf, talusOf } from './works.js';
-import { NX, NZ, grid, heightAt, topAt } from './land.js';
-import { PIT, POSTERN, STAKES } from './units.js';
+import { NX, NZ, BOG, grid, heightAt, topAt } from './land.js';
+import { PIT, POSTERN, STAKES, WOODS, MARSH } from './units.js';
 
 
 export const W = NX * 2, D = NZ * 2, N = W * D;
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1], DIR = [6, 3, 7, 2, -1, 0, 5, 1, 4], FLOORS = { round: 1, square: 1, keep: 1, gate: 1 };
+const TREES = { pine: 1, oak: 1, tall: 1, oldoak: 1 };
 const DOOR = 1.15;   // how far in front of a gate's middle its doors are
 const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, roundhall: 1, roundhouse: 1, belltower: 1, barracks: 1 };
 export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4, HUT = 5;   // HUT: the floor of an open pavilion
@@ -16,7 +17,7 @@ export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4, HUT = 5;   // HUT: the 
    (bits 0-7 on the ground, 8-15 above), comp: squares with the same number can reach each other.
    shut: 1 + number of the shut gate in the way (doors[]); a drawbridge that is up is one of those, with a number of its own, and key says which gate opens it. latch: the same for the ground (back doors; bar(k) asks the right one), small: the way through a back door, which only men on foot fit through. lifted: is this number a drawbridge, pass: the one gate that is open for whoever moves right now (ride-outs), tall: top of whatever stands on a square, for arrows,
    hops: ladders, from a square to [{to, from, s: side that uses it, back: what coming the other way costs, ...}]. */
-export const nav = { pass: 0, spiked: false, doors: [], hops: new Map(), shut: new Uint8Array(N), latch: new Uint8Array(N), small: new Uint8Array(N), high: new Uint8Array(N) /* under a high bridge: k + N is on it */, cover: new Uint8Array(N) /* k + N is in a gallery (1), a corner turret (2) or an infirmary (3) */, key: new Uint8Array(256), lifted: new Uint8Array(256), spike: new Uint8Array(N) /* sharpened stakes and open pits */, pits: new Map() /* square: the covered pit there */, tall: new Float32Array(N), room: new Float32Array(N), y: new Float32Array(2 * N), pace: new Float32Array(2 * N), cost: new Float32Array(2 * N), link: new Uint16Array(2 * N), comp: new Int32Array(2 * N), kind: new Uint8Array(N) };
+export const nav = { pass: 0, spiked: false, doors: [], hops: new Map(), shut: new Uint8Array(N), latch: new Uint8Array(N), small: new Uint8Array(N), high: new Uint8Array(N) /* under a high bridge: k + N is on it */, cover: new Uint8Array(N) /* k + N is in a gallery (1), a corner turret (2) or an infirmary (3) */, key: new Uint8Array(256), lifted: new Uint8Array(256), spike: new Uint8Array(N) /* sharpened stakes and open pits */, boggy: false /* is there any marsh */, bog: new Uint8Array(N), woody: false /* are there any trees */, wood: new Uint8Array(N) /* how many trees stand near this square */, pits: new Map() /* square: the covered pit there */, tall: new Float32Array(N), room: new Float32Array(N), y: new Float32Array(2 * N), pace: new Float32Array(2 * N), cost: new Float32Array(2 * N), link: new Uint16Array(2 * N), comp: new Int32Array(2 * N), kind: new Uint8Array(N) };
 const { y, pace, cost, link, comp, kind, shut, latch, small, key, lifted, tall, room } = nav, like = new Float32Array(2 * N), on = new Int16Array(N);
 /* The number of the shut door on square k, 0 if there is none. */
 export const bar = k => k < N ? latch[k] : shut[k - N];
@@ -34,11 +35,11 @@ function stamp(x, z, a, hx, hz, fn) {
 const disc = (x, z, r, fn) => stamp(x, z, 0, r, r, (k, lx, lz) => { const d = Math.hypot(lx, lz); if (d <= r) fn(k, d); });
 
 export function buildNav(w) {
-  const { lev, wat, ford, surf } = grid; nav.doors = []; shut.fill(0); latch.fill(0); small.fill(0); nav.high.fill(0); nav.cover.fill(0); lifted.fill(0); const firm = new Uint8Array(N) /* closed by more than a wall */; for (let i = 0; i < 256; i++) key[i] = i; const leaves = []; nav.spike.fill(0); nav.pits = new Map(); nav.spiked = w.objs.some(o => o.t === 'stakes' || (o.t === 'pit' && o.g)); pace.fill(0); like.fill(1); kind.fill(0); on.fill(-1); link.fill(0); comp.fill(0); over = [];
+  const { lev, wat, ford, surf } = grid; nav.boggy = nav.woody = false; nav.bog.fill(0); nav.wood.fill(0); nav.doors = []; shut.fill(0); latch.fill(0); small.fill(0); nav.high.fill(0); nav.cover.fill(0); lifted.fill(0); const firm = new Uint8Array(N) /* closed by more than a wall */; for (let i = 0; i < 256; i++) key[i] = i; const leaves = []; nav.spike.fill(0); nav.pits = new Map(); nav.spiked = w.objs.some(o => o.t === 'stakes' || (o.t === 'pit' && o.g)); pace.fill(0); like.fill(1); kind.fill(0); on.fill(-1); link.fill(0); comp.fill(0); over = [];
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i, x = cx(k), z = cz(k), c = (j >> 1) * NX + (i >> 1); y[k] = heightAt(x, z); firm[k] = 1; if (!i || !j || i > W - 2 || j > D - 2 || (wat[c] && !ford[c])) continue;
     const s = Math.max(Math.abs(heightAt(x + .25, z) - heightAt(x - .25, z)), Math.abs(heightAt(x, z + .25) - heightAt(x, z - .25))); if (s > 1.15) continue; firm[k] = 0;
-    pace[k] = wat[c] ? .42 : 1 / (1 + s * .6); if (surf[c] === 1 || surf[c] === 4) like[k] = .78;
+    pace[k] = wat[c] ? .42 : 1 / (1 + s * .6); if (surf[c] === 1 || surf[c] === 4) like[k] = .78; else if (surf[c] === BOG && !wat[c]) { nav.boggy = true; nav.bog[k] = 1; pace[k] *= MARSH.pace; }
   }
   const close = k => { pace[k] = 0; firm[k] = 1; };
   /* Adds a surface to walk on top of. Where two overlap the higher one wins. */
@@ -79,7 +80,7 @@ export function buildNav(w) {
     else if (o.t === 'stakes') stamp(o.x, o.z, o.r * w.TURN, .68, .42, k => { nav.spike[k] = 1; if (pace[k]) { pace[k] = Math.min(pace[k], STAKES.pace); like[k] = Math.max(like[k], 2); } });
     else if (o.t === 'pit') stamp(o.x, o.z, o.r * w.TURN, .68, .68, k => { if (!pace[k]) return; if (o.g) { nav.spike[k] = 1; pace[k] = Math.min(pace[k], PIT.pace); like[k] = Math.max(like[k], 2); } else nav.pits.set(k, o.id); });
     else if (o.t === 'rock') { if (o.s > .3) disc(o.x, o.z, o.s * .85 + .15, close); }
-    else { const r = { pine: .36, oak: .36, tall: .5, oldoak: .8, menhir: .5, cross: .7, dolmen: 1.15, well: .9, brazier: .5, campfire: .7 }[o.t] || .26; disc(o.x, o.z, r + .55, (k, d) => { if (d < r) close(k); else like[k] = Math.max(like[k], 1.3); }); }
+    else { if (TREES[o.t]) { nav.woody = true; disc(o.x, o.z, WOODS.near, k => { if (nav.wood[k] < 9) nav.wood[k]++; }); } const r = { pine: .36, oak: .36, tall: .5, oldoak: .8, menhir: .5, cross: .7, dolmen: 1.15, well: .9, brazier: .5, campfire: .7 }[o.t] || .26; disc(o.x, o.z, r + .55, (k, d) => { if (d < r) close(k); else like[k] = Math.max(like[k], 1.3); }); }
   }
   // back doors: a narrow way through the foot of a wall, shut near its outer side
   for (const o of w.objs) if (o.t === 'postern') {
@@ -127,11 +128,11 @@ const wanted = new Uint8Array(2 * N), heapK = new Float32Array(2 * N * 6), heapV
 export function field(goal, limit = 1e9, jam, o) {
   const dist = new Float32Array(2 * N).fill(Infinity), next = new Int32Array(2 * N).fill(-1), need = o?.need; let n = 0, left = 0; if (need) { wanted.fill(0); for (const k of need) if (k >= 0 && !wanted[k]) { wanted[k] = 1; left++; } }
   const push = (d, v) => { let i = n++; while (i) { const p = i - 1 >> 1; if (heapK[p] <= d) break; heapK[i] = heapK[p]; heapV[i] = heapV[p]; i = p; } heapK[i] = d; heapV[i] = v; };
-  const list = typeof goal === 'number' ? [goal] : goal, door = o?.door || 0, over = !!o?.lifts, pass = o?.pass || 0, low = !!o?.low, hops = o && o.side !== undefined && nav.hops.size ? nav.hops : null; list.forEach((g, i) => { const d = o?.first ? o.first[i] : 0; if (d < dist[g]) { dist[g] = d; push(d, g); } });
+  const list = typeof goal === 'number' ? [goal] : goal, door = o?.door || 0, over = !!o?.lifts, pass = o?.pass || 0, low = !!o?.low, sink = nav.boggy && !!jam?.sink /* for those who cannot go into a marsh, only out of one */, hops = o && o.side !== undefined && nav.hops.size ? nav.hops : null; list.forEach((g, i) => { const d = o?.first ? o.first[i] : 0; if (d < dist[g]) { dist[g] = d; push(d, g); } });
   while (n) {
     const d = heapK[0], k = heapV[0], ld = heapK[--n], lv = heapV[n]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && heapK[c + 1] < heapK[c]) c++; if (heapK[c] >= ld) break; heapK[i] = heapK[c]; heapV[i] = heapV[c]; i = c; } heapK[i] = ld; heapV[i] = lv;
     if (d > dist[k]) continue; if (d > limit) break; if (need && wanted[k] && !--left) limit = Math.min(limit, d + 12);
-    const m = link[k], g = k % N; for (let q = 0; q < 8; q++) { if (!(m >> q & 257)) continue; for (let u = 0; u < 2; u++) { if (!(m >> q + 8 * u & 1)) continue; const G = g + DX[q] + DZ[q] * W, t = G + u * N, S = u ? shut[G] : latch[G], held = S && key[S] !== pass, lift = held && lifted[S]; if (held && !door && !(over && lift)) continue; if (low && u && kind[G] > GATE) continue; const e = d + (cost[k] + cost[t] + (jam ? jam[t] : 0)) * (q < 4 ? .25 : .3536) + (held && !(lift && (over || (k >= N && shut[g] === S))) /* a drawbridge counts once, not for every square */ ? door : 0); if (e < dist[t]) { dist[t] = e; next[t] = k; push(e, t); } } }
+    const m = link[k], g = k % N; for (let q = 0; q < 8; q++) { if (!(m >> q & 257)) continue; for (let u = 0; u < 2; u++) { if (!(m >> q + 8 * u & 1)) continue; const G = g + DX[q] + DZ[q] * W, t = G + u * N, S = u ? shut[G] : latch[G], held = S && key[S] !== pass, lift = held && lifted[S]; if (held && !door && !(over && lift)) continue; if (low && u && kind[G] > GATE) continue; if (sink && k < N && nav.bog[g] && !(!u && nav.bog[G])) continue; const e = d + (cost[k] + cost[t] + (jam ? jam[t] : 0)) * (q < 4 ? .25 : .3536) + (held && !(lift && (over || (k >= N && shut[g] === S))) /* a drawbridge counts once, not for every square */ ? door : 0); if (e < dist[t]) { dist[t] = e; next[t] = k; push(e, t); } } }
     const h = hops && hops.get(k); if (h) for (const p of h) if (p.s === o.side && !p.shut && !(o.foot && p.e) && (!p.claw || o.claws)) { const e = d + p.back + (jam ? jam[p.to] : 0); if (e < dist[p.to]) { dist[p.to] = e; next[p.to] = k; push(e, p.to); } }
   }
   return { dist, next };
@@ -141,8 +142,8 @@ export function step(k, x, z, dist) {
   const g = k % N, i = Math.floor((x + HX) * 2), j = Math.floor((z + HZ) * 2), di = i - g % W, dj = j - (g / W | 0); if (!di && !dj) return k; if (di * di > 1 || dj * dj > 1 || i < 0 || j < 0 || i >= W || j >= D) return -1;
   const q = DIR[di + 1 + (dj + 1) * 3], t = j * W + i, m = link[k], a = m >> q & 1 && !(latch[t] && key[latch[t]] !== nav.pass && !(k < N && latch[g])), b = m >> q + 8 & 1 && !(shut[t] && key[shut[t]] !== nav.pass && !(k >= N && shut[g])); if (a && b) return (dist ? dist[t] <= dist[t + N] : Math.abs(y[t] - y[k]) <= Math.abs(y[t + N] - y[k])) ? t : t + N; return a ? t : b ? t + N : -1;
 }
-/* Can you walk there in a straight line? */
-export function sees(k, x, z, X, Z) { const n = Math.ceil(Math.hypot(X - x, Z - z) / .22); for (let i = 1; i <= n; i++) if ((k = step(k, x + (X - x) * i / n, z + (Z - z) * i / n)) < 0) return false; return true; }
+/* Can you walk there in a straight line? dry: without going into a marsh on the way. */
+export function sees(k, x, z, X, Z, dry) { const n = Math.ceil(Math.hypot(X - x, Z - z) / .22); for (let i = 1; i <= n; i++) if ((k = step(k, x + (X - x) * i / n, z + (Z - z) * i / n)) < 0 || (dry && k < N && nav.bog[k])) return false; return true; }
 /* Nearest open square to a point. up: how much height counts. */
 export function nearest(x, z, h, up = 1, ok) { let best = -1, d = 1e9; for (let k = 0; k < 2 * N; k++) { if (!pace[k] || (ok && !ok(k))) continue; const a = cx(k) - x, b = cz(k) - z, c = (y[k] - h) * up, e = a * a + b * b + c * c; if (e < d) { d = e; best = k; } } return best; }
 /* The open square under a point: the level closest to height h. */

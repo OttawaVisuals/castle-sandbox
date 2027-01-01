@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HX, HZ, mats, capture, soldier, marker, reseed, wallOf } from './parts.js';
 import { inside, heightAt, grid, cellAt } from './land.js';
 import { N, nav, GATE, cx, cz, yAt, buildNav, buildTall, field, step, sees, nearest, under } from './paths.js';
-import { MEN, RUSH, KEEP } from './units.js';
+import { MEN, RUSH, KEEP, MARSH } from './units.js';
 import { createEngines } from './engines.js';
 import { createWar } from './battle.js';
 import { opening } from './posts.js';
@@ -56,10 +56,10 @@ export function createArmy(w) {
   }
   let frameGeo = null; const lying = new THREE.Matrix4(), base = new THREE.Matrix4(), tilt = new THREE.Quaternion(), axis = new THREE.Vector3();
   function draw() {
-    const n = Array(KN).fill(0); for (const m of men) if (!m.up) n[m.s * TN + m.t]++; for (const f of war.fallen) n[f.s * TN + f.t]++;
+    const n = Array(KN).fill(0); for (const m of men) if (!m.up && !m.unseen) n[m.s * TN + m.t]++; for (const f of war.fallen) n[f.s * TN + f.t]++;
     const at = Array(KN).fill(0), arr = n.map((c, i) => c || kinds[i] ? kindMesh(i, c).instanceMatrix.array : null), calm = w.calm();
     for (const m of men) {
-      if (m.up) continue;
+      if (m.up || m.unseen) continue;
       if (m.down > war.t && !calm) { /* knocked over by a dwarf king: he lies there for a moment and gets up again */ const i = m.s * TN + m.t, k = Math.min(1, (war.t - m.fellAt) * 6, (m.down - war.t) * 3.5) * 1.45; axis.set(Math.cos(m.fell), 0, -Math.sin(m.fell)); base.makeRotationY(m.a); lying.makeRotationFromQuaternion(tilt.setFromAxisAngle(axis, k)).multiply(base).setPosition(m.x, m.y + .15 * Math.sin(k), m.z).toArray(arr[i], at[i]++ * 16); continue; }
       // toy pieces rock from side to side as they are walked along, and jab forward when they strike
       const i = m.s * TN + m.t, amp = calm ? 0 : m.amp || 0, j = m.lunge || 0, r = Math.sin(m.ph) * (MEN[m.t].gait ?? (m.big ? .075 : .13)) * amp, p = .07 * amp + (m.hop ? .22 : 0) + j * (MEN[m.t].jab ?? (m.big ? .42 : .34)), up = (Math.abs(Math.sin(m.ph)) * .07 + .015) * amp, a = arr[i], o = at[i]++ * 16;
@@ -71,7 +71,7 @@ export function createArmy(w) {
     }
     // the fallen: knocked over flat, and gone after a while
     for (const f of war.fallen) { const i = f.s * TN + f.t, k = f.u * f.u * f.spin, sink = Math.max(0, f.life - (MEN[f.t].hero ? 28.5 : 13.5)) * .3; axis.set(Math.cos(f.d), 0, -Math.sin(f.d)); base.makeRotationY(f.a); lying.makeRotationFromQuaternion(tilt.setFromAxisAngle(axis, k)).multiply(base).setPosition(f.x, f.y + .16 * (MEN[f.t].tall || 1) * Math.sin(Math.min(1.57, k)) - sink * (MEN[f.t].tall || 1), f.z).toArray(arr[i], at[i]++ * 16); }
-    drawGhosts(men.filter(indoorsNow));
+    drawGhosts(men.filter(m => !m.unseen && indoorsNow(m)));
     { // a window round everybody who stands in a building without a big enough opening
       const l = men.filter(m => m.post?.mark && !m.up); if (l.length && (!frames || frames.instanceMatrix.count < l.length)) { if (frames) { w.scene.remove(frames); frames.dispose(); } reseed(70); frames = mesh(frameGeo ??= capture(opening).paint, mats.paint, Math.max(32, l.length * 2)); frames.receiveShadow = true; }
       if (frames) { l.forEach((m, i) => frames.setMatrixAt(i, base.makeRotationY(m.post.a).setPosition(m.post.x, m.post.y, m.post.z))); frames.count = l.length; frames.instanceMatrix.needsUpdate = true; }
@@ -116,7 +116,7 @@ export function createArmy(w) {
     if (m.k >= 0 && !m.esc && Math.abs(yAt(m.k, m.x, m.z) - m.y) > .02) m.go = true;
   }
   /* A route for men, or for those who keep to the ground and to where there is room (trolls, chariots, wolves). */
-  const way = (goal, big, extra) => { if (big) rooms(); return field(goal, 1e9, big ? eng.wide() : extra, big ? { low: 1 } : undefined); }, low = k => k >= 0 && (k < N || nav.kind[k - N] <= GATE);
+  const way = (goal, big, extra) => { if (big) rooms(); return field(goal, 1e9, big ? eng.byHand() : extra, big ? { low: 1 } : undefined); }, low = k => k >= 0 && (k < N || nav.kind[k - N] <= GATE);
   const free = m => { if (m.slot) m.slot.by = null; m.slot = null; }, ready = () => { if (stale) refresh(); };
 
   // ---------- placing ----------
@@ -223,7 +223,7 @@ export function createArmy(w) {
     const o = m.o;
     if (o && !m.slot) { const d = o.f.dist[m.k]; if (d < o.near && !claim(m) && d < o.near * .6) { m.o = null; rest(m); return; } }
     if (m.slot || !o) {
-      if (sees(m.k, m.x, m.z, m.hx, m.hz)) { m.ax = m.hx; m.az = m.hz; return; }
+      if (sees(m.k, m.x, m.z, m.hx, m.hz, nav.boggy && o && m.slot && !(m.k < N && nav.bog[m.k]) && !(m.slot.k < N && nav.bog[m.slot.k]))) { m.ax = m.hx; m.az = m.hz; return; }
       if (!o) { rest(m); return; }
       // round a corner: walk to the nearest visible square on the way back from his place
       for (let k = m.slot.k, n = 0; n < 120 && k >= 0; n++, k = o.f.next[k]) { const x = cx(k), z = cz(k); if (Math.abs(x - m.x) < 9 && Math.abs(z - m.z) < 9 && sees(m.k, m.x, m.z, x, z)) { m.ax = x; m.az = z; return; } }
@@ -232,11 +232,11 @@ export function createArmy(w) {
   }
   /* The furthest bit of a route he can walk straight to; side: how far he keeps left or right of it. */
   function ahead(m, f, side) {
-    let k = m.k, best = -1; for (let n = 1; n <= 22; n++) { k = f.next[k]; if (k < 0) break; if (n < 3 || n % 4 === 0) { if (sees(m.k, m.x, m.z, cx(k), cz(k))) best = k; else if (n > 2) break; } }
+    let k = m.k, best = -1, dry = nav.boggy && !(k < N && nav.bog[k]) /* the way goes round the marsh, so no short cut through it */; for (let n = 1; n <= 22; n++) { k = f.next[k]; if (k < 0) break; if (dry && k < N && nav.bog[k]) dry = false; if (n < 3 || n % 4 === 0) { if (sees(m.k, m.x, m.z, cx(k), cz(k), dry)) best = k; else if (n > 2) break; } }
     if (best < 0) best = f.next[m.k]; if (best < 0) best = m.k;
     // spread out sideways where there is room, so they walk as a column and not in single file
     const X = cx(best), Z = cz(best), dx = X - m.x, dz = Z - m.z, d = Math.hypot(dx, dz) || 1; m.ax = X; m.az = Z; if (!side) return;
-    for (const u of [2.6, 1.2, .5]) { const x = X - dz / d * side * u, z = Z + dx / d * side * u; if (sees(m.k, m.x, m.z, x, z)) { m.ax = x; m.az = z; break; } }
+    for (const u of [2.6, 1.2, .5]) { const x = X - dz / d * side * u, z = Z + dx / d * side * u; if (sees(m.k, m.x, m.z, x, z, dry)) { m.ax = x; m.az = z; break; } }
   }
   /* One step towards the point he is heading for. */
   function walk(m, dt, home, haste = 1) {
@@ -245,7 +245,7 @@ export function createArmy(w) {
     around(m, q => { if (q === m || q.hop || q.up || (m.big && !q.big) || Math.abs(q.y - m.y) > .9) return; const ex = q.x - m.x, ez = q.z - m.z, a = ex * dx + ez * dz, c = ex * -dz + ez * dx; if (a <= 0 || a > .95 || Math.abs(c) > .42) return; const along = q.go && q.k >= 0 ? q.v * (Math.sin(q.a) * dx + Math.cos(q.a) * dz) / (SPEED * (nav.pace[q.k] || 1)) * 1.12 : 0; if (along < -.2) side += .9; else if (along < .45) side += c > 0 ? -.5 : .5; f = Math.min(f, Math.max(q.go && along > -.2 ? .5 : .25, along, (a - .2) * 1.7)); });
     if (side) { side = Math.max(-1, Math.min(1, side)); const x = dx - dz * side * .7, z = dz + dx * side * .7, l = Math.hypot(x, z); dx = x / l; dz = z / l; }
     if (m.wheels) { const w = Math.atan2(dx, dz); m.a = turnTo(m.a, w, dt * m.wheels); f *= Math.max(.3, Math.cos(w - m.a)); dx = Math.sin(m.a); dz = Math.cos(m.a); }   // on wheels: only where the horses look
-    const want = SPEED * haste * war.heroes.pace(m) * m.sp * nav.pace[m.k] * f; m.v += (want - m.v) * Math.min(1, dt * (m.wheels ? 1.6 : 7)); const s = Math.min(m.v * dt, d);
+    const want = SPEED * haste * war.heroes.pace(m) * m.sp * nav.pace[m.k] * (m.wheels && nav.boggy && m.k < N && nav.bog[m.k] ? MARSH.ride : 1) * f; m.v += (want - m.v) * Math.min(1, dt * (m.wheels ? 1.6 : 7)); const s = Math.min(m.v * dt, d);
     if (!shift(m, dx * s, dz * s)) m.v *= .5; m.a = turnTo(m.a, Math.atan2(dx, dz), dt * 7); m.ph += s * (m.big ? 3.4 : 7.5); if (m.big) elbow(m, dt); m.amp += (Math.min(1, m.v / .7) - m.amp) * Math.min(1, dt * 8); return d;
   }
   /* Keeps his feet on whatever he walks on, and lets him fall if it is gone. */

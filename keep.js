@@ -42,7 +42,7 @@ export function createKeep(A, war, h) {
   /* Its stairs lead to the wall walks next to it: not for attackers, as long as the door is shut. */
   function doors() { const s = shut(); for (const l of nav.hops.values()) for (const p of l) if (p.keep) p.shut = s; }
   const gone = () => h.gaps() > 0 || h.broken() > 0;
-  const free = m => { const t = MEN[m.t]; return !m.e && !m.ord && !m.out && !m.up && !m.hop && !m.on && !m.raid && !m.axe && !m.dead && !m.haven && m.k >= 0 && !m.big && !m.low && !t.charge && !t.boom; };
+  const free = m => { const t = MEN[m.t]; return !m.e && !m.lurk && !m.ord && !m.out && !m.up && !m.hop && !m.on && !m.raid && !m.axe && !m.dead && !m.haven && m.k >= 0 && !m.big && !m.low && !t.charge && !t.boom; };
   const inn = (id, s) => live[s].filter(m => (m.up ? m.up.to : m.on) === id).length, seats = p => h.windows(p).filter(q => !live[war.holder].some(m => m.on === p.id && m.post === q)).length;
   /* Can they make a last stand in it? With a banner somewhere else they have to stay with that. */
   const ready = () => !!K && !old.lost && !burning() && war.t > rest && (!war.fort || (!!war.fort.on && is(war.fort.on)));
