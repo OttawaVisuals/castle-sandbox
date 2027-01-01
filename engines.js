@@ -90,7 +90,7 @@ export function createEngines(A) {
   const roomy = new Float32Array(2 * N), plain = new Float32Array(2 * N); let roomyFor = null;
   /* Extra cost close to walls and edges, because engines are wide. over: for a troll, who walks over sharpened stakes. */
   function wide(over) { if (roomyFor !== nav.doors) { roomyFor = nav.doors; for (let k = 0; k < N; k++) { const r = nav.room[k], v = r < .8 ? 5 : r < 1.3 ? 1 : 0; plain[k] = v; roomy[k] = v + nav.spike[k] * STAKES.detour; roomy[k + N] = plain[k + N] = 0; if (nav.small[k]) plain[k] = roomy[k] = Infinity; /* nobody that big fits through a back door */ } } return over ? plain : roomy; }
-  function along(e, dt) { if ((e.tick = (e.tick || 0) + 1) % 5 === 0 || Math.hypot(e.ax - e.x, e.az - e.z) < .4) A.ahead(e, e.f, 0); return roll(e, dt, e.ax, e.az); }
+  function along(e, dt, k = 1) { if ((e.tick = (e.tick || 0) + 1) % 5 === 0 || Math.hypot(e.ax - e.x, e.az - e.z) < .4) A.ahead(e, e.f, 0); return roll(e, dt, e.ax, e.az, k); }
   /* Soldiers step aside for an engine, and slide along it when it stands in their way. */
   function shove(e, dt) {
     if ((e.st === 'up' && e.kind === LAD) || e.st === 'left' || e.on) return; const high = e.k >= N, [hw, hl] = HALF[e.kind], s = Math.sin(e.a), c = Math.cos(e.a), r = Math.hypot(hw, hl) + .4;
@@ -203,7 +203,7 @@ export function createEngines(A) {
     let best = null, bs = 1e9, wait = null; nav.doors.forEach((d, i) => { const o = w.get(d.id); if (!o || o.br || d.lift || d.small || !A.war.theirs(o, e.s) || (e.ord?.gate && e.ord.gate !== d.id)) return; if (list.some(q => q !== e && q.door?.id === d.id && q.crew.length)) { wait = 'wait'; return; } for (const g of [1, -1]) { const r = 2.05 * g, x = d.x + d.nx * r, z = d.z + d.nz * r, k = under(x, z, d.y + .3), q = under(d.x - d.nx * 3.2 * g, d.z - d.nz * 3.2 * g, d.y + .3); if (k < 0 || (q >= 0 && A.war.outside(q))) continue; /* what is behind it is ours already */ if (nav.comp[k] !== nav.comp[e.k]) { const b = k >= N && nav.doors[nav.shut[k - N] - 1]; if (b?.lift ? b.joins.includes(nav.comp[e.k]) : parted(nav.comp[k], nav.comp[e.k])) wait = 'dry'; continue; } const v = Math.hypot(x - e.x, z - e.z); if (v < bs) { bs = v; best = { id: d.id, n: i + 1, x, z, k, a: Math.atan2(-d.nx * g, -d.nz * g) }; } } }); return best || wait; // one ram per gate; the next one waits its turn. 'dry': once the drawbridge is down
   }
   function ram(e, dt) {
-    const d = e.door, o = d && w.get(d.id); if (e.st === 'go') { along(e, dt); if (Math.hypot(d.x - e.x, d.z - e.z) < 1.2) e.st = 'line'; }
+    const d = e.door, o = d && w.get(d.id); if (e.st === 'go') { along(e, dt, A.war.siege.escort(e.s)); if (Math.hypot(d.x - e.x, d.z - e.z) < 1.2) e.st = 'line'; }
     else if (e.st === 'line') { e.f = null; const l = roll(e, dt, d.x, d.z, .7); if (l < .4) { e.a += diff(e.a, d.a) * Math.min(1, dt * 3); if (l < .12 || (e.t += dt) > 3) if (Math.abs(diff(e.a, d.a)) < .05) { e.st = 'ram'; e.t = 0; e.v = 0; } } }
     else if (e.st === 'ram') {
       e.v = 0; if (!e.crew.length) { e.log *= .9; e.work = 0; return; } e.work = 1; const was = e.t; e.t += dt * (.45 + .55 * e.crew.length / 6); e.log = e.t < 1.6 ? -.75 * Math.sin(Math.min(1, e.t / 1.5) * 1.5708) : e.t < 1.76 ? mix(-.75, .22, (e.t - 1.6) / .16) : mix(.22, 0, Math.min(1, (e.t - 1.76) / .5));
@@ -377,7 +377,7 @@ export function createEngines(A) {
   /* Slow decisions, one per picture: which wall, which gate, who takes over from fallen crew. Returns true if it did work. */
   function think(now) {
     for (const e of list) if (e.redo) { e.redo = 0; if (e.goal >= 0 && nav.pace[e.goal]) { e.f = field(e.goal, 1e9, ways(e)); if (e.f.dist[e.k] < Infinity) return true; } if (e.st === 'go') e.st = 'idle'; else if (e.st === 'sent') { e.f = null; e.goal = -1; e.st = parks(e) ? 'wait' : 'aim'; } return true; }
-    for (const e of list) if (e.st === 'idle' && e.crew.length && opener(e) && !(e.lost > now)) {
+    for (const e of list) if (e.st === 'idle' && e.crew.length && opener(e) && !(e.lost > now) && (e.ord || !A.war.siege.holds(e.s))) {
       const p = e.kind === LAD ? pickWall(e) : e.kind === TOW ? pickTower(e) : pickDoor(e); e.dry = p === 'dry'; if (p === 'wait' || e.dry) { e.lost = now + 1500; if (e.dry && !A.war.hands(e.s)) free(e); /* nobody else is there to pull the drawbridge down */ return true; } if (!p && e.ord) { e.ord = null; A.war.tell(`There is no room for that ${ENAMES[e.kind]} there. Its crew looks for another place.`); return true; } if (!p) { e.lost = now + 4000; e.fail = (e.fail || 0) + 1; if (e.fail > 1) { e.st = e.kind === LAD ? 'left' : 'done'; if (e.kind === TOW) A.war.tell(`${A.SIDES[e.s]}'s siege tower finds no flat, open ground at a wall. Its crew leaves it.`); free(e); } return true; }
       e.fail = 0; if (e.kind === LAD) { e.site = p; const f = p.foot, r = p.half + .08, run = Math.hypot(p.px + p.nx * r - f.x, p.pz + p.nz * r - f.z); e.foot = { x: f.x, y: f.y, z: f.z, a: Math.atan2(-p.nx, -p.nz), lean: Math.atan2(run, p.top - f.y), long: long(run, p.top - f.y) }; e.goal = f.k; } else if (e.kind === TOW) { e.site = p; e.dock = { ...berth(p) }; e.tall = e.dock.high; e.goal = e.dock.sk; } else { e.door = p; e.goal = p.k; } e.ang = undefined; e.f = field(e.goal, 1e9, ways(e)); e.st = 'go'; e.t = 0; return true;
     }

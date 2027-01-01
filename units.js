@@ -106,6 +106,10 @@ export const RAMS = { blow: 150, roof: .6 };
    aside: how much closer than the gate an enemy has to be before a troll turns aside for him: outside the walls, at a window of a house, at a window of a tower. hold: longest time he waits in the gateway for the others. */
 export const GATES = { party: [.25, .4], least: 12, guess: 18, stick: 9, aside: [30, 45, 200], hold: 6 };
 /* Ladders that attackers make when there is no way in: seconds of work for four men, and how many a side makes in one battle. */
+/* The march on the gate (siege.js). gap: how far behind the ram the first ones walk, and over how many steps the ranks behind them spread; near, escort, slow: if fewer than `escort` men are this near,
+   the ram goes at this part of its speed; safe: without a ram in front they stop this far out of the archers' reach; press: seconds the ram works at the gate before all of them press on.
+   shoot, thin: a careful side only shoots at first, at least and at most this many seconds, or until this part of the archers up there is left, or this part of its own (lose). */
+export const MARCH = { gap: [2.6, 6], near: 11, escort: 24, slow: .55, safe: 1, press: 5, shoot: [12, 45], thin: .5, lose: .7 };
 export const MAKE = { time: 13, most: 10 };
 export const SCORPION = { range: 22, hurt: [95, 140], reload: 6, through: 3, fast: 27, slow: 16 };
 /* Stone throwers. range: on the level; every step the target is higher takes one off, every step lower adds one, so a tower is a
@@ -122,14 +126,17 @@ export const SMALLCAT = { near: 5, range: 20, reload: 6.5, miss: [.3, .07], asid
    attackers notice them. hold: the gate stays shut if the enemies in front of it are this much stronger than the men who want in,
    wait: how long they try to get back in. every: rest before the next one, from-to. */
 export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, torch: 5, burn: 8, stay: 60, alarm: 10, hold: 1.6, wait: 45, every: [25, 45] };
-/* What the castle's men do by themselves (guard.js). Archers: dry: seconds without a shot before one looks for a better place, bored: after this long even those who
-   stay on watch go, far: how far they walk, pick: how much farther they go for a good place than for a poor one, scan: places looked at each time.
+/* What the castle's men do by themselves (guard.js). Archers: dry: seconds without a shot before one looks for a better place, ward: how many fighters go up to protect the archers on each top at a gate that breaks, watch: how many stay as lookouts on a quiet
+   tower or stretch of wall (plan careful, normal, all-out), far: how far they walk, pick: how much farther they go for a good place than for a poor one, scan: places looked at each time.
    Cut off: see: how near enemies are (inside, outside the walls), few: with more friends than this around him nobody runs (inside, outside), late: outposts leave when the enemy could be on their way home this much after them,
    lost: and stay where they are when he would be there this much earlier, odds: how much stronger the enemy
    must be, group: this many together are worth running to, haste: how fast they run, calm: seconds before one runs again, rally: seconds he then stays with them.
    stray: after this many seconds with nobody to shoot at, men on the far side go into the castle. */
 /* The castle's men before the attack (ranks.js). roam: the part that walks its rounds, at least and at most how many; home: the part of those near the banner that stays there; gap: how far
    behind a gate the front rank stands; few: how many go to a gate nobody is heading for;
+   arc: once this part of a gate is broken they stand in a half circle behind it, at least and at most that far from the way out; leash: how far from his place a man there goes for an enemy;
+   wait: seconds without a fight before one of them goes looking for the enemy, when nobody is near and when they are at the gate;
+   back: a careful side falls back when those inside are worth this much more than its own fighters, or those inside and at the gate once only this part of its fighters is left (lost);
    pull: how many steps farther a strong man walks to stand in front; lanes: with so many men there are gaps between the files. */
-export const RANKS = { roam: [.12, 2, 8], home: .2, gap: 2.6, few: 3, pull: 4, lanes: 16 };
-export const GUARD = { key: .3, idle: [6, 15, 8],  dry: 4, bored: 40, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };
+export const RANKS = { roam: [.12, 2, 8], home: .2, gap: 2.6, few: 3, arc: [.5, 1.5, 2.8], leash: 1.5, wait: [6, 14], back: 1.1, lost: .7, pull: 4, lanes: 16 };
+export const GUARD = { key: .3, idle: [6, 15, 8],  dry: 4, watch: [2, 2, 0], ward: 6, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };
