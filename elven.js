@@ -43,6 +43,20 @@ export function wall(L) {
   put('pale', box(L, .22, .24), 0, h + .11, t / 2 - .08, { c: IVORY });
   const q = Math.max(2, Math.round(L / .7)); for (let i = 0; i < q; i++) leaf(-L / 2 + (i + .5) * L / q, h + .18, t / 2 - .08, 0, .25, i % 3 === 1 ? 1.12 : .86);
 }
+/* The tall wall: a row of high arches with slender columns between them, and bigger leaves on top. W: its sizes (wallOf). */
+export function great(L, W) {
+  const h = W.top, f = W.half, t = f * 2, n = Math.max(1, Math.round(L / 2.7)), s = L / n;
+  put('pale', box(L, h + DEEP, t), 0, (h - DEEP) / 2, 0); put('pale', box(L, DEEP + .8, t + .5), 0, (.8 - DEEP) / 2, 0, { c: BASE }); put('pale', box(L, .18, t + .34), 0, .88, 0, { c: IVORY });
+  put('pale', box(L, .24, t + .36), 0, h - .12, 0, { c: IVORY }); put('gold', box(L, .06, t + .24), 0, h - .31, 0, { c: GOLD });
+  for (let i = 0; i < n; i++) {
+    const u = -L / 2 + s * (i + .5), w = Math.min(.95, s * .35);
+    put('pale', arch(w, 3, 5.5, .97, .04), u, 0, f + .01, { c: SHADE }); put('pale', band(w, 3, 5.5, .97, .16, .26), u, 0, f + .08, { c: IVORY }); put('pale', band(w * .5, 2.5, 4, .97, .08, .14), u, 0, f + .05, { c: IVORY }); lancet(u, 1.5, f + .035, 0, .15, 1.9); lancet(u, 4.25, f + .035, 0, .09, .62);
+    put('pale', band(w, 2.8, 5.2, .1, .13, .1, 2), u, 0, -f - .03, { c: IVORY });
+    if (i) { const x = u - s / 2; put('pale', cyl(.12, .2, h - .9, 7), x, h / 2 + .4, f + .1, { c: IVORY }); put('pale', cyl(.26, .13, .26, 7), x, h - .32, f + .12, { c: IVORY }); put('pale', cyl(.13, .17, 1.15, 7), x, h + .5, f + .06, { c: IVORY }); finial(x, h + 1.05, f + .06, .85); }
+  }
+  put('pale', box(L, .28, .32), 0, h + .13, f - .02, { c: IVORY }); put('pale', box(L, .14, .2), 0, h + .04, -f + .04, { c: IVORY });
+  const q = Math.max(2, Math.round(L / .78)); for (let i = 0; i < q; i++) leaf(-L / 2 + (i + .5) * L / q, h + .22, f - .02, 0, .29, i % 3 === 1 ? 1.3 : 1);
+}
 /* Local x runs along the bridge; top(u) is the height of its deck, X(u) the place along it, low the ground or water bed below. */
 export function bridge(len, top, X, low, W) {
   const [n, span, r] = ARCH(len), bot = low - 1.2;

@@ -1,16 +1,16 @@
 // Castle sandbox: what the castle's own men do when nobody gives them an order. Archers who see nobody to shoot at look for a better
-// place (a wall walk, a tower, a window), and men who are cut off run to the others.
+// place (a wall walk, a tower, a window), men who are cut off run to the others, and men on the far side, where no enemy comes, go in.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers.
 import { MEN, GUARD } from './units.js';
-import { N, W, D, nav, WALK, HUT, GATE, cx, cz, yAt, field, under } from './paths.js';
+import { N, W, D, nav, WALK, HUT, GATE, cx, cz, field, nearest } from './paths.js';
 import { HX, HZ, SIZE } from './parts.js';
 import { WORTH } from './ride.js';
 
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), EYES = 9;
 
 export function createGuard(A, war, h) {
-  const { w } = A; let odd = false, spots = null, turn = 0, foes = [], nextSpots = 0, nextPosts = 0, nextLook = 0, slice = 0, run = null /* the way to the others: { f, flat, at } */, groups = null /* where the others are: { l, at } */, told = -99; const doors = new Map() /* part id -> squares it is entered from */, danger = new Float32Array(2 * N), lastAsk = new Map();
-  /* A man has m.task: { post: 1, k: the square to go to, s: the place, f: the route, t } or { flee: 1, t }. m.hold: he stays where he is until then,
+  const { w } = A; let odd = false, spots = null, turn = 0, foes = [], nextSpots = 0, nextPosts = 0, nextLook = 0, nextIn = 0, slice = 0, run = null /* the way to the others: { f, flat, at } */, groups = null /* where the others are: { l, at } */, told = -99, heart = null /* the middle of the castle: { x z, k, comp } */, left = false; const doors = new Map() /* part id -> squares it is entered from */, danger = new Float32Array(2 * N), outer = new Float32Array(2 * N) /* extra cost of open ground outside the walls */, lastAsk = new Map();
+  /* A man has m.task: { post: 1, k: the square to go to, s: the place, f: the route, t } (in: on his way into the castle, he stops that far from the middle of it) or { flee: 1, t }. m.hold: he stays where he is until then,
      m.calm: he does not run again until then, m.rally: he stays with the others until then. */
   const mine = m => !m.e && !m.ord && !m.out && !m.up && !m.hop && !m.dead && !(m.fall > 0);
   const doorsOf = id => { let l = doors.get(id); if (!l) { const p = w.get(id); doors.set(id, l = p ? h.doorsteps(p) : []); } return l; };
@@ -18,7 +18,7 @@ export function createGuard(A, war, h) {
   // ---------- places for archers ----------
   /* Every place in the castle an archer could stand: x y z, k: the squares from which he gets there, on dy a: on a tower, win: at a window, v: how good it is now. */
   function survey() {
-    spots = []; turn = 0; const seen = new Set(); for (let g = 0; g < N; g++) { const k = g + N, kd = nav.kind[g]; if (!(nav.pace[k] > 0) || !(kd === WALK || (kd === HUT && h.within(k)))) continue; const key = Math.floor(cx(k) / 1.1) + ' ' + Math.floor(cz(k) / 1.1) + ' ' + Math.round(nav.y[k]); if (seen.has(key)) continue; seen.add(key); spots.push({ x: cx(k), y: nav.y[k], z: cz(k), k: [k], v: 0 }); }
+    spots = []; turn = 0; for (let k = 0; k < N; k++) outer[k] = nav.pace[k] > 0 && !h.within(k) ? 5 : 0; const mid = war.refuge(war.holder), c = mid ? nearest(mid.x, mid.z, mid.y ?? 0, 1, k => k < N && h.within(k)) : -1; heart = c < 0 ? null : { k: c, x: cx(c), z: cz(c), comp: nav.comp[c] }; const seen = new Set(); for (let g = 0; g < N; g++) { const k = g + N, kd = nav.kind[g]; if (!(nav.pace[k] > 0) || !(kd === WALK || (kd === HUT && h.within(k)))) continue; const key = Math.floor(cx(k) / 1.1) + ' ' + Math.floor(cz(k) / 1.1) + ' ' + Math.round(nav.y[k]); if (seen.has(key)) continue; seen.add(key); spots.push({ x: cx(k), y: nav.y[k], z: cz(k), k: [k], v: 0 }); }
     for (const p of w.objs) {
       const win = w.posts(p).filter(q => !q.no), top = w.STACK[p.t] && !w.covered(p) && p.t !== 'roof' && p.t !== 'ruin'; if (!win.length && !top) continue; const all = doorsOf(p.id).filter(k => h.within(k) || (k >= N && nav.kind[k - N] === WALK)); if (!all.length) continue;
       const by = new Map(); for (const k of all) { const c = nav.comp[k], b = by.get(c); if (b === undefined || Math.hypot(cx(k) - p.x, cz(k) - p.z) < Math.hypot(cx(b) - p.x, cz(b) - p.z)) by.set(c, k); } const k = [...by.values()], y = w.footY(p);
@@ -33,15 +33,22 @@ export function createGuard(A, war, h) {
   /* Goes round all the places, a few at a time. */
   function scan(s) { sample(s); const l = h.live[s].filter(m => bow(m) && !m.e); if (!l.length || !spots.length) return; const range = l[Math.random() * l.length | 0]; const r = MEN[range.t].shot.range; for (let i = 0, n = Math.min(GUARD.scan, spots.length); i < n; i++) { const p = spots[turn++ % spots.length]; p.v = p.v * .5 + rate(p, r) * .5; } }
   function send(s) {
-    const now = war.t, want = h.live[s].filter(m => bow(m) && mine(m) && !m.task && !m.foe && !m.deep && !MEN[m.t].charge && !m.low && now > m.hold && m.blind && now - m.blind > GUARD.dry && (m.side > -.55 || now - m.blind > GUARD.bored)); if (!want.length) return false;
+    const now = war.t, want = h.live[s].filter(m => bow(m) && mine(m) && (!m.task || m.task.in) && !m.foe && !m.deep && !MEN[m.t].charge && !m.low && now > m.hold && m.blind && now - m.blind > GUARD.dry && (m.side > -.55 || (m.k >= 0 && m.k < N) || now - m.blind > GUARD.bored)); left = false; if (!want.length) return false;
     const good = spots.filter(p => p.v > .12).sort((a, b) => b.v - a.v).slice(0, 160); if (!good.length) return false; const busy = A.men.filter(m => !m.dead && !(m.k >= 0 && m.k < N)), held = h.live[s].filter(m => m.task?.post).map(m => m.task.s);
     const free = good.filter(p => !held.some(q => apart(p, q) < .7 && Math.abs(p.y - q.y) < 1) && !busy.some(m => Math.abs(m.x - p.x) < .6 && Math.abs(m.z - p.z) < .6 && Math.abs(m.y - p.y) < 1)); if (!free.length) return false;
     const at = new Map(); for (const p of free) for (const k of p.k) { const l = at.get(k); l ? l.push(p) : at.set(k, [p]); } const goals = [...at.keys()], first = goals.map(k => (1 - at.get(k)[0].v) * GUARD.pick + (at.get(k)[0].on ? 3 : 0)), from = m => m.on ? doorsOf(m.on) : [m.k];
-    want.sort((a, b) => a.blind - b.blind); const go = want.slice(0, 24), f = field(goals, GUARD.far + GUARD.pick, null, { side: s, first, need: go.flatMap(from) }); let n = 0;
+    want.sort((a, b) => a.blind - b.blind); const go = want.slice(0, 24), f = field(goals, GUARD.far + GUARD.pick, outer, { side: s, door: 4, first, need: go.flatMap(from) }); let n = 0;
     for (const m of go) {
-      let k = -1, d = GUARD.far + GUARD.pick; for (const q of from(m)) if (f.dist[q] < d) { d = f.dist[q]; k = q; } if (k < 0) { m.hold = now + 4; continue; } while (f.next[k] >= 0) k = f.next[k]; const p = at.get(k)?.shift(); if (!p) { m.hold = now + 1.5; continue; }
+      let k = -1, d = GUARD.far + GUARD.pick; for (const q of from(m)) if (f.dist[q] < d) { d = f.dist[q]; k = q; } if (k < 0) { m.hold = now + 4; continue; } while (f.next[k] >= 0) k = f.next[k]; const p = at.get(k)?.shift(); if (!p) { left = true; if (!m.task) m.hold = now + .25; continue; }
       const r = MEN[m.t].shot.range; if (p.v < rate(m, r) + .15 || rate(p, r) < .1) { m.hold = now + 3; continue; } m.task = { post: 1, k, s: p, f, t: now }; for (const q of p.k) if (q !== k) { const l = at.get(q), i = l ? l.indexOf(p) : -1; if (i >= 0) l.splice(i, 1); } if (++n >= 12) break;
     } return true;
+  }
+
+  /* Men on open ground that is shut off from the middle of the castle, farther from the enemy than that, with nobody to shoot at: there is nothing for them to do there. */
+  function gather(s) {
+    if (!heart || war.t < GUARD.stray) return false; const now = war.t, foe = h.live[1 - s], n = Math.min(foe.length, 24), some = []; for (let i = 0; i < n; i++) some.push(foe[i * foe.length / n | 0]); const mean = p => some.reduce((a, q) => a + apart(p, q), 0) / n, limit = mean(heart) + 4;
+    const l = h.live[s].filter(m => mine(m) && !m.task && !m.foe && !m.low && !m.on && m.k >= 0 && m.k < N && now > m.calm && nav.comp[m.k] !== heart.comp && h.within(m.k) && (!bow(m) || (m.blind && now - m.blind > GUARD.stray)) && mean(m) > limit && !home(m) && !foe.some(q => apart(q, m) < 8 && Math.abs(q.y - m.y) < 3)); if (!l.length) return false;
+    const f = field(heart.k, 1e9, outer, { side: s, door: 4, need: l.map(m => m.k) }), r = 2 + Math.sqrt(l.length) * .6; for (const m of l) { if (!(f.dist[m.k] < GUARD.far * 1.5)) { m.calm = now + 10; continue; } m.task = { post: 1, in: r, k: heart.k, s: heart, f, t: now }; m.stuck = 0; } return true;
   }
 
   // ---------- cut off ----------
@@ -105,8 +112,8 @@ export function createGuard(A, war, h) {
   /* Returns false if he has nothing of this kind to do. */
   function act(m, i, dt) {
     const t = m.task; if (t.post) {
-      if (war.t - t.t > 40 || nav.pace[t.k] <= 0) { m.task = null; return false; } const d = Math.hypot(cx(t.k) - m.x, cz(t.k) - m.z); if (d < .7 && Math.abs(nav.y[t.k] - m.y) < .8) { m.task = null; m.hold = war.t + 6; m.blind = 0; if (t.s.on) { m.k = t.k; return h.enter(m, t.s.on, t.s); } m.ha = m.a; h.stand(m, null, dt); return true; }
-      if (!(t.f.dist[m.k] < Infinity) || t.f.next[m.k] < 0 || m.stuck > 5) { m.task = null; m.hold = war.t + 5; m.stuck = 0; return false; } h.follow(m, t.f, dt, i); return true;
+      if (war.t - t.t > 60 || nav.pace[t.k] <= 0) { m.task = null; return false; } if (t.in && nav.comp[m.k] === heart?.comp && (Math.hypot(heart.x - m.x, heart.z - m.z) < t.in || m.stuck > 1)) { m.task = null; m.ha = m.a; h.stand(m, null, dt); return true; } const d = Math.hypot(cx(t.k) - m.x, cz(t.k) - m.z); if (d < .7 && Math.abs(nav.y[t.k] - m.y) < .8) { m.task = null; m.hold = war.t + 6; m.blind = 0; if (t.s.on) { m.k = t.k; return h.enter(m, t.s.on, t.s); } m.ha = m.a; h.stand(m, null, dt); return true; }
+      if (!(t.f.dist[m.k] < Infinity) || t.f.next[m.k] < 0 || m.stuck > 5) { m.task = null; m.hold = war.t + 5; m.stuck = 0; return false; } const g = nav.doors.length ? gateFor(m, t.f) : 0; if (g < 0) { m.task = null; m.hold = m.calm = war.t + 4; return false; } nav.pass = g > 0 && w.get(nav.doors[g - 1].id)?.op ? g : 0; h.follow(m, t.f, dt, i); nav.pass = 0; return true;
     }
     const f = run && (m.low ? run.flat : run.f); if (!f || !(f.dist[m.k] < Infinity) || war.t - t.t > 60) { stop(m); return false; } if (f.dist[m.k] < 2.2) { stop(m); return false; }
     if ((A.ticks + i) % 8 === 0) h.look(m); const q = m.foe; if (q) { const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (q.dead || q.up || (q.on && !q.post) || l > 4.5 || Math.abs(q.y - m.y) > 1.5) m.foe = null; else if (l < MEN[m.t].reach + q.big) { if (m.cool <= 0) h.strike(m, q, dx / l, dz / l); if (m.stuck > 1) { h.stand(m, Math.atan2(dx, dz), dt); return true; } } }
@@ -119,10 +126,10 @@ export function createGuard(A, war, h) {
   function think(now) {
     const s = war.holder; if (s < 0 || !h.live[s].length || !h.live[1 - s].length) return false;
     if (now >= nextLook) { nextLook = now + 260; if (war.t > 1 && ((odd = !odd) ? outposts(s) : check(s))) return true; if (run && war.t - run.at > 1.3 && h.live[s].some(m => m.task?.flee)) { way(s, []); return true; } }
-    if (!h.live[s].some(bow)) return false; if (!spots) { survey(); return true; } if (now >= nextPosts) { nextPosts = now + 900; if (send(s)) return true; } if (now >= nextSpots) { nextSpots = now + 170; scan(s); return true; } return false;
+    if (!h.live[s].some(bow)) return false; if (!spots) { survey(); return true; } if (now >= nextPosts) { nextPosts = now + 900; const did = send(s); if (left) nextPosts = now + 300; if (did) return true; } if (now >= nextIn) { nextIn = now + 1700; if (gather(s)) return true; } if (now >= nextSpots) { nextSpots = now + 170; scan(s); return true; } return false;
   }
-  const clear = () => { spots = null; run = groups = null; doors.clear(); lastAsk.clear(); told = -99; nextSpots = nextPosts = nextLook = 0; for (const m of A.men) m.task = null; };
-  /* The castle changed: other places, other ways. */
-  const mapped = () => { spots = groups = null; doors.clear(); for (const m of A.men) if (m.task?.post) m.task = null; if (run) run.at = -99; };
-  return { act, think, tick, away, clear, mapped, get spots() { return spots; }, get run() { return run; } };
+  const clear = () => { spots = null; run = groups = null; doors.clear(); lastAsk.clear(); told = -99; nextSpots = nextPosts = nextLook = nextIn = 0; heart = null; for (const m of A.men) m.task = null; };
+  /* The castle changed: other places, other ways. Whoever is on his way to a place goes on (a gate that opens for him is such a change as well). */
+  const mapped = () => { spots = groups = null; doors.clear(); if (run) run.at = -99; };
+  return { act, think, tick, away, clear, mapped, get spots() { return spots; }, get run() { return run; }, get heart() { return heart; } };
 }

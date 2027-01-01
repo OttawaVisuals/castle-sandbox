@@ -1,6 +1,6 @@
 // Castle sandbox: damage, collapse and fire. `w` is the live map as app.js hands it over.
 import * as THREE from 'three';
-import { SIZE, WALL_H, glowU, ss } from './parts.js';
+import { SIZE, wallOf, glowU, ss } from './parts.js';
 import { grid, cellAt, heightAt, inside, waterY } from './land.js';
 import { SPELL } from './units.js';
 import { createEffects } from './effects.js';
@@ -30,9 +30,9 @@ export function createDestroy(w) {
   /* Centre, half sizes and turn of a part, for breaking it up. */
   function body(o) {
     const y = w.footY(o);
-    if (o.t === 'wall' || o.t === 'bridge') { const h = o.t === 'wall' ? (o.m === 1 ? 3.6 : WALL_H) : .8; return { x: (o.x + o.x2) / 2, y: y + h / 2, z: (o.z + o.z2) / 2, h: [w.dragLen(o) / 2, h / 2, .6, w.dragAng(o)] }; }
+    if (o.t === 'wall' || o.t === 'bridge') { const S = o.t === 'wall' && wallOf(o), h = S ? S.crest : .8; return { x: (o.x + o.x2) / 2, y: y + h / 2, z: (o.z + o.z2) / 2, h: [w.dragLen(o) / 2, h / 2, S ? S.half - .02 : .6, w.dragAng(o)] }; }
     if (STACK[o.t]) { const c = SIZE[w.cls(o)], h = w.partH(o), k = o.t === 'roof' ? .7 : 1; return { x: o.x, y: y + h / 2, z: o.z, h: [c[0] * k, h / 2, c[1] * k, o.r * w.TURN] }; }
-    const b = w.BOX[o.t] || [.25, .8, .25], s = o.s || 1; return { x: o.x, y: y + b[1] * s / 2, z: o.z, h: [b[0] * s, b[1] * s / 2, b[2] * s, (o.r || 0) * w.TURN] };
+    const b = w.boxOf(o) || [.25, .8, .25], s = o.s || 1; return { x: o.x, y: y + b[1] * s / 2, z: o.z, h: [b[0] * s, b[1] * s / 2, b[2] * s, (o.r || 0) * w.TURN] };
   }
   const stuff = (o, burnt) => burnt ? 'burnt' : TREE[o.t] ? 'leaf' : HUT[o.t] ? 'hut' : OLD[o.t] || o.m === 3 ? 'old' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' || o.t === 'home' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag'].includes(o.t) ? 'wood' : 'stone';
   const BITS = { round: 34, square: 32, keep: 54, gate: 48, hall: 46, elfhall: 56, elfhouse: 34, pavilion: 22, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10, tall: 20, oldoak: 20, roundhall: 46, roundhouse: 28, cross: 9, menhir: 8, dolmen: 12 };
@@ -68,11 +68,11 @@ export function createDestroy(w) {
     w.drop([o]); stale = true; return mid;
   }
   function smashWall(o, dir, burnt) {
-    const len = w.dragLen(o), n = Math.max(1, Math.round(len / 2)), [dx, dz] = [(o.x2 - o.x) / len, (o.z2 - o.z) / len], h = o.m === 1 ? 3.6 : WALL_H;
+    const len = w.dragLen(o), n = Math.max(1, Math.round(len / 2)), [dx, dz] = [(o.x2 - o.x) / len, (o.z2 - o.z) / len], S = wallOf(o), h = S.crest, big = o.g ? 1 : 0;
     for (let i = 0; i < n; i++) {
       const u = (i + .5) * len / n, x = o.x + dx * u, z = o.z + dz * u, y = Math.max(grid.lev[cellAt(x, z)], w.footY(o));
-      fx.burst(x, y + h / 2, z, [len / n / 2, h / 2, .5, w.dragAng(o)], burnt ? 'burnt' : ['stone', 'wood', 'pale', 'old'][o.m || 0], Math.min(22, 90 / n | 0), dir); if (i % 2 === 0 || n < 3) fx.dust(x, y, z, 1.2, 6, burnt ? 0x55504a : undefined);
-      hit(x, y + 1.5, z, 1.5, 55); const s = i % 2 ? 1 : -1; if (n < 5 || i % 2) litter(x - dz * .7 * s, z + dx * .7 * s, burnt || o.m, burnt ? .7 : .95);
+      fx.burst(x, y + h / 2, z, [len / n / 2, h / 2, S.half - .12, w.dragAng(o)], burnt ? 'burnt' : ['stone', 'wood', 'pale', 'old'][o.m || 0], Math.min(22 + big * 14, (90 + big * 60) / n | 0), dir); if (i % 2 === 0 || n < 3) fx.dust(x, y, z, 1.2 + big * .5, 6 + big * 3, burnt ? 0x55504a : undefined);
+      hit(x, y + 1.5, z, 1.5, 55); const s = i % 2 ? 1 : -1; if (n < 5 || i % 2) litter(x - dz * (.7 + big * .35) * s, z + dx * (.7 + big * .35) * s, burnt || o.m, (burnt ? .7 : .95) + big * .2);
     }
     for (const k of w.kids(o)) crumble(k, body(k), dir, false); w.drop(family(o)); stale = true;
   }
@@ -80,7 +80,7 @@ export function createDestroy(w) {
 
   /* Damage from a boulder (1), falling stone (less) or a blast (lots). at: {x, y, z, n} */
   function hurt(o, amount, at, dir) {
-    if (!alive(o) || o.t === 'home') return; w.stir?.(); const hp = (HP[o.t] || 1) * (o.m === 1 ? .5 : 1);
+    if (!alive(o) || o.t === 'home') return; w.stir?.(); const hp = (HP[o.t] || 1) * (o.t === 'wall' ? wallOf(o).strong : o.m === 1 ? .5 : 1);
     if (o.t === 'wall') {
       const d = w.onWall(o, at.x, at.z), L = d.L; o.h = o.h || []; o.h.push([at.x, at.z, amount].map(v => Math.round(v * 100) / 100));
       const close = o.h.filter(q => { const e = w.onWall(o, q[0], q[1]); return Math.abs(e.u - d.u) * L < 1.9; });
@@ -197,8 +197,8 @@ export function createDestroy(w) {
   }
   /* A powder barrel somebody carried here (POWDER): bad for men, and two of them for a wall. */
   function bang(x, y, z, P) {
-    fireball(x, y, z, P.r); hit(x, y + .5, z, P.r, P.hurt); let wall = null, d = P.r + .2; for (const o of w.objs) if (o.t === 'wall' && Math.abs(w.footY(o) - y) < 3.5) { const e = w.onWall(o, x, z), l = Math.hypot(e.x - x, e.z - z); if (l < d) { d = l; wall = [o, e]; } }
-    const l = [...near(x, y + 1, z, 1.7).keys()].filter(o => STACK[o.t] && o.t !== 'ruin' && !o.on); if (wall) { const [o, e] = wall, n = [(x - e.x) / (d || 1), (z - e.z) / (d || 1)]; hurt(o, P.wall, { x: e.x + n[0] * .66, y: y + .9, z: e.z + n[1] * .66, n: [n[0], 0, n[1]] }, [-n[0] * .9, -n[1] * .9]); }
+    fireball(x, y, z, P.r); hit(x, y + .5, z, P.r, P.hurt); let wall = null, d = P.r + .2; for (const o of w.objs) if (o.t === 'wall' && Math.abs(w.footY(o) - y) < 3.5) { const e = w.onWall(o, x, z), l = Math.hypot(e.x - x, e.z - z), q = l - wallOf(o).half + .62; if (q < d) { d = q; wall = [o, e, l]; } }
+    const l = [...near(x, y + 1, z, 1.7).keys()].filter(o => STACK[o.t] && o.t !== 'ruin' && !o.on); if (wall) { const [o, e, l] = wall, n = [(x - e.x) / (l || 1), (z - e.z) / (l || 1)]; const r = wallOf(o).half + .04; hurt(o, P.wall, { x: e.x + n[0] * r, y: y + .9, z: e.z + n[1] * r, n: [n[0], 0, n[1]] }, [-n[0] * .9, -n[1] * .9]); }
     for (const o of l) hurt(o, P.tower, { x, y: y + 1, z }, [0, 0]); for (const [o] of near(x, y + .6, z, 1.9)) if (alive(o) && Math.random() < .6) ignite(o, x, z); stale = true;
   }
   function blast(x, y, z, r) {

@@ -287,6 +287,15 @@ function rough(g, k) { const p = g.attributes.position; for (let i = 0; i < p.co
 
 // ---------- castle parts ----------
 const WALL_H = 4.2, DEEP = 14;
+/* The two walls (g: 1 on a wall is the tall, wide one), each in stone (also elven and old stone) and in timber. Across the wall + is outside.
+   top: where men stand, crest: how high it stops things, rail: what sticks up at its outer edge, half: half its thickness, walk: the strip they can walk on, mid: the middle of it,
+   lanes: where you place them, solid: the ground it covers, end: how far that goes past its ends, strong: how much it takes, next to an ordinary wall. */
+const WALLS = [
+  { top: WALL_H, crest: WALL_H, rail: .75, half: .62, walk: [-.62, .3], mid: -.16, lanes: [-.16], solid: [-.85, .95], end: .7, strong: 1 },
+  { top: 2.6, crest: 3.6, rail: 0, half: .62, walk: [-.72, .1], mid: -.3, lanes: [-.3], solid: [-.9, .65], end: .2, strong: .5 },
+  { top: 6.4, crest: 6.4, rail: .8, half: 1.25, walk: [-1.2, .95], mid: -.1, lanes: [.58, -.55], solid: [-1.5, 1.6], end: 1.3, strong: 2 },
+  { top: 4.2, crest: 4.2, rail: 1.1, half: 1.1, walk: [-1.1, .68], mid: -.2, lanes: [.36, -.66], solid: [-1.35, 1.35], end: .3, strong: 1 }];
+const wallOf = o => WALLS[(o.g ? 2 : 0) + (o.m === 1 ? 1 : 0)];
 /* What a part is made of (m): 0 stone, 1 timber, 2 elven, 3 old stone. */
 const look = m => m === 3 ? { mt: 'rag', c: 0xffffff, base: 0xb9b2a2, trim: 0xece6d8 } : m === 2 ? { mt: 'pale', c: 0xffffff, base: 0xd9d3c1, trim: 0xf6eedb } : m ? { mt: 'timber', c: 0xf0e2cb, base: 0xc4b195, trim: DARKWOOD } : { mt: 'stone', c: 0xffffff, base: 0xd8d2c6, trim: 0xe8e2d6 };
 function crenel(l, len, y, z, along = 'x') {
@@ -295,11 +304,11 @@ function crenel(l, len, y, z, along = 'x') {
 }
 const slit = (x, y, z, ry = 0) => put('plain', box(.1, .72, .06), x, y, z, { ry, c: INK });
 
-/* Local x runs along the wall, +z is the outside. chunks: [{u0,u1,y}] with y the ground under that stretch. */
-function buildWall(len, chunks, m, broken = []) {
-  const l = look(m), t = 1.25, h = WALL_H;
+/* Local x runs along the wall, +z is the outside. chunks: [{u0,u1,y}] with y the ground under that stretch. cut: ends that stop flat against a gate. */
+function buildWall(len, chunks, m, broken = [], g = 0, cut = []) {
+  const l = look(m), W = wallOf({ m, g }), t = g ? W.half * 2 : 1.25, h = g ? W.top : WALL_H;
   for (const k of chunks) at((k.u0 + k.u1) / 2 - len / 2, k.y, 0, 0, () => {
-    const L = k.u1 - k.u0; if (m === 2) return elf.wall(L); if (m === 3) return celt.wall(L);
+    const L = k.u1 - k.u0; if (g) return m === 2 ? elf.great(L, W) : m === 3 ? celt.great(L, W) : m ? greatTimber(L, W) : greatStone(l, L, W); if (m === 2) return elf.wall(L); if (m === 3) return celt.wall(L);
     if (m) {
       const n = Math.max(1, Math.round(L / .33)), s = L / n;
       for (let i = 0; i < n; i++) { const u = -L / 2 + s * (i + .5), top = 3.7 + rr(-.12, .12); put('timber', cyl(.155, .165, top + 4, 6), u, top / 2 - 2, .3, { c: 0xe2d0b2, ry: rnd() * 3 }); put('timber', cyl(.01, .155, .4, 6), u, top + .2, .3, { c: 0xf5e8d0 }); }
@@ -314,11 +323,30 @@ function buildWall(len, chunks, m, broken = []) {
   });
   [[-len / 2, chunks[0], -1], [len / 2, chunks.at(-1), 1]].forEach(([u, k, sg], q) => {
     if (!broken[q]) return;
-    if (m === 1) { for (let i = 0; i < 3; i++) { const top = rr(.5, 2.2); put('timber', cyl(.12, .165, top + 2, 6), u + sg * (.2 + i * .36), k.y + top / 2 - 1, .3 + rr(-.15, .15), { rz: rr(-.3, .3), rx: rr(-.25, .25), c: 0xa08a6c }); } return; }
+    if (m === 1) { for (let i = 0; i < (g ? 8 : 3); i++) { const top = rr(.5, g ? 3 : 2.2); put('timber', cyl(.12, .165, top + 2, 6), u + sg * (.2 + i % 3 * .36), k.y + top / 2 - 1, g ? (i % 2 ? .92 : -.95) + rr(-.2, .2) : .3 + rr(-.15, .15), { rz: rr(-.3, .3), rx: rr(-.25, .25), c: 0xa08a6c }); } return; }
     [.76, .47, .2].forEach((f, i) => { const H = h * f * rr(.85, 1.12), W = rr(.46, .6); put(l.mt, box(W, H + 3, t * rr(.84, .98)), u + sg * (.24 + i * .5), k.y + H / 2 - 1.5, rr(-.05, .05), { c: 0xdcd6ca }); put(l.mt, box(rr(.3, .5), .3, rr(.35, .6)), u + sg * (.24 + i * .5), k.y + H + .1, rr(-.3, .3), { ry: rnd() * 3, rz: rr(-.3, .3) }); });
     for (let i = 0; i < 7; i++) put(l.mt, box(rr(.3, .55), rr(.2, .32), rr(.3, .5)), u + sg * rr(0, .16), k.y + rr(h * .6, h - .1), rr(-.45, .45), { ry: rr(-.15, .15) });
   });
-  if (m !== 1) for (const [u, k] of [[-len / 2, chunks[0]], [len / 2, chunks.at(-1)]].filter((_, q) => !broken[q])) { put(l.mt, cyl(.78, .78, h + DEEP + .02, 16), u, k.y + (h - DEEP) / 2 + .01, 0); put(l.mt, cyl(.9, .9, .2, 16), u, k.y + h - .1, 0, { c: l.trim }); }
+  const r = g ? W.half + .1 : .78; if (m !== 1) for (const [u, k] of [[-len / 2, chunks[0]], [len / 2, chunks.at(-1)]].filter((_, q) => !broken[q] && !cut[q])) { put(l.mt, cyl(r, r, h + DEEP + .02, 16), u, k.y + (h - DEEP) / 2 + .01, 0); put(l.mt, cyl(r + .12, r + .12, .2, 16), u, k.y + h - .1, 0, { c: l.trim }); }
+}
+/* The tall wall in stone: a stepped foot, a parapet on brackets, and room for two rows of men behind it. */
+function greatStone(l, L, W) {
+  const h = W.top, f = W.half, t = f * 2, bays = Math.max(1, Math.round(L / 3.4)), s = L / bays;
+  put('stone', box(L, h + DEEP, t), 0, (h - DEEP) / 2, 0); put('stone', box(L, DEEP + .95, t + .5), 0, (.95 - DEEP) / 2, 0, { c: l.base }); put('stone', box(L, .16, t + .58), 0, .98, 0, { c: l.trim });
+  put('stone', box(L, .16, t + .18), 0, 3.7, 0, { c: l.trim }); put('stone', box(L, .18, t + .3), 0, h - .1, 0, { c: l.trim });
+  for (let i = 0, n = Math.max(2, Math.round(L / .68)); i < n; i++) { const u = -L / 2 + (i + .5) * L / n; put('stone', box(.26, .34, .36), u, h - .34, f + .14, { c: 0xe4ded2 }); put('stone', box(.26, .22, .2), u, h - .6, f + .08, { c: 0xe4ded2 }); }
+  put('stone', box(L, .55, .36), 0, h + .24, f + .1); put('stone', box(L, .16, .22), 0, h + .04, -f + .05, { c: l.trim });
+  for (let i = 0, n = Math.max(2, Math.round(L / 1.02)); i < n; i++) put(l.mt, box(.6, .6, .36), -L / 2 + (i + .5) * L / n, h + .8, f + .1, { c: l.c });
+  for (let i = 0; i < bays; i++) { const u = -L / 2 + (i + .5) * s; put('stone', box(.95, h - 1.5, .5), u, (h - 1.5) / 2, f + .2, { c: 0xe4ded2 }); put('stone', box(.8, h - .6, .3), u, (h - .6) / 2, -f - .1, { c: 0xe4ded2 }); if (s > 2.4) { slit(u + s / 2 - (i === bays - 1 ? .5 : 0), 2.2, f + .02); slit(u - s / 4 - .12, 4.6, f + .02); slit(u + s / 4 + .12, 4.6, f + .02); } }
+}
+/* The same in timber: two rows of logs with earth between them and planks on top. */
+function greatTimber(L, W) {
+  const h = W.top, n = Math.max(1, Math.round(L / .36)), s = L / n;
+  for (let i = 0; i < n; i++) { const u = -L / 2 + s * (i + .5), top = h + .95 + rr(-.12, .12); put('timber', cyl(.17, .185, top + 4, 6), u, top / 2 - 2, .92, { c: 0xe2d0b2, ry: rnd() * 3 }); put('timber', cyl(.01, .17, .42, 6), u, top + .21, .92, { c: 0xf5e8d0 }); put('timber', cyl(.17, .185, h + 3.8, 6), u, (h - 4.2) / 2, -.95, { c: 0xcdb892, ry: rnd() * 3 }); }
+  put('vc', box(L, h + 3.6, 1.66), 0, (h - 4) / 2 - .1, -.02, { c: 0x6e5b42 });
+  for (let i = 0, q = Math.max(1, Math.round(L / .42)); i < q; i++) put('timber', box(L / q * .93, .1, 1.95), -L / 2 + (i + .5) * L / q, h - .05, -.2, { c: rnd() < .5 ? OAK : 0xd9c6a8 });
+  for (const [y, z] of [[1.1, 1.13], [3.2, 1.13], [1.6, -1.16], [3.5, -1.16]]) put('timber', box(L, .15, .13), 0, y, z, { c: DARKWOOD });
+  for (let i = 0, q = Math.max(1, Math.round(L / 2)); i < q; i++) { const u = -L / 2 + (i + .5) * L / q; put('timber', box(.17, .17, 2.75), u, h - .24, 0, { c: DARKWOOD }); put('timber', box(.15, 3.1, .15), u, 1.05, 1.42, { rx: -.2, c: DARKWOOD }); put('timber', box(.15, 2.9, .15), u, 1, -1.38, { rx: .16, c: DARKWOOD }); }
 }
 /* Local x runs along the bridge; ya and yb are the ground heights at its ends, low is the river bed. */
 /* Elven bridges have wide arches: how many, how far apart, half their width (paths.js asks too, for where the piers stand). */
@@ -534,7 +562,8 @@ const marker = side => { flag(0, 0, 0, 2.1, side ? BLUE : RED, .8); put('stone',
 const cone = (r, h) => rough(new THREE.ConeGeometry(r, h, 9, 1), .28), blob = r => rough(new THREE.IcosahedronGeometry(r, 1), .3);
 function flame(x, y, z, s = 1) { put('flame', cyl(.01, .1 * s, .36 * s, 7), x, y + .2 * s, z, { c: 0xff8a1c }); put('flame', new THREE.IcosahedronGeometry(.105 * s, 1), x, y + .04 * s, z, { c: 0xffa630 }); put('flame', cyl(.01, .055 * s, .2 * s, 6), x + .06 * s, y + .14 * s, z + .03 * s, { c: 0xffe08a }); }
 const BUILD = {
-  stairs(m) { const l = look(m), n = 14; for (let i = 0; i < n; i++) put(l.mt, box(.4, WALL_H / n * (i + 1) + 3, 1.3), -2.6 + i * .4, WALL_H / n * (i + 1) / 2 - 1.5, 0, { c: m === 1 ? OAK : 0xe0dacd }); },
+  /* big: up to a tall wall */
+  stairs(m, big) { const l = look(m), n = big ? 20 : 14, H = big ? WALLS[2].top : WALL_H, d = big ? .35 : .4; for (let i = 0; i < n; i++) put(l.mt, box(d, H / n * (i + 1) + 3, 1.3), (i - (n - 1) / 2) * d, H / n * (i + 1) / 2 - 1.5, 0, { c: m === 1 ? OAK : 0xe0dacd }); },
   ...elf.HOUSES, ...celt.HOUSES,
   hall: () => house(0, 0, 0, 6.6, 3.2, 2.6, { stone: true, roof: 'slate', pitch: .75 }),
   cottage: () => house(0, 0, 0, 3.3, 2.3, 1.5),
@@ -572,4 +601,4 @@ const BUILD = {
 // Where each light sits on its part, how far it reaches and how strong it is.
 const LIGHT = { torch: { y: 1.5, wy: .6, wz: .34, r: 5, p: 1 }, brazier: { y: 1.1, r: 6.5, p: 1.25 }, campfire: { y: .5, r: 7.5, p: 1.3 }, lantern: { y: 1.75, wy: -.1, wz: .5, r: 4.2, p: .75 } };
 
-export { put, at, box, cyl, rough, blob, ENGINE, LADDER, door, soldier, marker, ruin, bakeSoot, M, rr, rnd, reseed, lerp, ss, hash, vn, fbm, HX, HZ, SIZES, BIG, glowU, bakeGlow, enhance, mats, woodT, capture, buildWall, buildBridge, floor, battlements, roof, roofH, BUILD, SIZE, FLOOR_H, WALL_H, LIGHT };
+export { put, at, box, cyl, rough, blob, ENGINE, LADDER, door, soldier, marker, ruin, bakeSoot, M, rr, rnd, reseed, lerp, ss, hash, vn, fbm, HX, HZ, SIZES, BIG, glowU, bakeGlow, enhance, mats, woodT, capture, buildWall, buildBridge, floor, battlements, roof, roofH, BUILD, SIZE, FLOOR_H, WALL_H, wallOf, LIGHT };

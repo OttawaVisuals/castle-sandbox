@@ -10,9 +10,11 @@ export function createSiege(A, war, h) {
   const { live, stand, follow, batter } = h;
   /* per side: REST: the way to a safe place to wait, AIM: to where men with long and with short reach can shoot from */
   const rush = [false, false] /* going for a shut gate: no turning back */, REST = [null, null], AIM = [[null, null], [null, null]], due = [0, 0], part = [0, 0], made = [0, 0], tried = [0, 0], none = [false, false] /* no wall here can be climbed */, far = m => range(m) >= 11 ? 0 : 1;
-  function clear() { for (const s of [0, 1]) { REST[s] = AIM[s][0] = AIM[s][1] = null; rush[s] = false; due[s] = part[s] = made[s] = 0; tried[s] = 4; none[s] = false; } }
+  function clear() { for (const s of [0, 1]) { REST[s] = AIM[s][0] = AIM[s][1] = null; rush[s] = false; due[s] = part[s] = made[s] = 0; tried[s] = 4; idle[s] = -99; none[s] = false; } }
   const mapped = () => { due[0] = due[1] = 0; none[0] = none[1] = false; };
-  const opening = s => A.eng.opening(s) || h.dig.busy(s), waits = s => war.attacks(s) && !war.wayIn(s);
+  const opening = s => A.eng.opening(s) || h.dig.busy(s), idle = [-99, -99] /* when somebody of the gate party last had to wait */, waits = s => war.attacks(s) && (!war.wayIn(s) || war.t - idle[s] < 6);
+  /* May the gate party go? Not in front of a ram that is still on its way. */
+  const ready = s => !A.eng.list.some(e => e.s === s && e.kind === 1 && e.crew.length && !e.dead && (e.st === 'idle' || (e.st === 'go' && !(e.door && Math.hypot(e.door.x - e.x, e.door.z - e.z) < 6))));
 
   /* The open squares on the attackers' side, one in four. v: how far out of reach of the nearest archer, n: how far from the nearest enemy, a: the same as an archer down there feels it. */
   function squares(s) {
@@ -48,7 +50,7 @@ export function createSiege(A, war, h) {
     const s = m.s, my = MEN[m.t], gate = f && f.dist[m.k] < Infinity;
     if (gate && my.door > 20) return smash(m, f, dt, i);
     if (my.shot && war.t > (m.shy || 0)) { const p = AIM[s][far(m)]; if (p && p.dist[m.k] < Infinity) { if (go(m, p, dt, i)) return; if ((m.none = (m.none || 0) + dt) > 9) { m.none = 0; m.shy = war.t + (m.dull = (m.dull || 12) * 2); } /* nothing to hit from there: something else first, longer each time */ return stand(m, null, dt); } }
-    if (gate && !m.low && my.door && rush[s]) return batter(m, f, dt, 1) || follow(m, f, dt, i);
+    if (gate && m.round && !rush[s] && !ready(s)) idle[s] = war.t; else if (gate && !m.low && my.door && (rush[s] || m.round)) return batter(m, f, dt, 1) || follow(m, f, dt, i);
     if (!gate && !my.shot && war.t - m.near < 9 && opening(s)) return stand(m, null, dt);   // the ladder fell: another one is up soon
     if (!go(m, REST[s], dt, i)) stand(m, null, dt);
   }
@@ -56,11 +58,11 @@ export function createSiege(A, war, h) {
   // ---------- ladders made on the spot ----------
   function craft(s) {
     if (war.holder < 0 || !waits(s) || war.t < tried[s] || made[s] >= MAKE.most || h.gate(s) || A.eng.list.filter(e => e.s === s && e.kind === 0 && !['up', 'left'].includes(e.st)).length > Math.min(2, live[s].length / 50)) return; tried[s] = war.t + 3;
-    const ok = m => !m.e && !m.ord && !m.low && !m.join && !m.hop && !m.up && !m.on && !m.foe && !m.out && m.k >= 0 && !MEN[m.t].aid && !m.job && !MEN[m.t].boom && !m.claws && (war.t > 20 || !REST[s] || REST[s].dist[m.k] < .3), l = live[s].filter(ok), hands = l.filter(m => !range(m)), men = hands.length > 3 ? hands : l; if (men.length < 2) { none[s] = !live[s].some(m => !m.low && !MEN[m.t].aid && !MEN[m.t].boom) && !h.dig.busy(s); return; }
+    const ok = m => !m.e && !m.ord && !m.low && !m.join && !m.hop && !m.up && !m.on && !m.foe && !m.out && m.k >= 0 && !MEN[m.t].aid && !m.job && !MEN[m.t].boom && !m.claws && !m.party && (war.t > 20 || !REST[s] || REST[s].dist[m.k] < .3), l = live[s].filter(ok), hands = l.filter(m => !range(m)), men = hands.length > 3 ? hands : l; if (men.length < 2) { none[s] = !live[s].some(m => !m.low && !MEN[m.t].aid && !MEN[m.t].boom) && !h.dig.busy(s); return; }
     for (let i = 0; i < 8; i++) { const m = men[Math.random() * men.length | 0], r = A.eng.craft(m); if (r === 'none') { none[s] = true; tried[s] = war.t + 12; return; } if (r) { none[s] = false; made[s]++; tried[s] = war.t + 7; if (made[s] === 1) h.tell(`${A.SIDES[s]} has no way in and starts to make ladders.`); return; } }
   }
   /* When do they all go for the gate? When nothing else opens a way in, when the ram is at the gate (they get there about when it breaks), or when it is badly damaged. */
   const storm = s => (!opening(s) && !(war.t < 25 && A.eng.busy(s))) || A.eng.list.some(e => e.s === s && e.kind === 1 && e.crew.length && (e.st === 'line' || e.st === 'ram' || (e.st === 'go' && e.door && Math.hypot(e.door.x - e.x, e.door.z - e.z) < 6))) || nav.doors.some(d => { const o = A.w.get(d.id); return o && !o.br && o.dr > 270 && A.war.theirs(o, s); });
   const tick = () => { for (const s of [0, 1]) { if (!rush[s] && war.attacks(s) && h.gate(s) && storm(s)) rush[s] = true; craft(s); } };
-  return { clear, mapped, think, act, tick, high, stuck: s => none[s] || made[s] >= MAKE.most };
+  return { clear, mapped, think, act, smash, tick, high, stuck: s => none[s] || made[s] >= MAKE.most };
 }

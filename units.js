@@ -68,6 +68,10 @@ export const SAP = { time: 75, men: 6 }, POWDER = { r: 2.3, hurt: 190, wall: .7,
 /* The scorpion's bolt goes through up to `through` men; the small catapult throws light stones. */
 /* A ram: damage to a gate per blow, and how much of the arrows its roof keeps off the crew. A gate takes 900, a timber one 540. */
 export const RAMS = { blow: 150, roof: .6 };
+/* Attackers at a gate. party: share of the men on foot who go for the gate and leave the ladders alone (without, with a troll or a ram), least: smaller sides do not split up.
+   guess: damage a second that a crowd does to a gate (a troll does 26 more), to guess when it gives. stick: seconds a man keeps to what he chose, ladder or gate.
+   aside: how much closer than the gate an enemy has to be before a troll turns aside for him: outside the walls, at a window of a house, at a window of a tower. hold: longest time he waits in the gateway for the others. */
+export const GATES = { party: [.25, .4], least: 12, guess: 18, stick: 9, aside: [30, 45, 200], hold: 6 };
 /* Ladders that attackers make when there is no way in: seconds of work for four men, and how many a side makes in one battle. */
 export const MAKE = { time: 13, most: 10 };
 export const SCORPION = { range: 22, hurt: [95, 140], reload: 6, through: 3, fast: 27, slow: 16 };
@@ -89,5 +93,6 @@ export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, to
    stay on watch go, far: how far they walk, pick: how much farther they go for a good place than for a poor one, scan: places looked at each time.
    Cut off: see: how near enemies are (inside, outside the walls), few: with more friends than this around him nobody runs (inside, outside), late: outposts leave when the enemy could be on their way home this much after them,
    lost: and stay where they are when he would be there this much earlier, odds: how much stronger the enemy
-   must be, group: this many together are worth running to, haste: how fast they run, calm: seconds before one runs again, rally: seconds he then stays with them. */
-export const GUARD = { dry: 4, bored: 40, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5 };
+   must be, group: this many together are worth running to, haste: how fast they run, calm: seconds before one runs again, rally: seconds he then stays with them.
+   stray: after this many seconds with nobody to shoot at, men on the far side go into the castle. */
+export const GUARD = { dry: 4, bored: 40, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };

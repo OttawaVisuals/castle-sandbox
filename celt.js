@@ -44,6 +44,16 @@ export function wall(L) {
   for (let i = 0, n = Math.max(1, Math.round(L / .9)); i < n; i++) put('bare', slab(L / n * 1.02, rr(.16, .24), t + rr(.12, .3), .06), -L / 2 + (i + .5) * L / n, h - .1, .02, { c: LIGHT });
   put('rag', box(L, .3, .34), 0, h + .12, f - .08); teeth(L - .06, h + .26, f - .08); for (let i = 0; i < L / 2.4; i++) moss(rr(-L / 2 + .3, L / 2 - .3), h + rr(.02, .06), rr(-.5, .1), rr(.12, .2));
 }
+/* The tall wall: both faces lean in more, big boulders at its foot, and a course of long stones that go right through it. W: its sizes (wallOf). */
+export function great(L, W) {
+  const h = W.top, f = W.half, t = f * 2, face = (k, y) => k * (f + (k > 0 ? .42 : .28) * (1 - y / h) - .02);
+  put('rag', box(L, h + DEEP, t), 0, (h - DEEP) / 2, 0); put('rag', box(L, DEEP + .45, t + .8), 0, (.45 - DEEP) / 2, 0, { c: BASE });
+  put('rag', ridge([[-f - .28, -DEEP], [-f, h - .2], [f, h - .2], [f + .42, .1], [f + .42, -DEEP]], L), 0, 0, 0, { ry: -H });
+  for (const k of [-1, 1]) studs(Math.round(L * 1.7), .9, h - .7, (u, y, g) => put('bare', g, (u - .5) * (L - .7), y, face(k, y), { c: LIGHT }));
+  for (let i = 0, n = Math.max(1, Math.round(L / 1.5)); i < n; i++) { const u = -L / 2 + (i + .5) * L / n, y = h * .56 + (i % 2) * .5; put('bare', slab(rr(.4, .55), .24, t + .95, .07), u, y, .05, { c: PALE }); put('bare', slab(rr(.8, 1.2), rr(.6, .95), rr(.5, .7), .24), u + rr(-.3, .3), .28, f + .38, { ry: rr(-.2, .2), c: STONE }); }
+  for (const k of [-1, 1]) for (let i = 0, n = Math.max(1, Math.round(L / 1)); i < n; i++) put('bare', slab(L / n * 1.02, rr(.18, .26), f + rr(.1, .22), .06), -L / 2 + (i + .5) * L / n, h - .11, k * (f / 2 + .03), { c: LIGHT });
+  put('rag', box(L, .36, .42), 0, h + .15, f - .06); teeth(L - .06, h + .32, f - .06, .5, 1.02); for (let i = 0; i < L / 1.5; i++) moss(rr(-L / 2 + .3, L / 2 - .3), h + rr(.02, .06), rr(-1.1, .6), rr(.14, .24));
+}
 /* The stones along both sides of a bridge. */
 export function rail(len, top, X, W) { const n = Math.max(4, Math.round(len / .62)); for (const k of [-1, 1]) for (let i = 0; i < n; i++) { const u = (i + .5) / n, h = i % 4 === 1 ? rr(.7, .85) : rr(.35, .58); put('bare', slab(len / n * .92, h + .3, .3, .16), X(u), top(u) + h / 2 - .15, k * (W / 2 - .05), { rz: Math.atan((top(u + .01) - top(u - .01)) / (len * .02)), c: LIGHT }); } }
 

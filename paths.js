@@ -1,7 +1,7 @@
 // Castle sandbox: where soldiers can walk, and the way there.
 // The map as half-unit squares on two levels: 0 = the ground, 1 = what you walk on top of
 // (bridge decks, gate passages, stairs, wall walks). Square k is on the ground, k + N is the one above it.
-import { HX, HZ, ARCH, SIZE, WALL_H } from './parts.js';
+import { HX, HZ, ARCH, SIZE, WALL_H, wallOf } from './parts.js';
 import { NX, NZ, grid, heightAt, topAt } from './land.js';
 
 export const W = NX * 2, D = NZ * 2, N = W * D;
@@ -41,9 +41,9 @@ export function buildNav(w) {
 
   for (const o of w.objs) {
     if (o.t === 'wall') {
-      const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, e0 = o.e0 ? .8 : o.m === 1 ? .2 : .7, e1 = o.e1 ? .8 : o.m === 1 ? .2 : .7, [lo, hi] = o.m === 1 ? [-.9, .65] : [-.85, .95];
-      stamp(x, z, a, len / 2 + 1, 1, (k, lx, lz) => { if (lx > -len / 2 - e0 && lx < len / 2 + e1 && lz > lo && lz < hi) close(k); });
-      for (const c of w.wallChunks(o)) { const top = c.y + (o.m === 1 ? 2.6 : WALL_H), [p, q] = o.m === 1 ? [-.72, .1] : [-.62, .3]; deck(x, z, a, len / 2, 1, WALK, .9, () => top, (lx, lz) => lx >= c.u0 - len / 2 && lx <= c.u1 - len / 2 && lz >= p && lz <= q); }
+      const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, S = wallOf(o), e0 = o.e0 ? .8 : S.end, e1 = o.e1 ? .8 : S.end, [lo, hi] = S.solid;
+      stamp(x, z, a, len / 2 + 1.4, 1.7, (k, lx, lz) => { if (lx > -len / 2 - e0 && lx < len / 2 + e1 && lz > lo && lz < hi) close(k); });
+      for (const c of w.wallChunks(o)) { const top = c.y + S.top, [p, q] = S.walk; deck(x, z, a, len / 2, 1.3, WALK, .9, () => top, (lx, lz) => lx >= c.u0 - len / 2 && lx <= c.u1 - len / 2 && lz >= p && lz <= q); }
     } else if (o.t === 'bridge') {
       const len = w.dragLen(o), a = w.dragAng(o), x = (o.x + o.x2) / 2, z = (o.z + o.z2) / 2, ya = topAt(o.x, o.z), yb = topAt(o.x2, o.z2), rise = Math.min(.8, len * .07), f = lx => { const u = Math.min(1, Math.max(0, lx / len + .5)); return ya + (yb - ya) * u + 4 * rise * u * (1 - u) + .12; };
       let n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, r = Math.min(span / 2 - .22, 1.6); if (o.m === 2) [n, span, r] = ARCH(len); const pier = span / 2 - r + .15;
@@ -55,7 +55,7 @@ export function buildNav(w) {
       if (c === 'round') disc(o.x, o.z, 2.55, close); else stamp(o.x, o.z, a, SIZE[c][0] + .3, SIZE[c][1] + .3, close);
       if (c === 'gate') deck(o.x, o.z, a, .65, SIZE.gate[1] + .45, GATE, o.t === 'ruin' ? .6 : 1, () => h);
       if (o.t === 'gate' && o.sh && !o.br) { const s = Math.sin(a), e = Math.cos(a), n = nav.doors.push({ id: o.id, x: o.x + s * DOOR, z: o.z + e * DOOR, y: h, nx: s, nz: e }); stamp(o.x + s * DOOR, o.z + e * DOOR, a, .75, .45, k => { shut[k] = n; }); }
-    } else if (o.t === 'stairs') { const h = w.footY(o), a = o.r * w.TURN; stamp(o.x, o.z, a, 2.9, .85, close); deck(o.x, o.z, a, 3, .75, STAIRS, .6, lx => h + Math.min(1, Math.max(0, (lx + 2.8) / 5.6)) * WALL_H); }
+    } else if (o.t === 'stairs') { const h = w.footY(o), a = o.r * w.TURN, l = o.g ? 3.5 : 2.8, H = o.g ? wallOf({ g: 1 }).top : WALL_H; stamp(o.x, o.z, a, l + .1, .85, close); deck(o.x, o.z, a, l + .2, .75, STAIRS, .6, lx => h + Math.min(1, Math.max(0, (lx + l) / (2 * l))) * H); }
     else if (o.t === 'home') continue;
     else if (o.t === 'pavilion') { const h = w.footY(o) + .3; disc(o.x, o.z, 2.05, close); deck(o.x, o.z, 0, 1.95, 1.95, HUT, .9, () => h, (lx, lz) => { const d = Math.hypot(lx, lz); return d < 1.95 && d > .55; }); }
     else if (HOUSE[o.t]) { const b = w.BOX[o.t]; stamp(o.x, o.z, o.r * w.TURN, b[0] + .15, b[2] + .15, close); }
@@ -117,6 +117,7 @@ export function spread(list, out = new Float32Array(N)) {
 /* For battles: what arrows can hit, and how much room there is around each square on the ground. */
 export function buildTall(w) {
   for (let k = 0; k < N; k++) tall[k] = heightAt(cx(k), cz(k));
-  for (const p of w.shapes()) { const t = p.o.t; if (!w.STACK[t] && t !== 'wall' && !HOUSE[t]) continue; const top = t === 'wall' ? p.y1 + (p.o.m === 1 ? 0 : .75) : p.y1, f = k => { if (top > tall[k]) tall[k] = top; }; p.cyl ? disc(p.x, p.z, p.cyl, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .05, f); }
+  for (const p of w.shapes()) { const t = p.o.t; if (!w.STACK[t] && t !== 'wall' && !HOUSE[t]) continue; const S = t === 'wall' ? wallOf(p.o) : null, top = S && !p.o.g ? p.y1 + S.rail : p.y1, f = k => { if (top > tall[k]) tall[k] = top; }; p.cyl ? disc(p.x, p.z, p.cyl, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .05, f);
+    if (p.o.g && S) stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .2, (k, lx, lz) => { if (lz > S.half - .3 && p.y1 + S.rail > tall[k]) tall[k] = p.y1 + S.rail; }); } // a wide wall: only its outer edge has a parapet
   const shutIn = []; for (let k = 0; k < N; k++) if (!pace[k] && !pace[k + N]) shutIn.push(k); spread(shutIn, room);
 }
