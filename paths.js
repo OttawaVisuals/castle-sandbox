@@ -7,8 +7,8 @@ import { NX, NZ, grid, heightAt, topAt } from './land.js';
 export const W = NX * 2, D = NZ * 2, N = W * D;
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1], DIR = [6, 3, 7, 2, -1, 0, 5, 1, 4], FLOORS = { round: 1, square: 1, keep: 1, gate: 1 };
 const DOOR = 1.15;   // how far in front of a gate's middle its doors are
-const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, pavilion: 1, roundhall: 1, roundhouse: 1 };
-export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4;
+const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, roundhall: 1, roundhouse: 1 };
+export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4, HUT = 5;   // HUT: the floor of an open pavilion
 /* y: height, pace: speed there (0 = closed), cost: what a route pays, link: which neighbours you can step to
    (bits 0-7 on the ground, 8-15 above), comp: squares with the same number can reach each other.
    shut: 1 + number of the shut gate in the way (doors[]), pass: the one gate that is open for whoever moves right now (ride-outs), tall: top of whatever stands on a square, for arrows,
@@ -57,6 +57,7 @@ export function buildNav(w) {
       if (o.t === 'gate' && o.sh && !o.br) { const s = Math.sin(a), e = Math.cos(a), n = nav.doors.push({ id: o.id, x: o.x + s * DOOR, z: o.z + e * DOOR, y: h, nx: s, nz: e }); stamp(o.x + s * DOOR, o.z + e * DOOR, a, .75, .45, k => { shut[k] = n; }); }
     } else if (o.t === 'stairs') { const h = w.footY(o), a = o.r * w.TURN; stamp(o.x, o.z, a, 2.9, .85, close); deck(o.x, o.z, a, 3, .75, STAIRS, .6, lx => h + Math.min(1, Math.max(0, (lx + 2.8) / 5.6)) * WALL_H); }
     else if (o.t === 'home') continue;
+    else if (o.t === 'pavilion') { const h = w.footY(o) + .3; disc(o.x, o.z, 2.05, close); deck(o.x, o.z, 0, 1.95, 1.95, HUT, .9, () => h, (lx, lz) => { const d = Math.hypot(lx, lz); return d < 1.95 && d > .55; }); }
     else if (HOUSE[o.t]) { const b = w.BOX[o.t]; stamp(o.x, o.z, o.r * w.TURN, b[0] + .15, b[2] + .15, close); }
     else if (o.t === 'rubble') disc(o.x, o.z, 1.1 * (o.s || 1), k => { if (pace[k]) { pace[k] = Math.min(pace[k], .5); like[k] = 1.2; } });
     else if (o.t === 'rock') { if (o.s > .3) disc(o.x, o.z, o.s * .85 + .15, close); }

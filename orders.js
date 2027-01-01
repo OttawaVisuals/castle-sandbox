@@ -10,7 +10,7 @@ const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), low = k => k >= 0 && (
 
 export function createOrders(A, war, h) {
   const { w } = A; let list = [], picked = new Set(), lastPlan = 0, looked = 0;
-  /* Order O: s: side, kind: 'go' (x z, y, on: a tower's top part; without y: next to it), 'back' (the same, but they do not stop to fight),
+  /* Order O: s: side, kind: 'go' (x z, y, on: a tower's top part, or with win: a building with windows; without y: next to it), 'back' (the same, but they do not stop to fight),
      'hit' (prey: the men meant, e: the engine meant) or 'gate' (id), men: who has it, from: where they stood, redo: the routes are old.
      parts: groups that share one route: f: the route, goal, partial: there is no way, this is as close as they get, doors: squares from
      where a tower can be entered, rows: places to stand. A man has m.ord = his part, m.spot = his place, m.came = he has been there. */
@@ -64,7 +64,7 @@ export function createOrders(A, war, h) {
     const men = all.filter(m => !m.dead), on = men.filter(m => !m.e), dig = on.length ? h.dig.send(on, c) : [], foot = on.filter(m => !dig.includes(m)), no = new Set(); let works = 0; if (!men.length) return null; war.stir();
     for (const e of new Set(men.filter(m => m.e).map(m => m.e))) { const r = A.eng.order(e, c); if (r) no.add(r); else works++; }
     release(on); const O = { ...c, s: men[0].s, men: new Set(foot), parts: [], redo: 0, due: 0 };
-    if (foot.length && c.kind !== 'free' && !(c.kind === 'hit' && !c.prey.length && !c.e)) { const X = foot.reduce((n, m) => n + m.x / foot.length, 0), Z = foot.reduce((n, m) => n + m.z / foot.length, 0), m = foot.reduce((a, b) => Math.hypot(a.x - X, a.z - Z) < Math.hypot(b.x - X, b.z - Z) ? a : b); O.from ||= { x: m.x, y: m.y, z: m.z, ...(towerOf(m) && { on: towerOf(m) }) }; for (const m of foot) { m.join = null; m.out = 0; m.foe = m.shot = m.ch = null; m.round = false; m.stuck = 0; } plan(O); if (O.men.size) list.push(O); }
+    if (foot.length && c.kind !== 'free' && !(c.kind === 'hit' && !c.prey.length && !c.e)) { const X = foot.reduce((n, m) => n + m.x / foot.length, 0), Z = foot.reduce((n, m) => n + m.z / foot.length, 0), m = foot.reduce((a, b) => Math.hypot(a.x - X, a.z - Z) < Math.hypot(b.x - X, b.z - Z) ? a : b); O.from ||= { x: m.x, y: m.y, z: m.z, ...(towerOf(m) && { on: towerOf(m) }), ...((m.post || m.deep) && { win: 1 }) }; for (const m of foot) { m.join = m.task = null; m.out = 0; m.foe = m.shot = m.ch = null; m.round = false; m.stuck = 0; } plan(O); if (O.men.size) list.push(O); }
     return { men: on.length, dig: dig.length, works, no: [...no], short: O.parts.filter(P => P.partial).reduce((n, P) => n + [...O.men].filter(m => m.ord === P).length, 0) };
   }
   /* Done: attackers go on by themselves, the castle's own men go back to where they stood. */
@@ -82,7 +82,7 @@ export function createOrders(A, war, h) {
   function claim(m, P) { for (const r of P.rows) { let b = null, d = 1e9; for (const p of r) if (!p.by || p.by.dead) { const e = (p.x - m.x) ** 2 + (p.z - m.z) ** 2; if (e < d) { d = e; b = p; } } if (b) { b.by = m; m.spot = b; return true; } } return false; }
   function travel(m, P, i, dt) {
     const O = P.o, d = P.f.dist[m.k], id = P.doors.get(m.k); if (id && !m.low && h.enter(m, id)) return; if (!(d < Infinity)) return h.stand(m, null, dt);
-    if (!m.spot && d < P.near && (!P.doors.size || h.full(O.on, O.s))) claim(m, P); const s = m.spot; if (!s) return d > (P.doors.size ? .01 : .6) ? h.follow(m, P.f, dt, i) : h.stand(m, P.face, dt);
+    if (!m.spot && d < P.near && (!P.doors.size || h.full(O.on, O.s, O.win))) claim(m, P); const s = m.spot; if (!s) return d > (P.doors.size ? .01 : .6) ? h.follow(m, P.f, dt, i) : h.stand(m, P.face, dt);
     const l = apart(m, s), fine = m.wheels ? 1.4 : m.big ? .4 : .1; if (l < fine || (m.came && l < .5) || (l < 1.3 + m.big && m.stuck > 1.5)) { m.came = true; return h.stand(m, P.face, dt); }
     if ((A.ticks + i) % 5 === 0 || !m.go || m.f) { // straight to his place, or round the corner first
       let ok = false; if (sees(m.k, m.x, m.z, s.x, s.z)) { m.ax = s.x; m.az = s.z; ok = true; } else for (let k = s.k, n = 0; n < 120 && k >= 0; n++, k = P.f.next[k]) { const x = cx(k), z = cz(k); if (Math.abs(x - m.x) < 9 && Math.abs(z - m.z) < 9 && sees(m.k, m.x, m.z, x, z)) { m.ax = x; m.az = z; ok = true; break; } } if (!ok) return h.follow(m, P.f, dt, i);
@@ -94,7 +94,7 @@ export function createOrders(A, war, h) {
     const P = m.ord, O = P.o, my = MEN[m.t];
     if (placed(O)) {
       if ((A.ticks + i) % 8 === 0) h.look(m); const q = m.foe; if (q) {
-        const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (q.dead || q.up || q.on || l > 4.5 || Math.abs(q.y - m.y) > 1.5) m.foe = null;
+        const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (q.dead || q.up || (q.on && !q.post) || l > 4.5 || Math.abs(q.y - m.y) > 1.5) m.foe = null;
         else if (l < my.reach + q.big) { if (m.cool <= 0) h.strike(m, q, dx / l, dz / l); if (m.came || m.stuck > (O.kind === 'back' ? 1.5 : .6)) { h.stand(m, Math.atan2(dx, dz), dt); return true; } }
         else if (m.came && !q.hop && apart(q, m.spot || m) < 3.8 && sees(m.k, m.x, m.z, q.x, q.z)) { m.ax = q.x; m.az = q.z; m.go = true; m.f = null; A.walk(m, dt, false, 1.15); A.foot(m, dt); return true; }
       }

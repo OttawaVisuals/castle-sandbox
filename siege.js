@@ -4,7 +4,7 @@ import { MEN, MAKE } from './units.js';
 import { grid, cellAt } from './land.js';
 import { N, W, D, nav, WALK, cx, cz, field } from './paths.js';
 
-const range = q => MEN[q.t].shot?.range || 0, lift = h => Math.max(-4, Math.min(7, h * .9)) /* shooting down reaches farther */, high = q => !!q.on || (q.k >= N && nav.kind[q.k - N] === WALK);
+const range = q => MEN[q.t].shot?.range || 0, lift = h => Math.max(-4, Math.min(7, h * .9)) /* shooting down reaches farther */, high = q => (!!q.on && (!q.post || q.dy > 1.2)) || (q.k >= N && nav.kind[q.k - N] === WALK);
 
 export function createSiege(A, war, h) {
   const { live, stand, follow, batter } = h;

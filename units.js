@@ -85,3 +85,9 @@ export const SMALLCAT = { near: 5, range: 20, reload: 6.5, miss: [.3, .07], asid
    attackers notice them. hold: the gate stays shut if the enemies in front of it are this much stronger than the men who want in,
    wait: how long they try to get back in. every: rest before the next one, from-to. */
 export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, torch: 5, burn: 8, stay: 60, alarm: 10, hold: 1.6, wait: 45, every: [25, 45] };
+/* What the castle's men do by themselves (guard.js). Archers: dry: seconds without a shot before one looks for a better place, bored: after this long even those who
+   stay on watch go, far: how far they walk, pick: how much farther they go for a good place than for a poor one, scan: places looked at each time.
+   Cut off: see: how near enemies are (inside, outside the walls), few: with more friends than this around him nobody runs (inside, outside), late: outposts leave when the enemy could be on their way home this much after them,
+   lost: and stay where they are when he would be there this much earlier, odds: how much stronger the enemy
+   must be, group: this many together are worth running to, haste: how fast they run, calm: seconds before one runs again, rally: seconds he then stays with them. */
+export const GUARD = { dry: 4, bored: 40, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5 };

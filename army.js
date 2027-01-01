@@ -8,13 +8,14 @@ import { N, nav, GATE, cx, cz, yAt, buildNav, buildTall, field, step, sees, near
 import { MEN, RUSH, HORN } from './units.js';
 import { createEngines } from './engines.js';
 import { createWar } from './battle.js';
+import { opening } from './posts.js';
 
 export const SIDES = ['Red', 'Blue'];
 const GAP = .56, GX = .66, GZ = .74, SPEED = 1.8, HS = .6, HW = Math.ceil(2 * HX / HS) + 2, HD = Math.ceil(2 * HZ / HS) + 2;
 const R = (a, b) => a + (b - a) * Math.random(), turnTo = (a, b, k) => { let d = (b - a) % 6.28319; if (d > 3.14159) d -= 6.28319; else if (d < -3.14159) d += 6.28319; return Math.abs(d) < k ? b : a + Math.sign(d) * k; };
 
 export function createArmy(w) {
-  /* Soldier: s side, t type (units.js: 0 spearman, 1 archer, 2 crew, 3 knight, 4 crossbowman, 5 swordsman, 6 orc, 7 armoured orc, 8 troll, 9 elf archer, 10 elf swordsman, 11 dwarf, 12 painted warrior, 13 shield warrior, 14 javelin thrower, 15 druid, 16 chariot, 17 antlered giant, 18 wolf, 19 to 30 see units.js), big: how much wider than a man, low: stays on the ground, x y z, a heading, k square (paths.js; -1 on a tower), on + dy: the tower part he stands on,
+  /* Soldier: s side, t type (units.js: 0 spearman, 1 archer, 2 crew, 3 knight, 4 crossbowman, 5 swordsman, 6 orc, 7 armoured orc, 8 troll, 9 elf archer, 10 elf swordsman, 11 dwarf, 12 painted warrior, 13 shield warrior, 14 javelin thrower, 15 druid, 16 chariot, 17 antlered giant, 18 wolf, 19 to 30 see units.js), big: how much wider than a man, low: stays on the ground, x y z, a heading, k square (paths.js; -1 on a tower), on + dy: the tower part he stands on, post: the window he stands in, deep: he is inside a building where nobody sees him,
      hx hz ha: his place, go: walking, o: order, slot: his place in it, v: speed now, q: how much he squeezes past others,
      e: the engine he works on, hop: the ladder he is on, up: he is inside a tower, foe: who he is fighting, f: route in a battle */
   let men = [], stale = true, still = true, live = false, builtAt = -1e9, ticks = 0, lastSay = 0, lastSave = 0, shown = '';
@@ -30,12 +31,12 @@ export function createArmy(w) {
   const streakTex = new THREE.CanvasTexture(cv); streakTex.flipY = false;
   const streakGeo = new THREE.BufferGeometry(); streakGeo.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 0, 1, -.5, 0, 1], 3)); streakGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); streakGeo.setIndex([0, 2, 1, 0, 3, 2]);
   const streakMat = new THREE.MeshBasicMaterial({ color: 0x0a0806, alphaMap: streakTex, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
-  let streak = null;
+  let streak = null, frames = null;
   const flags = [0, 1].map(s => { const g = new THREE.Group(); for (const [k, q] of Object.entries(capture(() => marker(s)))) { const m = new THREE.Mesh(q, mats[k]); m.receiveShadow = true; g.add(m); } g.visible = false; w.scene.add(g); return g; });
   const dots = mesh(new THREE.CircleGeometry(.27, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf3dfa8, transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 1500), mx = new THREE.Matrix4();
   function preview(list = []) { dots.count = Math.min(1500, list.length); for (let i = 0; i < dots.count; i++) dots.setMatrixAt(i, mx.makeTranslation(list[i].x, list[i].y + .06, list[i].z)); dots.instanceMatrix.needsUpdate = true; w.wake(); }
 
-  const lying = new THREE.Matrix4(), base = new THREE.Matrix4(), tilt = new THREE.Quaternion(), axis = new THREE.Vector3();
+  let frameGeo = null; const lying = new THREE.Matrix4(), base = new THREE.Matrix4(), tilt = new THREE.Quaternion(), axis = new THREE.Vector3();
   function draw() {
     const n = Array(KN).fill(0); for (const m of men) if (!m.up) n[m.s * TN + m.t]++; for (const f of war.fallen) n[f.s * TN + f.t]++;
     const at = Array(KN).fill(0), arr = n.map((c, i) => c || kinds[i] ? kindMesh(i, c).instanceMatrix.array : null), calm = w.calm();
@@ -51,12 +52,16 @@ export function createArmy(w) {
     }
     // the fallen: knocked over flat, and gone after a while
     for (const f of war.fallen) { const i = f.s * TN + f.t, k = f.u * f.u * f.spin, sink = Math.max(0, f.life - 13.5) * .3; axis.set(Math.cos(f.d), 0, -Math.sin(f.d)); base.makeRotationY(f.a); lying.makeRotationFromQuaternion(tilt.setFromAxisAngle(axis, k)).multiply(base).setPosition(f.x, f.y + .16 * (MEN[f.t].tall || 1) * Math.sin(Math.min(1.57, k)) - sink * (MEN[f.t].tall || 1), f.z).toArray(arr[i], at[i]++ * 16); }
+    { // a window round everybody who stands in a building without a big enough opening
+      const l = men.filter(m => m.post?.mark && !m.up); if (l.length && (!frames || frames.instanceMatrix.count < l.length)) { if (frames) { w.scene.remove(frames); frames.dispose(); } reseed(70); frames = mesh(frameGeo ??= capture(opening).paint, mats.paint, Math.max(32, l.length * 2)); frames.receiveShadow = true; }
+      if (frames) { l.forEach((m, i) => frames.setMatrixAt(i, base.makeRotationY(m.post.a).setPosition(m.post.x, m.post.y, m.post.z))); frames.count = l.length; frames.instanceMatrix.needsUpdate = true; }
+    }
     kinds.forEach((k, i) => { if (k) { k.count = n[i]; k.instanceMatrix.needsUpdate = true; k.castShadow = still; } }); eng.draw(still); war.draw();
     if (!still) {
       if (!streak || streak.instanceMatrix.count < men.length) { if (streak) { w.scene.remove(streak); streak.dispose(); } streak = mesh(streakGeo, streakMat, Math.max(64, Math.ceil(men.length * 1.5))); streak.renderOrder = 1; }
       const s = w.sun.position, h = Math.hypot(s.x, s.z), dx = -s.x / h, dz = -s.z / h, L = Math.min(2.6, h / s.y), a = streak.instanceMatrix.array;
       men.forEach((m, i) => {
-        const o = i * 16; if (m.up) { a.fill(0, o, o + 16); return; } const x = m.x + dx * L, z = m.z + dz * L; let dy = m.k >= 0 && m.k < N && inside(x, z) ? heightAt(x, z) - m.y : 0; if (Math.abs(dy) > L * .7) dy = Math.sign(dy) * L * .7;
+        const o = i * 16; if (m.up || m.post || m.deep) { a.fill(0, o, o + 16); return; } const x = m.x + dx * L, z = m.z + dz * L; let dy = m.k >= 0 && m.k < N && inside(x, z) ? heightAt(x, z) - m.y : 0; if (Math.abs(dy) > L * .7) dy = Math.sign(dy) * L * .7;
         const z2 = 1 + m.big * 2.6; a[o] = dz * .62 * z2; a[o + 1] = 0; a[o + 2] = -dx * .62 * z2; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = dx * L * z2; a[o + 9] = dy * z2; a[o + 10] = dz * L * z2; a[o + 11] = 0; a[o + 12] = m.x - dx * .18 * z2; a[o + 13] = m.y + .045; a[o + 14] = m.z - dz * .18 * z2; a[o + 15] = 1;
       });
       streak.count = men.length; streak.instanceMatrix.needsUpdate = true;
@@ -82,9 +87,11 @@ export function createArmy(w) {
       if (again.size) send(s, [...again].filter(m => men.includes(m)), O.want, true);
     }
   }
+  /* The window he stands in, if he is in one. */
+  function seat(m, p = w.get(m.on)) { if (m.deep) return; m.post = (p && w.posts(p).find(q => !q.no && Math.abs(q.dy - m.dy) < .3 && Math.hypot(q.x - m.x, q.z - m.z) < .3)) || null; if (!m.post && war.on && w.covered(p)) m.deep = true; }
   /* Finds a soldier's footing again after the map changed under him. */
   function settle(m) {
-    if (m.on) { const p = w.get(m.on); if (p && w.STACK[p.t]) { m.y = w.footY(p) + m.dy; m.k = -1; return; } m.on = 0; }
+    if (m.on) { const p = w.get(m.on); if (p && (w.STACK[p.t] || w.posts(p).length)) { m.y = w.footY(p) + m.dy; m.k = -1; seat(m, p); return; } m.on = 0; m.post = null; m.deep = false; }
     m.k = under(m.x, m.z, m.y); m.esc = m.k < 0; if (m.esc) { m.k = nearest(m.x, m.z, m.y, .5); m.go = true; free(m); if (!m.o && m.k >= 0) { m.hx = cx(m.k); m.hz = cz(m.k); } }
     if (m.k >= 0 && !m.esc && Math.abs(yAt(m.k, m.x, m.z) - m.y) > .02) m.go = true;
   }
@@ -94,7 +101,7 @@ export function createArmy(w) {
 
   // ---------- placing ----------
   const taken = (x, z, y, r = .5) => men.some(m => { const q = r + m.big; return Math.abs(m.x - x) < q && Math.abs(m.z - z) < q && Math.hypot(m.x - x, m.z - z) < q && Math.abs(m.y - y) < 1; }) || eng.covers(x, z, y);
-  function make(p) { const m = { s: p.s, t: p.t, x: p.x, y: p.y, z: p.z, a: p.a || 0, k: -1, on: p.on || 0, dy: p.dy || 0, hx: p.x, hz: p.z, ha: p.a || 0, go: false, o: null, slot: null, v: 0, ph: R(0, 6), amp: 0, sp: R(.92, 1.1) * MEN[p.t].pace, side: R(-1, 1), q: 0, fall: 0, ax: p.x, az: p.z, stuck: 0, tries: 0, best: 1e9, e: p.e || null, lunge: 0, cool: 0, big: MEN[p.t].big || 0, low: !!(MEN[p.t].big || MEN[p.t].low), wheels: MEN[p.t].charge ? RUSH[MEN[p.t].charge].turn : 0, claws: MEN[p.t].claws || 0, push: MEN[p.t].push || 1 }; if (m.e) m.k = m.e.k; else if (!m.on) settle(m); men.push(m); return m; }
+  function make(p) { const m = { s: p.s, t: p.t, x: p.x, y: p.y, z: p.z, a: p.a || 0, k: -1, on: p.on || 0, dy: p.dy || 0, hx: p.x, hz: p.z, ha: p.a || 0, go: false, o: null, slot: null, v: 0, ph: R(0, 6), amp: 0, sp: R(.92, 1.1) * MEN[p.t].pace, side: R(-1, 1), q: 0, fall: 0, ax: p.x, az: p.z, stuck: 0, tries: 0, best: 1e9, e: p.e || null, lunge: 0, cool: 0, big: MEN[p.t].big || 0, low: !!(MEN[p.t].big || MEN[p.t].low), wheels: MEN[p.t].charge ? RUSH[MEN[p.t].charge].turn : 0, claws: MEN[p.t].claws || 0, push: MEN[p.t].push || 1 }; if (m.e) m.k = m.e.k; else settle(m); men.push(m); return m; }
   /* Has a troll room all around him here? */
   const fits = (x, z, y, b) => { for (let i = 0; i < 8; i++) { const k = under(x + Math.sin(i * .7854) * (b + .15), z + Math.cos(i * .7854) * (b + .15), y); if (!low(k) || Math.abs(nav.y[k] - y) > 1.4) return false; } return true; };
   /* Adds one soldier; returns nothing if nobody can stand there. */
@@ -272,7 +279,7 @@ export function createArmy(w) {
     const t0 = performance.now(); dt = Math.min(.15, dt * (war.on ? war.speed : 1)); const n = Math.max(1, Math.ceil(dt / (war.on ? .045 : .036))); for (let i = 0; i < n; i++) tick(dt / n); if (purge) { purge = false; men = men.filter(m => !m.dead); } war.after(dt); if (war.on && !eng.think(now)) war.think(now); stats.tick = performance.now() - t0;
     const busy = war.on || war.lively() || eng.moving() || men.some(m => m.go || m.amp > 0 || (!m.e && m.a !== m.ha)); setStill(!busy); if (!war.on && !war.over && (now - lastSay > 450 || !busy)) { lastSay = now; report(now); } draw(); if (live && !busy) w.changed(); return live = busy;
   }
-  const A = { w, SIDES, wider, halt() { halt(0); halt(1); flags[0].visible = flags[1].visible = false; }, get men() { return men; }, get ticks() { return ticks; }, make, settle, ahead, walk, foot, shift, around, mesh, turnTo, count, gone, ready, rooms, places, fresh() { stale = true; refresh(); }, wake() { live = true; } };
+  const A = { w, SIDES, wider, halt() { halt(0); halt(1); flags[0].visible = flags[1].visible = false; }, get men() { return men; }, get ticks() { return ticks; }, make, settle, seat, ahead, walk, foot, shift, around, mesh, turnTo, count, gone, ready, rooms, places, fresh() { stale = true; refresh(); }, wake() { live = true; } };
   const eng = A.eng = createEngines(A), war = A.war = createWar(A);
 
   // ---------- the rest of the page ----------

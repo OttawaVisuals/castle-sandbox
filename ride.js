@@ -5,7 +5,8 @@ import { N, nav, WALK, cx, cz, field, sees, under } from './paths.js';
 
 const R = (a, b) => a + (b - a) * Math.random();
 /* What a man is worth hand to hand; a spearman is 1, a knight about 3. */
-const worth = k => k.hp / (1 - k.arm[0]) / (1 - .6 * k.block) * (k.hurt[0] + k.hurt[1]) / (k.cool[0] + k.cool[1]), WORTH = MEN.map(k => worth(k) / worth(MEN[0]));
+const worth = k => k.hp / (1 - k.arm[0]) / (1 - .6 * k.block) * (k.hurt[0] + k.hurt[1]) / (k.cool[0] + k.cool[1]);
+export const WORTH = MEN.map(k => worth(k) / worth(MEN[0]));
 const sum = l => l.reduce((n, m) => n + WORTH[m.t], 0), apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createRides(A, war, h) {
@@ -66,7 +67,7 @@ export function createRides(A, war, h) {
   function act(m, i, dt) {
     nav.pass = P.pass; const T = A.ticks + i; if (T % 8 === 0) h.look(m); if (MEN[m.t].charge) h.trample(m); if (m.dead) return; const q = m.foe, my = MEN[m.t];
     if (q) {
-      const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (q.dead || q.up || q.on || l > 4.5 || Math.abs(q.y - m.y) > 1.5) m.foe = null;
+      const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (q.dead || q.up || (q.on && !q.post) || l > 4.5 || Math.abs(q.y - m.y) > 1.5) m.foe = null;
       else if (l < my.reach) { if (m.cool <= 0) h.strike(m, q, dx / l, dz / l); if (P.st !== 'back' || !P.pass && side(m) < 4) return h.stand(m, Math.atan2(dx, dz), dt); }
       else if (P.st === 'out' && (l < 2.2 || q.e === P.e) && !q.hop && sees(m.k, m.x, m.z, q.x, q.z)) { m.ax = q.x; m.az = q.z; m.go = true; m.f = null; A.walk(m, dt, false, 1.2); return A.foot(m, dt); }
     }
