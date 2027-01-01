@@ -2,7 +2,7 @@
 // They only work for the side that holds the castle, from the inside, and they cannot rebuild what has already fallen.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers. The numbers are in units.js (MASON).
 import { MEN, MASON } from './units.js';
-import { N, nav, WALK, cx, cz, field, sees, under, nearest } from './paths.js';
+import { N, nav, WALK, cx, cz, field, sees, under, nearest, bar } from './paths.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), is = m => MEN[m.t].aid === 'mason';
 
@@ -23,7 +23,7 @@ export function createMasons(A, war, h) {
   function places(s) {
     const l = [], has = (x, z) => jobs.some(J => Math.hypot(J.x - x, J.z - z) < 1.6); for (const d of nav.doors) {
       const o = w.get(d.id); if (!o || d.lift || o.br || !o.sh || !(o.dr > MASON.least[0] || rammed(d.id)) || has(d.x, d.z)) continue; const q = [1, -1].find(q => { const k = under(d.x + d.nx * 1.5 * q, d.z + d.nz * 1.5 * q, d.y + .3); return k >= 0 && h.inner(under(d.x + d.nx * 3.2 * q, d.z + d.nz * 3.2 * q, d.y + .3)); }); if (!q) continue;
-      for (const r of [1.05, 1.3, 1.6, 2]) { const x = d.x + d.nx * r * q, z = d.z + d.nz * r * q, k = under(x, z, d.y + .3); if (k >= 0 && !(k >= N && nav.shut[k - N])) { l.push({ kind: 'gate', id: d.id, x: d.x, z: d.z, y: d.y, k, px: x, pz: z, a: Math.atan2(-d.nx * q, -d.nz * q), worth: 3 }); break; } }
+      for (const r of [1.05, 1.3, 1.6, 2]) { const x = d.x + d.nx * r * q, z = d.z + d.nz * r * q, k = under(x, z, d.y + .3); if (k >= 0 && !bar(k)) { l.push({ kind: 'gate', id: d.id, x: d.x, z: d.z, y: d.y, k, px: x, pz: z, a: Math.atan2(-d.nx * q, -d.nz * q), worth: 3 }); break; } }
     }
     for (const o of w.objs) {
       if (o.t === 'wall' && o.h?.length) { const near = A.eng.sites().filter(p => p.o === o && p.far && h.inner(p.far.k)); for (const q of o.h) { const v = hurtAt(o, q[0], q[1]); if (v < MASON.least[1] || has(q[0], q[1]) || l.some(j => Math.hypot(j.x - q[0], j.z - q[1]) < 1.9)) continue; let p = null, bs = 2; for (const c of near) { const d = Math.hypot(c.px - q[0], c.pz - q[1]); if (d < bs) { bs = d; p = c; } } if (p) l.push({ kind: 'wall', id: o.id, x: q[0], z: q[1], y: p.far.y, k: p.far.k, px: p.far.x, pz: p.far.z, a: Math.atan2(p.nx, p.nz), worth: 1 + v }); } }

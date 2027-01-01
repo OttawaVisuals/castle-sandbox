@@ -21,12 +21,12 @@ export function createRides(A, war, h) {
   /* How many enemies would come for a party on its way to engine e, in spearmen. */
   function danger(s, e, T, k) { const path = [e]; for (let n = 0; k >= 0 && n < 400; k = T.next[k], n++) if (n % 6 === 0) path.push({ x: cx(k), z: cz(k) }); let v = 0; for (const m of h.live[1 - s]) { const d = apart(m, e), c = m.e === e || path.some(p => apart(m, p) < 3.5); v += WORTH[m.t] * (c || d < 6 ? 1 : d < 11 ? .35 : d < 18 ? .15 : 0); } return v; }
   function plan(s) {
-    if (h.breach()) return false; const prey = A.eng.list.filter(e => e.s !== s && parked(e) && e.crew.length && e.v < .05 && (e.st === 'load' || e.aim)); if (!prey.length) return false;
+    if (h.breach()) return false; let prey = A.eng.list.filter(e => e.s !== s && parked(e) && e.crew.length && e.v < .05 && (e.st === 'load' || e.aim || e.st === 'set')); if (prey.some(e => e.kind < 8)) prey = prey.filter(e => e.kind < 8); /* rolling shields only if there is nothing better */ if (!prey.length) return false;
     const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && (!m.low || MEN[m.t].torch) && !MEN[m.t].aid && !m.ord && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
     const e = prey[turn++ % prey.length], T = field(e.k, RIDE.far, null, { lifts: 1 }); let best = null, bs = 1e9;
-    for (const d of nav.doors) { const o = w.get(d.id); if (!o || o.br || !o.sh || d.lift) continue; for (const p of ends(d)) { const l = T.dist[p.out]; if (!(l < Infinity) || T.dist[p.in] < Infinity) continue; const v = l + sum(h.live[1 - s].filter(m => Math.hypot(m.x - d.ox, m.z - d.oz) < 5)) * 6; if (v < bs) { bs = v; best = { d, ...p }; } } }
+    for (const d of nav.doors) { const o = w.get(d.id); if (!o || o.br || !o.sh || d.lift) continue; for (const p of ends(d)) { const l = T.dist[p.out]; if (!(l < Infinity) || T.dist[p.in] < Infinity) continue; const v = l + sum(h.live[1 - s].filter(m => Math.hypot(m.x - d.ox, m.z - d.oz) < 5)) * 6 - (d.small ? 8 : 0); if (v < bs) { bs = v; best = { d, ...p }; } } }
     if (!best) return true; const home = field(best.in, 45, null, { side: s }), far = m => home.dist[m.k] + (m.k >= N && nav.kind[m.k - N] === WALK ? 10 : 0) - (WORTH[m.t] - 1) * 5;
-    const men = free.filter(m => home.dist[m.k] < Infinity).sort((a, b) => far(a) - far(b)).slice(0, Math.max(RIDE.men[0], Math.min(RIDE.men[1], Math.round(free.length * RIDE.share)))), risk = danger(s, e, T, best.out);
+    const men = free.filter(m => home.dist[m.k] < Infinity && !(best.d.small && m.big)).sort((a, b) => far(a) - far(b)).slice(0, Math.max(RIDE.men[0], Math.min(RIDE.men[1], Math.round(free.length * RIDE.share)))), risk = danger(s, e, T, best.out);
     if (men.length < RIDE.men[0] || risk > sum(men) * RIDE.dare) return true;
     const long = best.d.q === best.q ? best.d.long : 0; P = { s, id: best.d.id, d: { ...best.d }, q: best.q, long, o: long ? { x: best.d.ox, z: best.d.oz } : { x: best.d.x, z: best.d.z }, in: best.in, n: 0, pass: 0, men, all: 0, back: 0, e, burnt: 0, st: 'gather', t: 0, way: null, home, redo: true, risk, power: sum(men) }; men.forEach((m, i) => { m.out = 1; m.torch = i % 3 === 0; m.foe = m.shot = null; }); return true;
   }
@@ -36,7 +36,7 @@ export function createRides(A, war, h) {
   const inWay = m => aside(m) < 1.3 && side(m) > -1.5 && side(m) < 1.5 + P.long, crowd = r => h.live[1 - P.s].filter(m => apart(m, P.o) < r && side(m) > 0);
   function door(open) { P.pass = open ? P.n : 0; h.gate(P.id, 'ride', open); }
   function number() { P.n = nav.doors.findIndex(d => d.id === P.id) + 1; if (P.pass) P.pass = P.n; }
-  function routes() { P.redo = false; number(); const k = under(cx(P.in), cz(P.in), P.d.y + .3); if (k >= 0) P.in = k; P.home = field(P.in, RIDE.far + 30, null, { side: P.s, pass: P.n }); P.way = P.e ? field(P.e.k, RIDE.far + 30, null, { side: P.s, pass: P.n }) : null; }
+  function routes() { P.redo = false; number(); const k = under(cx(P.in), cz(P.in), P.d.y + .3); if (k >= 0) P.in = k; const far = RIDE.far + (P.d.small ? 75 : 30) /* the toll of a back door */; P.home = field(P.in, far, null, { side: P.s, pass: P.n }); P.way = P.e ? field(P.e.k, far, null, { side: P.s, pass: P.n }) : null; }
 
   // ---------- each step ----------
   const letGo = m => { m.out = 0; m.f = null; m.stuck = 0; };
@@ -47,10 +47,10 @@ export function createRides(A, war, h) {
     if (!P.men.length) return end(P.st === 'gather' ? '' : P.back ? `${name}'s party is back: ${count()}.` : `${name}'s party did not come back: ${count()}.`);
     if (P.st === 'gather') {
       const here = P.men.filter(m => P.home.dist[m.k] < 4.2), full = here.length >= P.men.length * .8; if (h.breach() || P.e.dead || P.t > 30) return end(''); if (!full && P.t < 14) return; if (here.length < RIDE.men[0] || sum(crowd(6)) > sum(here) * .5) return;
-      P.men.forEach(m => { if (!here.includes(m)) letGo(m); }); P.men = here; P.all = here.length; P.st = 'out'; P.t = 0; h.tell(`${name} opens a gate and runs out to burn the ${P.e.kind === 4 ? 'scorpion' : 'catapults'}!`); return;
+      P.men.forEach(m => { if (!here.includes(m)) letGo(m); }); P.men = here; P.all = here.length; P.st = 'out'; P.t = 0; h.tell(`${name} ${P.d.small ? 'slips out through the back door' : 'opens a gate and runs out'} to burn the ${P.e.kind === 4 ? 'scorpion' : P.e.kind === 8 ? 'rolling shields' : 'catapults'}!`); return;
     }
     if (P.st === 'out') {
-      const late = P.men.filter(m => side(m) < 1.6 + P.long && side(m) > -9); if (P.t > 14 && late.length && P.n) { late.forEach(m => { if (!inWay(m)) { letGo(m); P.all--; } }); } door(late.length > 0 && !!P.n);
+      const late = P.men.filter(m => inWay(m) || (side(m) < 1.6 + P.long && side(m) > -9 && (!P.d.small || h.within(m.k)))); /* those who went round the corner from a back door are out */ if (P.t > 14 && late.length && P.n) { late.forEach(m => { if (!inWay(m)) { letGo(m); P.all--; } }); } door(late.length > 0 && !!P.n);
       if (P.e?.dead || P.e?.fire) hunt(); const c = P.men.reduce((p, m) => ({ x: p.x + m.x / P.men.length, z: p.z + m.z / P.men.length }), { x: 0, z: 0 }), near = h.live[1 - P.s].filter(m => !m.e && apart(m, c) < 6);
       if (P.st === 'out' && (h.breach() || P.t > RIDE.stay || P.men.length < P.all * .4 || (P.t > 5 && sum(near) > sum(P.men) * 2.5))) turnBack(); return;
     }

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mats, capture, marker } from './parts.js';
 import { MEN } from './units.js';
-import { N, nav, GATE, cx, cz, field, sees, nearest, inGate, follows } from './paths.js';
+import { N, nav, GATE, cx, cz, field, freely, sees, nearest, inGate, follows, bar } from './paths.js';
 
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), low = k => k >= 0 && (k < N || nav.kind[k - N] <= GATE);
 
@@ -19,15 +19,15 @@ export function createOrders(A, war, h) {
   // ---------- routes ----------
   const towerOf = m => m.up ? m.up.to : m.on, squareOf = m => m.hop ? m.hop.to : m.up ? m.back : m.k;
   /* The best square to step out of the tower he is on. */
-  function exit(m, f) { const p = w.get(towerOf(m)); let best = -1, d = Infinity; if (p) for (const k of h.doorsteps(p)) if (f.dist[k] < d) { d = f.dist[k]; best = k; } return best; }
+  function exit(m, f) { const p = w.get(towerOf(m)); let best = -1, d = Infinity; if (p) for (const k of h.doorsteps(p, m.s)) if (f.dist[k] < d) { d = f.dist[k]; best = k; } return best; }
   function reach(f, m) { if (towerOf(m)) { const k = exit(m, f); return k < 0 ? Infinity : f.dist[k]; } const k = squareOf(m); return k < 0 ? Infinity : f.dist[k]; }
   const gateNo = id => nav.doors.findIndex(d => d.id === id) + 1;
   /* The holder's own gates open for men with an order; for the others a shut gate is a wall. */
-  const way = (O, goals, flat, claws) => field(goals, 1e9, flat ? A.eng.wide() : null, { side: O.s, low: flat, claws, door: O.s === war.holder ? 8 : 0 });
+  const way = (O, goals, flat, claws) => { const own = O.s === war.holder, go = () => field(goals, 1e9, flat ? A.eng.wide() : null, { side: O.s, low: flat, claws, door: own ? 8 : 0 }); return own && !flat ? freely(go) : go(); };
   function aims(O, flat) {
     const goals = [], doors = new Map(), seen = new Set(), add = k => { if (k >= 0 && nav.pace[k] > 0 && !seen.has(k) && (!flat || low(k))) { seen.add(k); goals.push(k); } };
-    const tower = id => { const p = w.get(id); if (!p) return; if (flat) add(nearest(p.x, p.z, 0, 0, k => k < N)); else for (const k of h.doorsteps(p)) { add(k); if (seen.has(k)) doors.set(k, id); } };
-    if (O.kind === 'gate') { let n = gateNo(O.id); n = n && nav.doors[n - 1].bridge || n; /* the drawbridge in front of it first */ if (n) for (let k = 0; k < N; k++) if (nav.shut[k] === n) add(k + N); }
+    const tower = id => { const p = w.get(id); if (!p) return; if (flat) add(nearest(p.x, p.z, 0, 0, k => k < N)); else for (const k of h.doorsteps(p, O.s)) { add(k); if (seen.has(k)) doors.set(k, id); } };
+    if (O.kind === 'gate') { let n = gateNo(O.id); n = n && nav.doors[n - 1].bridge || n; /* the drawbridge in front of it first */ if (n) for (let k = 0; k < 2 * N; k++) if (bar(k) === n) add(k); }
     else if (O.kind === 'hit') { for (const q of O.prey) if (!q.dead) { const t = towerOf(q); t ? tower(t) : add(squareOf(q)); } if (O.e && !O.e.on && !O.e.dead) add(O.e.k); }
     else if (O.on) tower(O.on);
     else if (O.y === undefined) { const c = new Set([...O.men].map(m => nav.comp[squareOf(m)])), k = nearest(O.x, O.z, 0, 0, k => k < N && c.has(nav.comp[k])); add(k >= 0 && Math.hypot(cx(k) - O.x, cz(k) - O.z) < 6 ? k : nearest(O.x, O.z, 0, 0, k => k < N)); }
@@ -49,7 +49,7 @@ export function createOrders(A, war, h) {
       let left = [...O.men].filter(m => m.low === flat && !!m.claws === claws); if (!left.length) continue; const { goals, doors } = aims(O, flat), c = O.kind === 'hit' ? O.prey.find(q => !q.dead) || O.e : O.kind === 'gate' ? nav.doors[gateNo(O.id) - 1] : O; if (!c) continue;
       if (goals.length) { const f = way(O, goals, flat, claws), ok = left.filter(m => reach(f, m) < Infinity); if (ok.length) { const g = goals.length > 1 && placed(O) ? goals.reduce((a, k) => Math.hypot(cx(k) - ok[0].x, cz(k) - ok[0].z) < Math.hypot(cx(a) - ok[0].x, cz(a) - ok[0].z) ? k : a) : goals[0]; part(O, ok, flat, claws, f, g, doors, false); left = left.filter(m => !ok.includes(m)); } }
       for (let n = 0; left.length && n < 4; n++) { // no way there: as close as they can
-        const m = left[0], k0 = towerOf(m) ? exit(m, way(O, h.doorsteps(w.get(towerOf(m))), flat, claws)) : squareOf(m); if (k0 < 0) { left.shift(); continue; } const near = way(O, k0, flat, claws), k = nearest(c.x, c.z, c.y ?? 0, c.y === undefined ? 0 : .6, q => near.dist[q] < Infinity && !(q >= N && nav.shut[q - N])); if (k < 0) { left.shift(); continue; }
+        const m = left[0], k0 = towerOf(m) ? exit(m, way(O, h.doorsteps(w.get(towerOf(m)), m.s), flat, claws)) : squareOf(m); if (k0 < 0) { left.shift(); continue; } const near = way(O, k0, flat, claws), k = nearest(c.x, c.z, c.y ?? 0, c.y === undefined ? 0 : .6, q => near.dist[q] < Infinity && !(q >= N && nav.shut[q - N])); if (k < 0) { left.shift(); continue; }
         const f = way(O, k, flat, claws), g = left.filter(q => reach(f, q) < Infinity); if (!g.length) { left.shift(); continue; } part(O, g, flat, claws, f, k, new Map(), true); left = left.filter(q => !g.includes(q));
       }
     }
@@ -76,7 +76,7 @@ export function createOrders(A, war, h) {
   function pass(m, P) {
     if (m.s !== war.holder) return 0; for (let n = 0; n < nav.doors.length; n++) {
       const d = nav.doors[n], x = m.x - d.x, z = m.z - d.z; if (follows(n) || Math.abs(x) > 3 + d.long || Math.abs(z) > 3 + d.long || Math.abs(m.y - d.y) > 2) continue; let on = inGate(d, m.x, m.z);
-      for (let k = m.k, i = 0; !on && !m.came && k >= 0 && i < 14; i++, k = P.f.next[k]) on = k >= N && nav.key[nav.shut[k - N]] === n + 1; if (!on) continue; ask.set(d.id, war.t); return w.get(d.id)?.op ? n + 1 : 0;
+      for (let k = m.k, i = 0; !on && !m.came && k >= 0 && i < 14; i++, k = P.f.next[k]) on = nav.key[bar(k)] === n + 1; if (!on) continue; ask.set(d.id, war.t); return w.get(d.id)?.op ? n + 1 : 0;
     } return 0;
   }
   function claim(m, P) { for (const r of P.rows) { let b = null, d = 1e9; for (const p of r) if (!p.by || p.by.dead) { const e = (p.x - m.x) ** 2 + (p.z - m.z) ** 2; if (e < d) { d = e; b = p; } } if (b) { b.by = m; m.spot = b; return true; } } return false; }

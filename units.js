@@ -40,9 +40,10 @@ export const MEN = [
   { n: 'Horn blower', aid: 'horn', hp: 95, reach: 1, hurt: [14, 24], cool: [1.3, 2], block: .1, arm: [0, 0], pace: 1.05, door: 0 },
   { n: 'War boar', charge: 'boar', low: 1, hp: 150, reach: .95, hurt: [22, 38], cool: [1, 1.5], block: 0, arm: [.1, .1], pace: 1.75, door: 0, tall: .7, push: 3, gait: .05, jab: .1 },
   { n: 'Mason', aid: 'mason', hp: 85, reach: .95, hurt: [15, 25], cool: [1.3, 2], block: 0, arm: [0, .05], pace: 1.05, door: 0 },   // mends gates, walls and towers (mason.js)
+  { n: 'Shield bearer', pavise: 1, hp: 130, reach: .95, hurt: [14, 24], cool: [1.5, 2.2], block: .55, arm: [.1, .3], pace: .95, door: 4, push: 2.5 },   // keeps arrows off those behind him (cover.js)
 ];
 /* "100 at once", from the front rank to the back: [kind, how many of a hundred]. */
-export const HOST = [[3, 10], [5, 18], [20, 12], [0, 20], [22, 2], [1, 24], [4, 14]], ORCS = [[7, 22], [6, 58], [24, 20]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [28, 12], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]];
+export const HOST = [[3, 10], [5, 16], [20, 12], [0, 16], [32, 6], [22, 2], [1, 24], [4, 14]], ORCS = [[7, 22], [6, 58], [24, 20]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [28, 12], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]];
 /* Druids. near: how far his healing reaches, heal: health a second for each man there (four times that for a giant); two druids do not
    heal the same man twice as fast. Mist: he calls it up when at least `foes` enemy shooters can reach him and `friends` of his own stand
    close by. It lies `r` wide around him for `last` seconds, then he needs `rest`. An enemy shot at anyone in it goes wide by `wide`
@@ -79,8 +80,21 @@ export const LIFT = { hp: 1400, ropes: 3 };
    torch: how long defenders need at the gangway, with no enemy there, to set it on fire (seconds for one man, twice as fast with two or more). */
 export const TOWER = { rush: [2.5, .45], slam: [60, 120, 1.15], torch: [20, 9], hp: 320, cover: .8, off: 1.95, out: 1.35, most: 1.05, logs: 1.8, far: 70 };
 
+/* Big shields. stop: share of the arrows that they stop for who stands behind them (bolts a little less), wide: how far that reaches to each side, back: and behind them, high: how high they are
+   (steep arrows come down closer behind them). far: how far a shield bearer walks to an archer without cover, look: how far he looks for enemies. */
+export const PAVISE = { stop: .7, wide: .72, back: 2.1, high: 1.15, far: 16, look: 34 };
+/* The same for a shield wall on wheels. */
+export const SCREEN = { stop: .88, wide: 1.85, back: 3.4, high: 3 };
 /* Sharpened stakes. hurt: what they do to somebody who rides or runs into them (everyone in RUSH), pace: how fast men get through, detour: how much cost those who run people down and siege engines put on each square of them.
    blind: how often a rider only sees them when it is too late, snap: how often a piece breaks when somebody runs into it. */
+/* A tower outside the walls with a high bridge. door: blows before the door at its foot gives (a gate takes 900), raid: how many attackers go for it: so many, this many more for each man in it, and at most,
+   part: never more than this share of those who fight hand to hand. cut: seconds of work for one man to cut the bridge, axes: how many do it, far: from how far away they come. */
+export const OUTER = { door: 400, raid: [6, 2, 18], part: .35, cut: 14, axes: 3, far: 22 };
+/* A back door through a wall. hp: how much it takes (a gate takes 900), wide: half the way through, toll: how much longer the way through it counts, so that most attackers still go for the gate. */
+export const POSTERN = { hp: 330, wide: .62, toll: 12 };
+/* Hidden pits. rider, big, man: how much the fall hurts, foot: how often a man on foot breaks through, hold, long, cart: seconds until a man or rider, a troll, a siege engine is out again,
+   pace: how fast men get through an open one. */
+export const PIT = { rider: [95, 165], big: [170, 260], man: [30, 65], foot: .2, hold: [2.5, 4], long: [4, 6], cart: 9, pace: .4 };
 export const STAKES = { hurt: [75, 125], pace: .4, detour: 60, blind: .45, snap: .3 };
 /* A ram: damage to a gate per blow, and how much of the arrows its roof keeps off the crew. A gate takes 900, a timber one 540. */
 /* Masons. brace: how much of every blow on a gate each of them takes away while he works behind it, gate: how much of it he mends in a second (it has 900), wall: the same for a wall or a tower (a boulder does 0.16 to 0.42),

@@ -48,7 +48,7 @@ export function createArmy(w) {
       // turn(a) * lean forward(p) * rock(r)
       a[o] = ca * cr + sa * sp * sr; a[o + 1] = cp * sr; a[o + 2] = -sa * cr + ca * sp * sr; a[o + 3] = 0;
       a[o + 4] = -ca * sr + sa * sp * cr; a[o + 5] = cp * cr; a[o + 6] = sa * sr + ca * sp * cr; a[o + 7] = 0;
-      a[o + 8] = sa * cp; a[o + 9] = -sp; a[o + 10] = ca * cp; a[o + 11] = 0; a[o + 12] = m.x + sa * f; a[o + 13] = m.y + up; a[o + 14] = m.z + ca * f; a[o + 15] = 1;
+      a[o + 8] = sa * cp; a[o + 9] = -sp; a[o + 10] = ca * cp; a[o + 11] = 0; a[o + 12] = m.x + sa * f; a[o + 13] = m.y + up - (m.dip || 0); a[o + 14] = m.z + ca * f; a[o + 15] = 1;
     }
     // the fallen: knocked over flat, and gone after a while
     for (const f of war.fallen) { const i = f.s * TN + f.t, k = f.u * f.u * f.spin, sink = Math.max(0, f.life - 13.5) * .3; axis.set(Math.cos(f.d), 0, -Math.sin(f.d)); base.makeRotationY(f.a); lying.makeRotationFromQuaternion(tilt.setFromAxisAngle(axis, k)).multiply(base).setPosition(f.x, f.y + .16 * (MEN[f.t].tall || 1) * Math.sin(Math.min(1.57, k)) - sink * (MEN[f.t].tall || 1), f.z).toArray(arr[i], at[i]++ * 16); }
@@ -110,7 +110,7 @@ export function createArmy(w) {
     let k = under(p.x, p.z, p.y); if (k < 0) { k = nearest(p.x, p.z, p.y, 1); if (k < 0 || Math.hypot(cx(k) - p.x, cz(k) - p.z) > .7 || Math.abs(nav.y[k] - p.y) > 1) return null; p = { ...p, x: cx(k), z: cz(k) }; }
     if ((flat && !low(k)) || (b && !fits(p.x, p.z, nav.y[k], b))) return null; if (taken(p.x, p.z, nav.y[k], .48 + b)) return null; return make({ ...p, y: yAt(k, p.x, p.z) });
   }
-  /* Adds a siege engine with its crew: p.kind 0 ladder, 1 ram, 2 catapult, 3 fire catapult, 4 scorpion, 5 small catapult. */
+  /* Adds a siege engine with its crew: p.kind 0 ladder, 1 ram, 2 catapult, 3 fire catapult, 4 scorpion, 5 small catapult, 6 hot oil, 7 siege tower, 8 rolling shield. */
   function engine(p) { ready(); return eng.add(p); }
   /* Free places in ranks around a square. dir: the way they face. */
   function places(goal, n, f, dx, dz, skip, big = 0) {
@@ -287,7 +287,7 @@ export function createArmy(w) {
   // in a saved map 10-19 are siege engines, so soldiers from the tenth kind on are saved as 20 and up
   const code = t => t < 10 ? t : t + 10, kindOf = c => c >= 20 ? c - 10 : c;
   const save = () => [...men.filter(m => !m.e).map(m => m.on ? [m.s, code(m.t), r2(m.x), r2(m.y), r2(m.z), r2(m.a), m.on, r2(m.dy)] : [m.s, code(m.t), r2(m.x), r2(m.y), r2(m.z), r2(m.a)]), ...eng.save()];
-  const clean = l => (Array.isArray(l) ? l : []).filter(q => Array.isArray(q) && q.length >= 6 && q.every(Number.isFinite) && inside(q[2], q[4])).slice(0, 5000).map(q => q[1] >= 10 && q[1] < 20 ? [q[0] ? 1 : 0, Math.min(17, q[1] | 0), ...q.slice(2, 6), Math.min(6, Math.max(0, q[6] | 0)), ...(q.length > 8 ? [q[7] | 0, q[8]] : [])] : [q[0] ? 1 : 0, code(Math.max(0, Math.min(MEN.length - 1, kindOf(q[1] | 0)))), ...q.slice(2)]);
+  const clean = l => (Array.isArray(l) ? l : []).filter(q => Array.isArray(q) && q.length >= 6 && q.every(Number.isFinite) && inside(q[2], q[4])).slice(0, 5000).map(q => q[1] >= 10 && q[1] < 20 ? [q[0] ? 1 : 0, Math.min(18, q[1] | 0), ...q.slice(2, 6), Math.min(6, Math.max(0, q[6] | 0)), ...(q.length > 8 ? [q[7] | 0, q[8]] : [])] : [q[0] ? 1 : 0, code(Math.max(0, Math.min(MEN.length - 1, kindOf(q[1] | 0)))), ...q.slice(2)]);
   function load(l) { war.reset(); eng.clear(); men = []; orders[0] = orders[1] = null; stale = true; if (l.length) { ready(); for (const [s, t, x, y, z, a, on, dy, h] of l) t >= 10 && t < 20 ? eng.add({ s, kind: t - 10, x, y, z, a, crew: on, on: dy, dy: h, force: 1 }) : make({ s, t: kindOf(t), x, y, z, a, on, dy }); } live = true; still = false; setStill(true); draw(); w.shadows(); }
   /* Takes soldiers, or whole engines with their crew, off the table. */
   function drop(list) { const gone = new Set(list); for (const q of list) { const e = q.crew ? q : q.e; if (e) { e.crew.forEach(m => gone.add(m)); eng.drop(e); } } men = men.filter(m => !gone.has(m)); for (const O of orders) if (O) { for (const o of O.routes) o.men = o.men.filter(m => !gone.has(m)); O.routes = O.routes.filter(o => o.men.length); } orders.forEach((O, s) => { if (O && !O.routes.length) { orders[s] = null; flags[s].visible = false; } }); draw(); w.shadows(); }

@@ -2,7 +2,7 @@
 // place (a wall walk, a tower, a window), men who are cut off run to the others, and men on the far side, where no enemy comes, go in.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers.
 import { MEN, GUARD } from './units.js';
-import { N, W, D, nav, WALK, HUT, GATE, cx, cz, field, nearest, inGate, follows } from './paths.js';
+import { N, W, D, nav, WALK, HUT, GATE, cx, cz, field, nearest, inGate, follows, bar } from './paths.js';
 import { HX, HZ, SIZE } from './parts.js';
 import { WORTH } from './ride.js';
 
@@ -18,7 +18,7 @@ export function createGuard(A, war, h) {
   // ---------- places for archers ----------
   /* Every place in the castle an archer could stand: x y z, k: the squares from which he gets there, on dy a: on a tower, win: at a window, v: how good it is now. */
   function survey() {
-    spots = []; turn = 0; for (let k = 0; k < N; k++) outer[k] = nav.pace[k] > 0 && !h.within(k) ? 5 : 0; const mid = war.refuge(war.holder), c = mid ? nearest(mid.x, mid.z, mid.y ?? 0, 1, k => k < N && h.within(k)) : -1; heart = c < 0 ? null : { k: c, x: cx(c), z: cz(c), comp: nav.comp[c] }; const seen = new Set(); for (let g = 0; g < N; g++) { const k = g + N, kd = nav.kind[g]; if (!(nav.pace[k] > 0) || !(kd === WALK || (kd === HUT && h.within(k)))) continue; const key = Math.floor(cx(k) / 1.1) + ' ' + Math.floor(cz(k) / 1.1) + ' ' + Math.round(nav.y[k]); if (seen.has(key)) continue; seen.add(key); spots.push({ x: cx(k), y: nav.y[k], z: cz(k), k: [k], v: 0 }); }
+    spots = []; turn = 0; for (let k = 0; k < N; k++) outer[k] = nav.pace[k] > 0 && !h.within(k) ? 5 : 0; const mid = war.refuge(war.holder), c = mid ? nearest(mid.x, mid.z, mid.y ?? 0, 1, k => k < N && h.within(k)) : -1; heart = c < 0 ? null : { k: c, x: cx(c), z: cz(c), comp: nav.comp[c] }; const seen = new Set(); for (let g = 0; g < N; g++) { const k = g + N, kd = nav.kind[g]; if (!(nav.pace[k] > 0) || !((kd === WALK && !nav.high[g]) || (kd === HUT && h.within(k)))) continue; const key = Math.floor(cx(k) / 1.1) + ' ' + Math.floor(cz(k) / 1.1) + ' ' + Math.round(nav.y[k]); if (seen.has(key)) continue; seen.add(key); spots.push({ x: cx(k), y: nav.y[k], z: cz(k), k: [k], v: 0 }); }
     for (const p of w.objs) {
       const win = w.posts(p).filter(q => !q.no), top = w.STACK[p.t] && !w.covered(p) && p.t !== 'roof' && p.t !== 'ruin'; if (!win.length && !top) continue; const all = doorsOf(p.id).filter(k => h.within(k) || (k >= N && nav.kind[k - N] === WALK)); if (!all.length) continue;
       const by = new Map(); for (const k of all) { const c = nav.comp[k], b = by.get(c); if (b === undefined || Math.hypot(cx(k) - p.x, cz(k) - p.z) < Math.hypot(cx(b) - p.x, cz(b) - p.z)) by.set(c, k); } const k = [...by.values()], y = w.footY(p);
@@ -102,7 +102,7 @@ export function createGuard(A, war, h) {
   /* A shut gate in his way: 0 if there is none, else its number, minus if it stays shut because too many enemies are in front of it. */
   function gateFor(m, f) {
     for (let n = 0; n < nav.doors.length; n++) {
-      const d = nav.doors[n], x = m.x - d.x, z = m.z - d.z; if (follows(n) || Math.abs(x) > 5 + d.long || Math.abs(z) > 5 + d.long || Math.abs(m.y - d.y) > 2) continue; const inn = inGate(d, m.x, m.z); let on = inn; for (let k = m.k, i = 0; !on && k >= 0 && i < 20; i++, k = f.next[k]) on = k >= N && nav.key[nav.shut[k - N]] === n + 1; if (!on) continue;
+      const d = nav.doors[n], x = m.x - d.x, z = m.z - d.z; if (follows(n) || Math.abs(x) > 5 + d.long || Math.abs(z) > 5 + d.long || Math.abs(m.y - d.y) > 2) continue; const inn = inGate(d, m.x, m.z); let on = inn; for (let k = m.k, i = 0; !on && k >= 0 && i < 20; i++, k = f.next[k]) on = nav.key[bar(k)] === n + 1; if (!on) continue;
       if (!inn) { let a = 0, b = 0; for (const q of h.live[1 - m.s]) if (Math.hypot(q.x - d.ox, q.z - d.oz) < 4 && Math.abs(q.y - d.y) < 2 && q.k >= 0 && !h.within(q.k)) a += WORTH[q.t]; for (const q of h.live[m.s]) if (Math.hypot(q.x - d.ox, q.z - d.oz) < 6 && Math.abs(q.y - d.y) < 2) b += WORTH[q.t]; if (a > Math.max(1, b * .8)) return -n - 1; }
       lastAsk.set(d.id, war.t); return n + 1;
     } return 0;

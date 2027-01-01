@@ -2,7 +2,7 @@
 // shoot back, the others wait out of range, and if there is no ladder, ram or gate to go for they make ladders themselves.
 import { MEN, MAKE } from './units.js';
 import { grid, cellAt } from './land.js';
-import { N, W, D, nav, WALK, cx, cz, field } from './paths.js';
+import { N, W, D, nav, WALK, cx, cz, field, bar } from './paths.js';
 
 const range = q => MEN[q.t].shot?.range || 0, lift = h => Math.max(-4, Math.min(7, h * .9)) /* shooting down reaches farther */, high = q => (!!q.on && (!q.post || q.dy > 1.2)) || (q.k >= N && nav.kind[q.k - N] === WALK);
 
@@ -41,7 +41,7 @@ export function createSiege(A, war, h) {
   const rammed = d => A.eng.list.find(e => e.kind === 1 && e.door?.id === d.id && e.crew.length && ['go', 'line', 'ram'].includes(e.st));
   /* One who breaks gates by himself (a troll). If a ram comes to the same gate he makes room and goes on beside it; only two fit there, the others wait behind the ram. */
   function smash(m, f, dt, i) {
-    let d = null; for (let k = m.k, n = 0; n < 16 && k >= 0 && !d; n++) { k = f.next[k]; if (k >= N && nav.shut[k - N]) d = nav.doors[nav.shut[k - N] - 1]; } const e = d && rammed(d); if (!e || e.s !== m.s) { m.wing = null; return batter(m, f, dt, 4) || follow(m, f, dt, i); }
+    let d = null; for (let k = m.k, n = 0; n < 16 && k >= 0 && !d; n++) { k = f.next[k]; if (k >= 0 && bar(k)) d = nav.doors[bar(k) - 1]; } const e = d && rammed(d); if (!e || e.s !== m.s) { m.wing = null; return batter(m, f, dt, 4) || follow(m, f, dt, i); }
     if (m.wing?.id !== d.id || (m.wing.n > 1 && (A.ticks + i) % 40 === 0)) { const used = new Set(); for (const q of live[m.s]) if (q !== m && !q.dead && q.wing?.id === d.id) used.add(q.wing.n); const c = Math.cos(e.door.a), s = Math.sin(e.door.a), own = (m.x - d.x) * c - (m.z - d.z) * s > 0 ? 1 : 0; let n = own; if (used.has(n)) n = 1 - own; if (used.has(n)) for (n = 2; used.has(n); n++); m.wing = { id: d.id, n }; }
     const n = m.wing.n, a = e.door.a, out = n < 2 ? 1.3 : 4.6 + (n >> 1) * .9, side = (n & 1 ? 1 : -1) * (n < 2 ? 1.5 : .9), X = d.x - Math.sin(a) * out + Math.cos(a) * side, Z = d.z - Math.cos(a) * out - Math.sin(a) * side, l = Math.hypot(X - m.x, Z - m.z);
     if (n < 2 && Math.hypot(d.x - m.x, d.z - m.z) < 2.5 && (l < .7 || m.stuck > .5)) { stand(m, Math.atan2(d.x - m.x, d.z - m.z), dt); if (m.cool <= 0) { m.cool = MEN[m.t].cool[0] + Math.random() * (MEN[m.t].cool[1] - MEN[m.t].cool[0]); m.lunge = 1; h.door(d.id, MEN[m.t].door, d.x, d.z, m.a); A.w.jolt(.02); } return; }
