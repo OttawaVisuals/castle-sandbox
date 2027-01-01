@@ -10,7 +10,7 @@ const R = (a, b) => a + (b - a) * Math.random(), apart = (a, b) => Math.hypot(a.
 export function createDruids(A, war, h) {
   const { w } = A, mists = [], free = [], mx = new THREE.Matrix4(), pos = new THREE.Vector3(), rot = new THREE.Quaternion(), siz = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); let slow = 0, told = [0, 0];
   /* mists: { m the druid (it drifts after him), s side, x y z, t age, fade, mesh, discs } */
-  const helpers = s => h.live[s].filter(m => MEN[m.t].aid && !m.dead && !m.up && !m.hop);
+  const helpers = s => h.live[s].filter(m => MEN[m.t].aid === 1 && !m.dead && !m.up && !m.hop);
   /* Is he hidden from the other side? */
   const hidden = q => mists.length > 0 && mists.some(f => f.s === q.s && f.t > 1 && f.t < DRUID.last && Math.abs(f.y - q.y) < 4 && apart(f, q) < DRUID.r);
 

@@ -6,7 +6,7 @@ import { N, W, D, nav, cx, cz, field, nearest } from './paths.js';
 import { ENAMES } from './engines.js';
 
 /* FIRST: soldiers in the first wave (small, medium, large). GROW: how much of that each later wave adds. */
-export const FIRST = [30, 55, 100], GROW = .3, MOST = 300;
+export const FIRST = [25, 46, 84], GROW = .38, MOST = 300;
 const cap = (v, top) => Math.min(top, Math.max(0, Math.floor(v)));
 /* The same wave of the same map is always the same. */
 function dice(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -15,13 +15,13 @@ function dice(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0;
    big: the same for those who need room, engines: kinds as in engines.js. */
 export function compose(n, style, level, has) {
   const size = Math.min(MOST, Math.round(FIRST[level] * (1 + GROW * (n - 1)))), hard = Math.min(1.4, (n - 1) / 8), late = n + level; let mix, big = [], k = 1;
-  if (style === 1) { if (n % 3 === 0) { mix = [[11, 35], [10, 30], [9, 35]]; k = .7; } else { mix = [[7, 15 + 25 * hard], [6, 85 - 25 * hard]]; big = [[8, cap(late / 2, 8)]]; } }
-  else if (style === 2) { mix = [[13, 32], [12, 36], [14, 28], [15, 4]]; if (n % 2 === 0) mix.push([18, 16]); big = [[17, cap((late - 1) / 3, 5)], [16, cap((late - 1) / 2, 5)]]; }
-  else mix = [[3, 5 + 16 * hard], [5, 20], [0, 35 - 12 * hard], [1, 28 - 6 * hard], [4, 12]];
+  if (style === 1) { if (n % 3 === 0) { mix = [[11, 35], [10, 29], [26, 1.6], [9, 34]]; k = .7; } else { mix = [[7, 13 + 23 * hard], [6, 60 - 23 * hard], [27, has.walls && n > 3 ? 4 : 0], [23, n > 1 ? 16 : 0], [24, 14]]; big = [[8, cap(late / 2, 8)], [25, n % 2 ? 0 : cap(late / 1.5, 10)]]; } }
+  else if (style === 2) { mix = [[13, 31], [12, 34], [29, n > 1 ? 1.6 : 0], [14, 20], [28, 11], [15, 3]]; if (n % 2 === 0) mix.push([18, 16]); else if (n > 2) mix.unshift([30, 12]); big = [[17, cap((late - 1) / 3, 5)], [16, cap((late - 1) / 2, 5)]]; }
+  else { mix = [[3, 5 + 15 * hard], [5, 18], [20, 6 + 4 * hard], [21, has.walls && n > 2 ? 6 : 0], [0, 28 - 12 * hard], [22, n > 1 ? 1.4 : 0], [1, 27 - 6 * hard], [4, 11]]; big = [[19, n > 1 ? cap(late * .8, 12) : 0]]; }
   const all = mix.reduce((a, [, v]) => a + v, 0), men = mix.map(([t, v]) => [t, Math.round(size * k * v / all)]).filter(q => q[1]), engines = [];
   if (has.gates) for (let i = 0; i < (n > 5 ? 2 : 1); i++) engines.push(1);
   if (has.walls) { for (let i = 0; i < Math.min(6, 1 + Math.floor(size / 45)); i++) engines.push(0); const c = cap(late / 2, 4); for (let i = 0; i < c; i++) engines.push(i === 1 && n > 2 && has.burns ? 3 : 2); }
-  return { n, men, big: big.filter(q => q[1]), engines, who: style === 1 ? n % 3 ? 'orcs' : 'elves and dwarves' : style === 2 ? n % 2 ? 'a warband' : 'a warband with wolves' : 'knights and foot soldiers' };
+  return { n, men, big: big.filter(q => q[1]), engines, who: style === 1 ? n % 3 ? n > 1 ? 'orcs and goblins' : 'orcs' : 'elves and dwarves' : style === 2 ? n % 2 ? n > 2 ? 'a warband with boars' : 'a warband' : 'a warband with wolves' : 'knights and foot soldiers' };
 }
 export const many = n => n.replace(/f$/, 've').replace(/man$/, 'men').replace(/men$|$/, v => v || 's').toLowerCase();
 const CREW = [4, 6, 3, 3];   // who carries a ladder, pushes a ram, works a catapult

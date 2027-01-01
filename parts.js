@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as elf from './elven.js';
 import * as celt from './celt.js';
+import * as more from './more.js';
 
 // ---------- small helpers ----------
 let seed = 7;
@@ -405,7 +406,7 @@ function ruin(cls, m, root) {
 /* A toy soldier on a round base, about 1 high, looking along +z. side: 0 red, 1 blue. type: 0 spearman, 1 archer, 2 crew of a siege engine,
    3 knight, 4 crossbowman, 5 swordsman (the numbers are in units.js). */
 function soldier(side, type) {
-  if (type > 11) return celt.folk(side ? BLUE : RED, type); if (type > 5) return folk(side, type);
+  if (type > 18) return more.folk(side ? BLUE : RED, type); if (type > 11) return celt.folk(side ? BLUE : RED, type); if (type > 5) return folk(side, type);
   const c = side ? BLUE : RED, met = 0xa9abad, g = THREE, P = (geo, col, x, y, z, ry, rx, rz) => put('paint', geo, x, y, z, { c: col, ry, rx, rz });
   P(new g.CylinderGeometry(.27, .3, .08, 10), 0x2f2a20, 0, .04, 0); for (const k of [-1, 1]) P(new g.BoxGeometry(.1, .32, .12), 0x4a3b2c, k * .08, .23, -k * .03);
   P(new g.CylinderGeometry(.14, .19, .4, 8), c, 0, .55, 0); P(new g.CylinderGeometry(.168, .168, .05, 8, 1, true), 0x3d2c1d, 0, .5, 0); P(new g.SphereGeometry(.095, 7, 5), 0xc79a77, 0, .84, 0);

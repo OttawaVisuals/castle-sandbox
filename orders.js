@@ -23,7 +23,7 @@ export function createOrders(A, war, h) {
   function reach(f, m) { if (towerOf(m)) { const k = exit(m, f); return k < 0 ? Infinity : f.dist[k]; } const k = squareOf(m); return k < 0 ? Infinity : f.dist[k]; }
   const gateNo = id => nav.doors.findIndex(d => d.id === id) + 1;
   /* The holder's own gates open for men with an order; for the others a shut gate is a wall. */
-  const way = (O, goals, flat) => field(goals, 1e9, flat ? A.eng.wide() : null, { side: O.s, low: flat, door: O.s === war.holder ? 8 : 0 });
+  const way = (O, goals, flat, claws) => field(goals, 1e9, flat ? A.eng.wide() : null, { side: O.s, low: flat, claws, door: O.s === war.holder ? 8 : 0 });
   function aims(O, flat) {
     const goals = [], doors = new Map(), seen = new Set(), add = k => { if (k >= 0 && nav.pace[k] > 0 && !seen.has(k) && (!flat || low(k))) { seen.add(k); goals.push(k); } };
     const tower = id => { const p = w.get(id); if (!p) return; if (flat) add(nearest(p.x, p.z, 0, 0, k => k < N)); else for (const k of h.doorsteps(p)) { add(k); if (seen.has(k)) doors.set(k, id); } };
@@ -34,8 +34,8 @@ export function createOrders(A, war, h) {
     else add(nearest(O.x, O.z, O.y, 1.2, flat ? low : null));
     return { goals, doors };
   }
-  function part(O, men, flat, f, goal, doors, partial) {
-    const P = { o: O, f, goal, flat, partial, doors, rows: [], near: 0, face: 0 }; O.parts.push(P); for (const m of men) { unspot(m); m.ord = P; } if (!placed(O)) return;
+  function part(O, men, flat, claws, f, goal, doors, partial) {
+    const P = { o: O, f, goal, flat, claws, partial, doors, rows: [], near: 0, face: 0 }; O.parts.push(P); for (const m of men) { unspot(m); m.ord = P; } if (!placed(O)) return;
     // they line up facing the way they came, or outwards on a wall
     const big = men.reduce((n, m) => Math.max(n, m.big), 0), l = men.filter(m => squareOf(m) >= 0 && !towerOf(m)).sort((a, b) => reach(f, a) - reach(f, b)), mid = l[l.length >> 1] || men[0]; let b = squareOf(mid), px = mid.x, pz = mid.z; if (b >= 0) while (f.dist[b] > 7 && f.next[b] >= 0) { b = f.next[b]; px = cx(b); pz = cz(b); }
     let dx = cx(goal) - px, dz = cz(goal) - pz; const d = Math.hypot(dx, dz); if (d < .3) { dx = Math.sin(mid.a); dz = Math.cos(mid.a); } else { dx /= d; dz /= d; } P.face = O.out !== undefined && goal >= N && !partial ? O.out : Math.atan2(dx, dz);
@@ -44,13 +44,13 @@ export function createOrders(A, war, h) {
   function plan(O) {
     O.redo = 0; O.due = war.t + 1.2; for (const m of O.men) if (m.dead) O.men.delete(m); if (!O.men.size) return;
     // the map changed, but they can still get there: same places, new route
-    if (placed(O) && O.parts.length && O.parts.every(P => !P.partial && nav.pace[P.goal] > 0)) { const f = O.parts.map(P => way(O, P.doors.size ? [...P.doors.keys()].filter(k => nav.pace[k] > 0) : P.goal, P.flat)); if ([...O.men].every(m => reach(f[O.parts.indexOf(m.ord)], m) < Infinity)) { O.parts.forEach((P, i) => { P.f = f[i]; }); return; } }
-    O.parts = []; for (const flat of [false, true]) {
-      let left = [...O.men].filter(m => m.low === flat); if (!left.length) continue; const { goals, doors } = aims(O, flat), c = O.kind === 'hit' ? O.prey.find(q => !q.dead) || O.e : O.kind === 'gate' ? nav.doors[gateNo(O.id) - 1] : O; if (!c) continue;
-      if (goals.length) { const f = way(O, goals, flat), ok = left.filter(m => reach(f, m) < Infinity); if (ok.length) { const g = goals.length > 1 && placed(O) ? goals.reduce((a, k) => Math.hypot(cx(k) - ok[0].x, cz(k) - ok[0].z) < Math.hypot(cx(a) - ok[0].x, cz(a) - ok[0].z) ? k : a) : goals[0]; part(O, ok, flat, f, g, doors, false); left = left.filter(m => !ok.includes(m)); } }
+    if (placed(O) && O.parts.length && O.parts.every(P => !P.partial && nav.pace[P.goal] > 0)) { const f = O.parts.map(P => way(O, P.doors.size ? [...P.doors.keys()].filter(k => nav.pace[k] > 0) : P.goal, P.flat, P.claws)); if ([...O.men].every(m => reach(f[O.parts.indexOf(m.ord)], m) < Infinity)) { O.parts.forEach((P, i) => { P.f = f[i]; }); return; } }
+    O.parts = []; for (const [flat, claws] of [[false, false], [true, false], [false, true]]) {
+      let left = [...O.men].filter(m => m.low === flat && !!m.claws === claws); if (!left.length) continue; const { goals, doors } = aims(O, flat), c = O.kind === 'hit' ? O.prey.find(q => !q.dead) || O.e : O.kind === 'gate' ? nav.doors[gateNo(O.id) - 1] : O; if (!c) continue;
+      if (goals.length) { const f = way(O, goals, flat, claws), ok = left.filter(m => reach(f, m) < Infinity); if (ok.length) { const g = goals.length > 1 && placed(O) ? goals.reduce((a, k) => Math.hypot(cx(k) - ok[0].x, cz(k) - ok[0].z) < Math.hypot(cx(a) - ok[0].x, cz(a) - ok[0].z) ? k : a) : goals[0]; part(O, ok, flat, claws, f, g, doors, false); left = left.filter(m => !ok.includes(m)); } }
       for (let n = 0; left.length && n < 4; n++) { // no way there: as close as they can
-        const m = left[0], k0 = towerOf(m) ? exit(m, way(O, h.doorsteps(w.get(towerOf(m))), flat)) : squareOf(m); if (k0 < 0) { left.shift(); continue; } const near = way(O, k0, flat), k = nearest(c.x, c.z, c.y ?? 0, c.y === undefined ? 0 : .6, q => near.dist[q] < Infinity && !(q >= N && nav.shut[q - N])); if (k < 0) { left.shift(); continue; }
-        const f = way(O, k, flat), g = left.filter(q => reach(f, q) < Infinity); if (!g.length) { left.shift(); continue; } part(O, g, flat, f, k, new Map(), true); left = left.filter(q => !g.includes(q));
+        const m = left[0], k0 = towerOf(m) ? exit(m, way(O, h.doorsteps(w.get(towerOf(m))), flat, claws)) : squareOf(m); if (k0 < 0) { left.shift(); continue; } const near = way(O, k0, flat, claws), k = nearest(c.x, c.z, c.y ?? 0, c.y === undefined ? 0 : .6, q => near.dist[q] < Infinity && !(q >= N && nav.shut[q - N])); if (k < 0) { left.shift(); continue; }
+        const f = way(O, k, flat, claws), g = left.filter(q => reach(f, q) < Infinity); if (!g.length) { left.shift(); continue; } part(O, g, flat, claws, f, k, new Map(), true); left = left.filter(q => !g.includes(q));
       }
     }
     for (const m of O.men) if (m.ord?.o !== O || !O.parts.includes(m.ord)) { O.men.delete(m); m.ord = null; }
@@ -61,11 +61,11 @@ export function createOrders(A, war, h) {
   function release(men) { for (const m of men) { unspot(m); if (m.ord) { m.ord.o.men.delete(m); m.ord = null; } } }
   /* c: an order without its men, or { kind: 'free' }. Returns { men: how many heard it, short: how many cannot get there, no: what went wrong with engines }. */
   function give(all, c) {
-    const men = all.filter(m => !m.dead), foot = men.filter(m => !m.e), no = new Set(); let works = 0; if (!men.length) return null; war.stir();
+    const men = all.filter(m => !m.dead), on = men.filter(m => !m.e), dig = on.length ? h.dig.send(on, c) : [], foot = on.filter(m => !dig.includes(m)), no = new Set(); let works = 0; if (!men.length) return null; war.stir();
     for (const e of new Set(men.filter(m => m.e).map(m => m.e))) { const r = A.eng.order(e, c); if (r) no.add(r); else works++; }
-    release(foot); const O = { ...c, s: men[0].s, men: new Set(foot), parts: [], redo: 0, due: 0 };
+    release(on); const O = { ...c, s: men[0].s, men: new Set(foot), parts: [], redo: 0, due: 0 };
     if (foot.length && c.kind !== 'free' && !(c.kind === 'hit' && !c.prey.length && !c.e)) { const X = foot.reduce((n, m) => n + m.x / foot.length, 0), Z = foot.reduce((n, m) => n + m.z / foot.length, 0), m = foot.reduce((a, b) => Math.hypot(a.x - X, a.z - Z) < Math.hypot(b.x - X, b.z - Z) ? a : b); O.from ||= { x: m.x, y: m.y, z: m.z, ...(towerOf(m) && { on: towerOf(m) }) }; for (const m of foot) { m.join = null; m.out = 0; m.foe = m.shot = m.ch = null; m.round = false; m.stuck = 0; } plan(O); if (O.men.size) list.push(O); }
-    return { men: foot.length, works, no: [...no], short: O.parts.filter(P => P.partial).reduce((n, P) => n + [...O.men].filter(m => m.ord === P).length, 0) };
+    return { men: on.length, dig: dig.length, works, no: [...no], short: O.parts.filter(P => P.partial).reduce((n, P) => n + [...O.men].filter(m => m.ord === P).length, 0) };
   }
   /* Done: attackers go on by themselves, the castle's own men go back to where they stood. */
   function end(O) { const men = [...O.men].filter(m => !m.dead); release(men); list = list.filter(o => o !== O); if (men.length && O.s === war.holder) give(men, { kind: 'go', ...O.from }); }

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HX, HZ, mats, capture, soldier, marker, reseed } from './parts.js';
 import { inside, heightAt, grid, cellAt } from './land.js';
 import { N, nav, GATE, cx, cz, yAt, buildNav, buildTall, field, step, sees, nearest, under } from './paths.js';
-import { MEN, CHARIOT } from './units.js';
+import { MEN, RUSH, HORN } from './units.js';
 import { createEngines } from './engines.js';
 import { createWar } from './battle.js';
 
@@ -14,7 +14,7 @@ const GAP = .56, GX = .66, GZ = .74, SPEED = 1.8, HS = .6, HW = Math.ceil(2 * HX
 const R = (a, b) => a + (b - a) * Math.random(), turnTo = (a, b, k) => { let d = (b - a) % 6.28319; if (d > 3.14159) d -= 6.28319; else if (d < -3.14159) d += 6.28319; return Math.abs(d) < k ? b : a + Math.sign(d) * k; };
 
 export function createArmy(w) {
-  /* Soldier: s side, t type (units.js: 0 spearman, 1 archer, 2 crew, 3 knight, 4 crossbowman, 5 swordsman, 6 orc, 7 armoured orc, 8 troll, 9 elf archer, 10 elf swordsman, 11 dwarf, 12 painted warrior, 13 shield warrior, 14 javelin thrower, 15 druid, 16 chariot, 17 antlered giant, 18 wolf), big: how much wider than a man, low: stays on the ground, x y z, a heading, k square (paths.js; -1 on a tower), on + dy: the tower part he stands on,
+  /* Soldier: s side, t type (units.js: 0 spearman, 1 archer, 2 crew, 3 knight, 4 crossbowman, 5 swordsman, 6 orc, 7 armoured orc, 8 troll, 9 elf archer, 10 elf swordsman, 11 dwarf, 12 painted warrior, 13 shield warrior, 14 javelin thrower, 15 druid, 16 chariot, 17 antlered giant, 18 wolf, 19 to 30 see units.js), big: how much wider than a man, low: stays on the ground, x y z, a heading, k square (paths.js; -1 on a tower), on + dy: the tower part he stands on,
      hx hz ha: his place, go: walking, o: order, slot: his place in it, v: speed now, q: how much he squeezes past others,
      e: the engine he works on, hop: the ladder he is on, up: he is inside a tower, foe: who he is fighting, f: route in a battle */
   let men = [], stale = true, still = true, live = false, builtAt = -1e9, ticks = 0, lastSay = 0, lastSave = 0, shown = '';
@@ -57,7 +57,7 @@ export function createArmy(w) {
       const s = w.sun.position, h = Math.hypot(s.x, s.z), dx = -s.x / h, dz = -s.z / h, L = Math.min(2.6, h / s.y), a = streak.instanceMatrix.array;
       men.forEach((m, i) => {
         const o = i * 16; if (m.up) { a.fill(0, o, o + 16); return; } const x = m.x + dx * L, z = m.z + dz * L; let dy = m.k >= 0 && m.k < N && inside(x, z) ? heightAt(x, z) - m.y : 0; if (Math.abs(dy) > L * .7) dy = Math.sign(dy) * L * .7;
-        const z2 = m.big ? 2.6 : 1; a[o] = dz * .62 * z2; a[o + 1] = 0; a[o + 2] = -dx * .62 * z2; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = dx * L * z2; a[o + 9] = dy * z2; a[o + 10] = dz * L * z2; a[o + 11] = 0; a[o + 12] = m.x - dx * .18 * z2; a[o + 13] = m.y + .045; a[o + 14] = m.z - dz * .18 * z2; a[o + 15] = 1;
+        const z2 = 1 + m.big * 2.6; a[o] = dz * .62 * z2; a[o + 1] = 0; a[o + 2] = -dx * .62 * z2; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = 1; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = dx * L * z2; a[o + 9] = dy * z2; a[o + 10] = dz * L * z2; a[o + 11] = 0; a[o + 12] = m.x - dx * .18 * z2; a[o + 13] = m.y + .045; a[o + 14] = m.z - dz * .18 * z2; a[o + 15] = 1;
       });
       streak.count = men.length; streak.instanceMatrix.needsUpdate = true;
     }
@@ -94,7 +94,7 @@ export function createArmy(w) {
 
   // ---------- placing ----------
   const taken = (x, z, y, r = .5) => men.some(m => { const q = r + m.big; return Math.abs(m.x - x) < q && Math.abs(m.z - z) < q && Math.hypot(m.x - x, m.z - z) < q && Math.abs(m.y - y) < 1; }) || eng.covers(x, z, y);
-  function make(p) { const m = { s: p.s, t: p.t, x: p.x, y: p.y, z: p.z, a: p.a || 0, k: -1, on: p.on || 0, dy: p.dy || 0, hx: p.x, hz: p.z, ha: p.a || 0, go: false, o: null, slot: null, v: 0, ph: R(0, 6), amp: 0, sp: R(.92, 1.1) * MEN[p.t].pace, side: R(-1, 1), q: 0, fall: 0, ax: p.x, az: p.z, stuck: 0, tries: 0, best: 1e9, e: p.e || null, lunge: 0, cool: 0, big: MEN[p.t].big || 0, low: !!(MEN[p.t].big || MEN[p.t].low), wheels: MEN[p.t].charge ? CHARIOT.turn : 0, push: MEN[p.t].push || 1 }; if (m.e) m.k = m.e.k; else if (!m.on) settle(m); men.push(m); return m; }
+  function make(p) { const m = { s: p.s, t: p.t, x: p.x, y: p.y, z: p.z, a: p.a || 0, k: -1, on: p.on || 0, dy: p.dy || 0, hx: p.x, hz: p.z, ha: p.a || 0, go: false, o: null, slot: null, v: 0, ph: R(0, 6), amp: 0, sp: R(.92, 1.1) * MEN[p.t].pace, side: R(-1, 1), q: 0, fall: 0, ax: p.x, az: p.z, stuck: 0, tries: 0, best: 1e9, e: p.e || null, lunge: 0, cool: 0, big: MEN[p.t].big || 0, low: !!(MEN[p.t].big || MEN[p.t].low), wheels: MEN[p.t].charge ? RUSH[MEN[p.t].charge].turn : 0, claws: MEN[p.t].claws || 0, push: MEN[p.t].push || 1 }; if (m.e) m.k = m.e.k; else if (!m.on) settle(m); men.push(m); return m; }
   /* Has a troll room all around him here? */
   const fits = (x, z, y, b) => { for (let i = 0; i < 8; i++) { const k = under(x + Math.sin(i * .7854) * (b + .15), z + Math.cos(i * .7854) * (b + .15), y); if (!low(k) || Math.abs(nav.y[k] - y) > 1.4) return false; } return true; };
   /* Adds one soldier; returns nothing if nobody can stand there. */
@@ -201,7 +201,7 @@ export function createArmy(w) {
     around(m, q => { if (q === m || q.hop || q.up || (m.big && !q.big) || Math.abs(q.y - m.y) > .9) return; const ex = q.x - m.x, ez = q.z - m.z, a = ex * dx + ez * dz, c = ex * -dz + ez * dx; if (a <= 0 || a > .95 || Math.abs(c) > .42) return; const along = q.go && q.k >= 0 ? q.v * (Math.sin(q.a) * dx + Math.cos(q.a) * dz) / (SPEED * (nav.pace[q.k] || 1)) * 1.12 : 0; if (along < -.2) side += .9; else if (along < .45) side += c > 0 ? -.5 : .5; f = Math.min(f, Math.max(q.go && along > -.2 ? .5 : .25, along, (a - .2) * 1.7)); });
     if (side) { side = Math.max(-1, Math.min(1, side)); const x = dx - dz * side * .7, z = dz + dx * side * .7, l = Math.hypot(x, z); dx = x / l; dz = z / l; }
     if (m.wheels) { const w = Math.atan2(dx, dz); m.a = turnTo(m.a, w, dt * m.wheels); f *= Math.max(.3, Math.cos(w - m.a)); dx = Math.sin(m.a); dz = Math.cos(m.a); }   // on wheels: only where the horses look
-    const want = SPEED * haste * m.sp * nav.pace[m.k] * f; m.v += (want - m.v) * Math.min(1, dt * (m.wheels ? 1.6 : 7)); const s = Math.min(m.v * dt, d);
+    const want = SPEED * (m.loud > war.t ? haste * HORN.haste : haste) * m.sp * nav.pace[m.k] * f; m.v += (want - m.v) * Math.min(1, dt * (m.wheels ? 1.6 : 7)); const s = Math.min(m.v * dt, d);
     if (!shift(m, dx * s, dz * s)) m.v *= .5; m.a = turnTo(m.a, Math.atan2(dx, dz), dt * 7); m.ph += s * (m.big ? 3.4 : 7.5); if (m.big) elbow(m, dt); m.amp += (Math.min(1, m.v / .7) - m.amp) * Math.min(1, dt * 8); return d;
   }
   /* Keeps his feet on whatever he walks on, and lets him fall if it is gone. */

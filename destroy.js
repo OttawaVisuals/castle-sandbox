@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SIZE, WALL_H, glowU, ss } from './parts.js';
 import { grid, cellAt, heightAt, inside, waterY } from './land.js';
+import { SPELL } from './units.js';
 import { createEffects } from './effects.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), FLOORS = { round: 1, square: 1, keep: 1, gate: 1 }, STACK = { ...FLOORS, battle: 1, roof: 1, ruin: 1 };
@@ -157,9 +158,9 @@ export function createDestroy(w) {
     shots.push({ p, hot, t: 0, T, vx: (h.x - x) / T, vz: (h.z - z) / T, vy: (h.y - y + .5 * G * T * T) / T, puff: 0 });
   }
   /* A boulder from a catapult on the table: from one point to another. */
-  function hurl(a, b, hot, small, power) {
-    const d = Math.hypot(b.x - a.x, b.z - a.z), T = Math.min(2.7, Math.max(1.1, d / 13)), p = fx.pools.rock.add({ held: 1, x: a.x, y: a.y, z: a.z, sx: small ? .19 : .3, sy: small ? .19 : .3, sz: small ? .19 : .3, k: 1, c: hot ? new THREE.Color(0x4a2a18) : new THREE.Color(1, 1, 1), life: 9, q: new THREE.Quaternion() });
-    shots.push({ p, hot, small, t: 0, T, k: power || (small ? .25 : .55), vx: (b.x - a.x) / T, vz: (b.z - a.z) / T, vy: (b.y - a.y + .5 * G * T * T) / T, puff: 0 });
+  function hurl(a, b, hot, small, power, spell) {
+    const d = Math.hypot(b.x - a.x, b.z - a.z), T = Math.min(2.7, Math.max(1.1, d / 13)), p = fx.pools.rock.add({ held: 1, x: a.x, y: a.y, z: a.z, sx: spell ? .13 : small ? .19 : .3, sy: spell ? .13 : small ? .19 : .3, sz: spell ? .13 : small ? .19 : .3, k: 1, c: hot ? new THREE.Color(0x4a2a18) : new THREE.Color(1, 1, 1), life: 9, q: new THREE.Quaternion() });
+    shots.push({ p, hot, small, spell, t: 0, T, k: power || (small ? .25 : .55), vx: (b.x - a.x) / T, vz: (b.z - a.z) / T, vy: (b.y - a.y + .5 * G * T * T) / T, puff: 0 });
   }
   const axis = new THREE.Vector3(), turn = new THREE.Quaternion(), vel = new THREE.Vector3();
   function fly(s, dt) {
@@ -170,14 +171,14 @@ export function createDestroy(w) {
     if (p.y < -3.2 || s.t > 6) { p.life = 0; delete p.held; fx.dust(p.x, -3.2, p.z, .5, 5); return false; } return true;
   }
   function land(s, h) {
-    const n = Math.hypot(s.vx, s.vz) || 1, dir = [s.vx / n, s.vz / n], p = s.p, wt = !h.o && grid.wat[cellAt(h.x, h.z)]; delete p.held; p.life = 0; const f = s.k || 1; thump(h.x, h.y, h.z, .07 * f); hit(h.x + h.n[0] * .3, h.y + .3, h.z + h.n[2] * .3, s.small ? .62 : s.k ? s.hot ? 1.15 : .8 : 1.4, s.small ? 95 : s.k ? 125 : 170);
+    const n = Math.hypot(s.vx, s.vz) || 1, dir = [s.vx / n, s.vz / n], p = s.p, wt = !h.o && grid.wat[cellAt(h.x, h.z)]; delete p.held; p.life = 0; const f = s.k || 1; thump(h.x, h.y, h.z, .07 * f); hit(h.x + h.n[0] * .3, h.y + .3, h.z + h.n[2] * .3, s.spell ? SPELL.r : s.small ? .62 : s.k ? s.hot ? 1.15 : .8 : 1.4, s.spell ? SPELL.hurt : s.small ? 95 : s.k ? 125 : 170);
     if (wt) { fx.splash(h.x, waterY(wt), h.z, 26); if (s.hot) for (let i = 0; i < 6; i++) fx.puff(h.x, h.y + .4, h.z, .5, fx.shade(0xd8d8d4)); return; }
-    fx.solid('rock', h.x + h.n[0] * .5, h.y + h.n[1] * .5, h.z + h.n[2] * .5, [-dir[0] * R(1, 3) + R(-1, 1), R(2, 4), -dir[1] * R(1, 3) + R(-1, 1)], s.small ? [.19, .19, .19] : s.k ? [.3, .3, .3] : [.42, .42, .42], s.hot ? new THREE.Color(0x4a3a30) : fx.WHITE, 3);
+    if (!s.spell) fx.solid('rock', h.x + h.n[0] * .5, h.y + h.n[1] * .5, h.z + h.n[2] * .5, [-dir[0] * R(1, 3) + R(-1, 1), R(2, 4), -dir[1] * R(1, 3) + R(-1, 1)], s.small ? [.19, .19, .19] : s.k ? [.3, .3, .3] : [.42, .42, .42], s.hot ? new THREE.Color(0x4a3a30) : fx.WHITE, 3);
     if (h.o) { const b = body(h.o); fx.burst(h.x + h.n[0] * .2, h.y, h.z + h.n[2] * .2, [.4, .4, .4, 0], stuff(h.o), 9, [-dir[0], -dir[1]], .8); fx.dust(h.x, h.y - .3, h.z, .5, 5); if (LITTER[h.o.t] && h.o.t !== 'ruin') { crumble(h.o, b, dir, false); w.drop([h.o]); stale = true; } else hurt(h.o, (s.hot && !burns(h.o) ? .8 : s.hot ? .4 : 1) * f, h, dir); }
-    else { fx.burst(h.x, h.y + .2, h.z, [.5, .2, .5, 0], 'earth', 12, [0, 0], 1); fx.dust(h.x, h.y, h.z, .7, 6, 0x9a8460); mark(h.x, h.y + .2, h.z, .9, s.hot ? .5 : .28); }
+    else { fx.burst(h.x, h.y + .2, h.z, [.5, .2, .5, 0], 'earth', s.spell ? 3 : 12, [0, 0], s.spell ? .6 : 1); fx.dust(h.x, h.y, h.z, .7, 6, 0x9a8460); mark(h.x, h.y + .2, h.z, .9, s.hot ? .5 : .28); }
     if (s.hot) {
       flare(h.x + h.n[0], h.y + .8, h.z + h.n[2], 2.6); for (let i = 0; i < 22; i++) fx.lick(h.x + R(-.8, .8), h.y + R(-.2, .8), h.z + R(-.8, .8), R(.5, 1.2)); mark(h.x, h.y + .3, h.z, 1.7, .75);
-      const on = h.o && h.n[1] < .5, gx = h.x + (on ? h.n[0] * .9 : 0), gz = h.z + (on ? h.n[2] * .9 : 0); if (inside(gx, gz) && !grid.wat[cellAt(gx, gz)]) spots.push({ x: gx, y: on ? heightAt(gx, gz) : h.y, z: gz, t: 0, dur: R(3, 4.5) });
+      const on = h.o && h.n[1] < .5, gx = h.x + (on ? h.n[0] * .9 : 0), gz = h.z + (on ? h.n[2] * .9 : 0); if (inside(gx, gz) && !grid.wat[cellAt(gx, gz)]) spots.push({ x: gx, y: on ? heightAt(gx, gz) : h.y, z: gz, t: 0, dur: s.spell ? R(1.4, 2.2) : R(3, 4.5) });
       for (const [o] of near(h.x, h.y, h.z, 1.5)) ignite(o, h.x, h.z); stale = true;
     }
   }
@@ -188,9 +189,20 @@ export function createDestroy(w) {
   // ---------- what the tools call ----------
   const straight = h => { const x = h.x - w.camera.position.x, z = h.z - w.camera.position.z, n = Math.hypot(x, z) || 1; return [x / n * .7, z / n * .7]; };
   function hammer(h) { const o = h.o, dir = straight(h); if (o.t === 'wall') { const d = w.onWall(o, h.x, h.z); breach(o, d.u * d.L, 1.9, dir); } else if (LITTER[o.t]) { crumble(o, body(o), dir, false); w.drop(family(o)); stale = true; } else smash(o, dir); thump(h.x, h.y, h.z, .04); }
-  function blast(x, y, z, r) {
-    hit(x, y + .5, z, r, 260); flare(x, y + 1.6, z, 2 + r * .6); thump(x, y, z, .1 + r * .03); mark(x, y + .3, z, r * .95, .9); for (let i = 0; i < 26 + r * 9; i++) { const a = R(0, 6.28), d = Math.sqrt(Math.random()) * r * .7; fx.lick(x + Math.cos(a) * d, y + R(0, 1.5), z + Math.sin(a) * d, R(.7, 1.9), 2.4); }
+  /* What a pick does to a wall: chips, and now and then (amount) a piece comes out. n: which way is out. */
+  function chip(o, x, z, y, n, amount) { if (!alive(o)) return; fx.burst(x, y, z, [.25, .25, .25, 0], stuff(o), amount ? 9 : 3, n, .6); if (amount) { fx.dust(x, y - .3, z, .5, 4); hurt(o, amount, { x, y, z, n: [n[0], 0, n[1]] }, [-n[0] * .6, -n[1] * .6]); } }
+  function fireball(x, y, z, r) {
+    flare(x, y + 1.6, z, 2 + r * .6); thump(x, y, z, .1 + r * .03); mark(x, y + .3, z, r * .95, .9); for (let i = 0; i < 26 + r * 9; i++) { const a = R(0, 6.28), d = Math.sqrt(Math.random()) * r * .7; fx.lick(x + Math.cos(a) * d, y + R(0, 1.5), z + Math.sin(a) * d, R(.7, 1.9), 2.4); }
     fx.dust(x, y, z, r * .8, 22 + r * 5, 0x8d8172); if (!grid.wat[cellAt(x, z)]) fx.burst(x, y + .3, z, [r * .4, .3, r * .4, 0], 'earth', 20, [0, 0], 2);
+  }
+  /* A powder barrel somebody carried here (POWDER): bad for men, and two of them for a wall. */
+  function bang(x, y, z, P) {
+    fireball(x, y, z, P.r); hit(x, y + .5, z, P.r, P.hurt); let wall = null, d = P.r + .2; for (const o of w.objs) if (o.t === 'wall' && Math.abs(w.footY(o) - y) < 3.5) { const e = w.onWall(o, x, z), l = Math.hypot(e.x - x, e.z - z); if (l < d) { d = l; wall = [o, e]; } }
+    const l = [...near(x, y + 1, z, 1.7).keys()].filter(o => STACK[o.t] && o.t !== 'ruin' && !o.on); if (wall) { const [o, e] = wall, n = [(x - e.x) / (d || 1), (z - e.z) / (d || 1)]; hurt(o, P.wall, { x: e.x + n[0] * .66, y: y + .9, z: e.z + n[1] * .66, n: [n[0], 0, n[1]] }, [-n[0] * .9, -n[1] * .9]); }
+    for (const o of l) hurt(o, P.tower, { x, y: y + 1, z }, [0, 0]); for (const [o] of near(x, y + .6, z, 1.9)) if (alive(o) && Math.random() < .6) ignite(o, x, z); stale = true;
+  }
+  function blast(x, y, z, r) {
+    hit(x, y + .5, z, r, 260); fireball(x, y, z, r);
     const out = (px, pz) => { const n = Math.hypot(px - x, pz - z) || 1; return [(px - x) / n * 1.2, (pz - z) / n * 1.2]; };
     for (const o of w.objs.filter(k => k.t === 'wall')) { const e = w.onWall(o, x, z), d = Math.hypot(e.x - x, e.z - z); if (d < r && Math.abs(w.footY(o) - y) < 7) breach(o, e.u * e.L, Math.max(1.2, Math.sqrt(r * r - d * d)), out(e.x, e.z)); }
     const caught = near(x, y + 1, z, r * .85); for (const o of [...caught.keys()].sort((a, b) => (a.on ? 1 : 0) - (b.on ? 1 : 0))) if (alive(o) && o.t !== 'wall') { if (LITTER[o.t] && o.t !== 'ruin') { crumble(o, body(o), out(o.x, o.z), false); w.drop(family(o)); stale = true; } else smash(o, out(o.x, o.z)); }
@@ -212,5 +224,5 @@ export function createDestroy(w) {
   const kick = f => (...a) => { busy = true; f(...a); };
   /* Fires light what is around them, like torches do. */
   const lights = () => { const k = w.evening() ? 1.5 : 4, l = [...fires.values()].map(f => { const b = f.b || body(f.o); return { x: b.x, y: b.y + b.h[1] + .2, z: b.z, r: 5 + Math.min(3, b.h[0]), p: k * (TREE[f.o.t] || f.o.t === 'flag' ? .6 : 1) }; }); for (const s of spots) l.push({ x: s.x, y: s.y + .6, z: s.z, r: 5, p: k * .8 }); return l; };
-  return { throw: kick(hurl), burn: kick(burn), jolt: kick(k => thump(0, 0, 0, k)), get fx() { busy = true; return fx; }, shoot: kick(shoot), hammer: kick(hammer), blast: kick(blast), douse: kick(douse), stop, update, lights, get shake() { return shake; }, get burning() { return fires.size + spots.length; }, get state() { return { shots: shots.length, falls: falls.length, fires: fires.size, spots: spots.length }; } };
+  return { bang: kick(bang), chip: kick(chip), throw: kick(hurl), burn: kick(burn), jolt: kick(k => thump(0, 0, 0, k)), get fx() { busy = true; return fx; }, shoot: kick(shoot), hammer: kick(hammer), blast: kick(blast), douse: kick(douse), stop, update, lights, get shake() { return shake; }, get burning() { return fires.size + spots.length; }, get state() { return { shots: shots.length, falls: falls.length, fires: fires.size, spots: spots.length }; } };
 }

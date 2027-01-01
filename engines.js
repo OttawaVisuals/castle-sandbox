@@ -2,12 +2,12 @@
 // `A` is what army.js shares: the soldiers, how they walk, and the map `A.w`.
 import * as THREE from 'three';
 import { mats, capture, ENGINE, LADDER, M, reseed, WALL_H, HX, HZ } from './parts.js';
-import { MEN, CATAPULT, SMALLCAT, SCORPION, RIDE, MAKE } from './units.js';
+import { MEN, CATAPULT, SMALLCAT, SCORPION, RIDE, MAKE, RAMS } from './units.js';
 import { inside, heightAt, grid, cellAt } from './land.js';
 import { N, W, nav, WALK, cx, cz, yAt, field, step, under, nearest } from './paths.js';
 
 export const LAD = 0, RAM = 1, CAT = 2, HOT = 3, SCO = 4, MAN = 5, ENAMES = ['ladder', 'ram', 'catapult', 'fire catapult', 'scorpion', 'small catapult'];
-const NEED = [4, 6, 3, 3, 2, 2], PACE = [1.45, 1.05, .8, .8, 0, 0], SPIN = [2, 1.1, 1, 1, 0, 0], HALF = [[.45, 2.5], [.75, 1.65], [.8, 1.3], [.8, 1.3], [.5, .5], [.5, .5]];
+const NEED = [4, 6, 3, 3, 2, 2], PACE = [1.45, 1.3, .8, .8, 0, 0], SPIN = [2, 1.1, 1, 1, 0, 0], HALF = [[.45, 2.5], [.75, 1.65], [.8, 1.3], [.8, 1.3], [.5, .5], [.5, .5]];
 /* Scorpions and small catapults stay where they were put: on the ground, a wall walk or the top of a tower. */
 const fixed = e => e.kind >= SCO, rolls = e => e.kind === CAT || e.kind === HOT;
 const SEATS = [[[-.36, 1.6], [.36, .6], [-.36, -.6], [.36, -1.6]], [[-.3, 1], [.3, 1], [-.3, 0], [.3, 0], [-.3, -1], [.3, -1]], [[-.95, -.7], [.95, -.7], [0, -1.55]], [[-.72, 0], [.72, 0]]];
@@ -136,7 +136,7 @@ export function createEngines(A) {
   }
   /* One soldier on a ladder. */
   function climb(m, dt) {
-    const h = m.hop, i = h.on.indexOf(m), front = i > 0 ? h.on[i - 1].hd - .66 : 1e9; m.hd = Math.min(front, m.hd + (h.pts[0][1] < h.pts.at(-1)[1] ? 1.45 : 2) * dt); m.ph += dt * 9; m.amp = .5; m.v = 0;
+    const h = m.hop, i = h.on.indexOf(m), front = i > 0 ? h.on[i - 1].hd - .66 : 1e9; m.hd = Math.min(front, m.hd + (h.pts[0][1] < h.pts.at(-1)[1] ? 1.45 : 2) * (h.claw ? .85 : 1) * dt); m.ph += dt * 9; m.amp = .5; m.v = 0;
     let d = m.hd, j = 1; for (; j < h.pts.length - 1; j++) { const l = Math.hypot(h.pts[j][0] - h.pts[j - 1][0], h.pts[j][1] - h.pts[j - 1][1], h.pts[j][2] - h.pts[j - 1][2]); if (d <= l) break; d -= l; } const p = h.pts[j - 1], q = h.pts[j], l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1, u = Math.min(1, Math.max(0, d / l));
     m.x = mix(p[0], q[0], u); m.y = mix(p[1], q[1], u); m.z = mix(p[2], q[2], u); m.a = h.face; if (m.hd >= h.len) { h.on.splice(i, 1); m.hop = null; m.k = h.to; m.x = cx(h.to) * .5 + q[0] * .5; m.z = cz(h.to) * .5 + q[2] * .5; if (under(m.x, m.z, m.y) !== h.to) { m.x = cx(h.to); m.z = cz(h.to); } m.y = yAt(h.to, m.x, m.z); }
   }
@@ -152,7 +152,7 @@ export function createEngines(A) {
     else if (e.st === 'line') { e.f = null; const l = roll(e, dt, d.x, d.z, .7); if (l < .4) { e.a += diff(e.a, d.a) * Math.min(1, dt * 3); if (l < .12 || (e.t += dt) > 3) if (Math.abs(diff(e.a, d.a)) < .05) { e.st = 'ram'; e.t = 0; e.v = 0; } } }
     else if (e.st === 'ram') {
       e.v = 0; if (!e.crew.length) { e.log *= .9; e.work = 0; return; } e.work = 1; const was = e.t; e.t += dt * (.45 + .55 * e.crew.length / 6); e.log = e.t < 1.6 ? -.75 * Math.sin(Math.min(1, e.t / 1.5) * 1.5708) : e.t < 1.76 ? mix(-.75, .22, (e.t - 1.6) / .16) : mix(.22, 0, Math.min(1, (e.t - 1.76) / .5));
-      if (was < 1.76 && e.t >= 1.76) { A.war.door(d.id, 100, d.x + Math.sin(d.a) * 2, d.z + Math.cos(d.a) * 2, d.a); w.jolt(.05); } if (e.t > 2.3) e.t = 0; if (!o || o.br || !o.sh) { e.st = 'back'; e.t = 0; e.work = 0; }
+      if (was < 1.76 && e.t >= 1.76) { A.war.door(d.id, RAMS.blow, d.x + Math.sin(d.a) * 2, d.z + Math.cos(d.a) * 2, d.a); w.jolt(.05); } if (e.t > 2.3) e.t = 0; if (!o || o.br || !o.sh) { e.st = 'back'; e.t = 0; e.work = 0; }
     } else if (e.st === 'back') { // out of the way, so the others can get in
       e.t += dt; e.log *= .9; e.v = .5; const s = Math.sin(d.a), c = Math.cos(d.a), side = e.t > 1.6 ? .55 : 0, X = e.x + (-s + c * side) * .95 * dt, Z = e.z + (-c - s * side) * .95 * dt, k = step(e.k, X, Z); if (k >= 0) { e.k = k; e.x = X; e.z = Z; } if (e.t > 4.4 || k < 0) { e.v = 0; e.door = null; e.st = 'idle'; e.fail = 1; }
     }
@@ -300,7 +300,7 @@ export function createEngines(A) {
     }
     for (const e of list) if (e.ord?.hit && e.far && rolls(e) && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now)) { const t = aimOf(e), k = t ? within(e, t) : -1; if (k < 0) { e.lost = now + 3000; if (t) A.war.tell(`${A.SIDES[e.s]}'s ${ENAMES[e.kind]} cannot get within reach of that.`); return true; } e.post = { k, idle: 0 }; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
     for (const e of list) if (rolls(e) && !e.ord && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now) && A.war.holder >= 0 && A.war.attacks(e.s) && !A.war.wayIn(e.s)) { const k = pickPost(e); if (k < 0) { e.lost = now + 5000; return true; } e.post = { k, idle: 0 }; e.late = 90; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
-    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.ord && !m.up && !m.foe).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming; if (n <= 0 || e.crew.length > NEED[e.kind] / 2) continue; e.rf = field(e.k, 22); const arms = A.men.some(m => m.s === e.s && !m.dead && !m.e && !MEN[m.t].shot && !m.low && !MEN[m.t].aid); A.men.filter(m => m.s === e.s && (!MEN[m.t].shot || !arms) && !m.low && !MEN[m.t].aid && !m.dead && !m.e && !m.ord && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < 20).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
+    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.ord && !m.up && !m.foe).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming, far = e.kind === RAM ? 45 : 20; if (n <= 0 || (e.crew.length > NEED[e.kind] / 2 && e.kind !== RAM)) continue; e.rf = field(e.k, far + 2); const arms = A.men.some(m => m.s === e.s && !m.dead && !m.e && !MEN[m.t].shot && !m.low && !MEN[m.t].aid); A.men.filter(m => m.s === e.s && (!MEN[m.t].shot || !arms) && !m.low && !MEN[m.t].aid && !MEN[m.t].boom && !m.job && !m.dead && !m.e && !m.ord && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < far).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
     return false;
   }
   /* A soldier who reached the engine he was sent to. */
@@ -339,5 +339,5 @@ export function createEngines(A) {
   const covers = (x, z, y) => list.some(e => { const dx = x - e.x, dz = z - e.z, s = Math.sin(e.a), c = Math.cos(e.a), h = HALF[e.kind]; return Math.abs(dx * c - dz * s) < h[0] + .45 && Math.abs(dx * s + dz * c) < h[1] + .35 && Math.abs(e.y - y) < 1.5; });
   function pick(o, d, max) { let best = null, t1 = max; for (const e of list) { const x = e.x - o.x, y = e.y + .8 - o.y, z = e.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - 1 > t1) continue; if (x * x + y * y + z * z - t * t < 1.1) { t1 = t; best = e; } } return best; }
   const r2 = v => Math.round(v * 100) / 100, save = () => list.filter(e => !e.foot && !e.fire).map(e => [e.s, 10 + e.kind, r2(e.x), r2(e.y), r2(e.z), r2(e.a), e.crew.length, ...(e.on ? [e.on, r2(e.dy)] : [])]);
-  return { get list() { return list; }, wide, fixed, order, aimOf, chosen, add, draw, tick, think, climb, open, mount, enlist, busy, opening, craft, mapped, hit, light, touch, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
+  return { get list() { return list; }, sites, barriers, wide, fixed, order, aimOf, chosen, add, draw, tick, think, climb, open, mount, enlist, busy, opening, craft, mapped, hit, light, touch, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
 }

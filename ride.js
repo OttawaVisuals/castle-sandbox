@@ -21,7 +21,7 @@ export function createRides(A, war, h) {
   function danger(s, e, T, k) { const path = [e]; for (let n = 0; k >= 0 && n < 400; k = T.next[k], n++) if (n % 6 === 0) path.push({ x: cx(k), z: cz(k) }); let v = 0; for (const m of h.live[1 - s]) { const d = apart(m, e), c = m.e === e || path.some(p => apart(m, p) < 3.5); v += WORTH[m.t] * (c || d < 6 ? 1 : d < 11 ? .35 : d < 18 ? .15 : 0); } return v; }
   function plan(s) {
     if (h.breach()) return false; const prey = A.eng.list.filter(e => e.s !== s && parked(e) && e.crew.length && e.v < .05 && (e.st === 'load' || e.aim)); if (!prey.length) return false;
-    const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && !m.low && !MEN[m.t].aid && !m.ord && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
+    const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && (!m.low || MEN[m.t].torch) && !MEN[m.t].aid && !m.ord && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
     const e = prey[turn++ % prey.length], T = field(e.k, RIDE.far); let best = null, bs = 1e9;
     for (const d of nav.doors) { const o = w.get(d.id); if (!o || o.br || !o.sh) continue; for (const p of ends(d)) { const l = T.dist[p.out]; if (!(l < Infinity) || T.dist[p.in] < Infinity) continue; const v = l + sum(h.live[1 - s].filter(m => apart(m, d) < 5)) * 6; if (v < bs) { bs = v; best = { d, ...p }; } } }
     if (!best) return true; const home = field(best.in, 45, null, { side: s }), far = m => home.dist[m.k] + (m.k >= N && nav.kind[m.k - N] === WALK ? 10 : 0) - (WORTH[m.t] - 1) * 5;
@@ -64,7 +64,7 @@ export function createRides(A, war, h) {
   }
   /* What one of them does. */
   function act(m, i, dt) {
-    nav.pass = P.pass; const T = A.ticks + i; if (T % 8 === 0) h.look(m); const q = m.foe, my = MEN[m.t];
+    nav.pass = P.pass; const T = A.ticks + i; if (T % 8 === 0) h.look(m); if (MEN[m.t].charge) h.trample(m); if (m.dead) return; const q = m.foe, my = MEN[m.t];
     if (q) {
       const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (q.dead || q.up || q.on || l > 4.5 || Math.abs(q.y - m.y) > 1.5) m.foe = null;
       else if (l < my.reach) { if (m.cool <= 0) h.strike(m, q, dx / l, dz / l); if (P.st !== 'back' || !P.pass && side(m) < 4) return h.stand(m, Math.atan2(dx, dz), dt); }

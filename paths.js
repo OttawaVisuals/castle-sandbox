@@ -81,7 +81,7 @@ function each(k, fn) { const m = link[k], g = k % N; for (let q = 0; q < 8; q++)
 /* Cheapest way to `goal` (one square or a list) from everywhere: dist, and next = the square to step to. Stops looking past `limit`.
    jam: extra cost per square, so routes bend around a crowd that is stuck. o.door: what a shut gate costs (nothing = no way
    through), o.side: whose ladders count, o.first: a head start in cost for each goal,
-   o.foot: no ladders, o.pass: the number of a gate that is open for them, o.low: no stairs and wall walks (trolls), o.need: squares that matter; it stops a little after the last of them is reached. */
+   o.foot: no ladders, o.claws: up bare walls as well (goblins), o.pass: the number of a gate that is open for them, o.low: no stairs and wall walks (trolls), o.need: squares that matter; it stops a little after the last of them is reached. */
 const wanted = new Uint8Array(2 * N), heapK = new Float32Array(2 * N * 6), heapV = new Int32Array(2 * N * 6);
 export function field(goal, limit = 1e9, jam, o) {
   const dist = new Float32Array(2 * N).fill(Infinity), next = new Int32Array(2 * N).fill(-1), need = o?.need; let n = 0, left = 0; if (need) { wanted.fill(0); for (const k of need) if (k >= 0 && !wanted[k]) { wanted[k] = 1; left++; } }
@@ -91,7 +91,7 @@ export function field(goal, limit = 1e9, jam, o) {
     const d = heapK[0], k = heapV[0], ld = heapK[--n], lv = heapV[n]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && heapK[c + 1] < heapK[c]) c++; if (heapK[c] >= ld) break; heapK[i] = heapK[c]; heapV[i] = heapV[c]; i = c; } heapK[i] = ld; heapV[i] = lv;
     if (d > dist[k]) continue; if (d > limit) break; if (need && wanted[k] && !--left) limit = Math.min(limit, d + 12);
     const m = link[k], g = k % N; for (let q = 0; q < 8; q++) { if (!(m >> q & 257)) continue; for (let u = 0; u < 2; u++) { if (!(m >> q + 8 * u & 1)) continue; const G = g + DX[q] + DZ[q] * W, t = G + u * N, bar = u && shut[G] && shut[G] !== pass; if (bar && !door) continue; if (low && u && kind[G] > GATE) continue; const e = d + (cost[k] + cost[t] + (jam ? jam[t] : 0)) * (q < 4 ? .25 : .3536) + (bar ? door : 0); if (e < dist[t]) { dist[t] = e; next[t] = k; push(e, t); } } }
-    const h = hops && hops.get(k); if (h) for (const p of h) if (p.s === o.side && !(o.foot && p.e)) { const e = d + p.back + (jam ? jam[p.to] : 0); if (e < dist[p.to]) { dist[p.to] = e; next[p.to] = k; push(e, p.to); } }
+    const h = hops && hops.get(k); if (h) for (const p of h) if (p.s === o.side && !(o.foot && p.e) && (!p.claw || o.claws)) { const e = d + p.back + (jam ? jam[p.to] : 0); if (e < dist[p.to]) { dist[p.to] = e; next[p.to] = k; push(e, p.to); } }
   }
   return { dist, next };
 }

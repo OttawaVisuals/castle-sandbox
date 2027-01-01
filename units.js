@@ -1,6 +1,7 @@
 // Castle sandbox: what each kind of soldier and each fixed engine is good at. New kinds and styles start with a row here.
 /* hp: health. reach: how close he has to be. hurt: damage of one blow, from-to. cool: seconds between blows.
    block: chance that his shield stops a blow from the front (arrows a bit more). arm: share of a blow and of an arrow his armour takes away.
+   brace 2: a pike; it reaches chargers sooner and hurts them more. pike: how much harder he hits big ones and riders.
    pace: walking speed. push: how hard he is to shove aside (1 = a man). door: damage to a gate per blow. shot: his arrows (range, damage, seconds between them, speed, spread; pierce: goes through armour, and hurts a man in heavy armour this much more). */
 export const MEN = [
   { n: 'Spearman', brace: 1, hp: 100, reach: 1.2, hurt: [24, 42], cool: [1.3, 2], block: .3, arm: [0, 0], pace: 1, door: 5 },
@@ -12,32 +13,61 @@ export const MEN = [
   // the fantasy fighters. big: how much wider than a man, tall: how high; big ones stay on the ground (no ladders, stairs or towers). sweep: how many one blow can hit.
   { n: 'Orc', hp: 82, reach: 1, hurt: [19, 32], cool: [1.1, 1.8], block: .12, arm: [0, 0], pace: 1.08, door: 5 },
   { n: 'Armoured orc', hp: 140, reach: 1.1, hurt: [27, 45], cool: [1.3, 1.9], block: .33, arm: [.2, .35], pace: .94, door: 9, push: 1.6 },
-  { n: 'Troll', hp: 1500, reach: 1.9, hurt: [60, 110], cool: [2.3, 3.1], block: 0, arm: [.25, .28], pace: .8, door: 45, big: .62, tall: 2.5, sweep: 5, push: 14 },
+  { n: 'Troll', hp: 1500, reach: 1.9, hurt: [60, 110], cool: [2.3, 3.1], block: 0, arm: [.25, .28], pace: .8, door: 70, big: .62, tall: 2.5, sweep: 5, push: 14 },
   { n: 'Elf archer', hp: 75, reach: .95, hurt: [15, 25], cool: [1, 1.6], block: 0, arm: [0, 0], pace: 1.15, door: 2, shot: { range: 18, hurt: [24, 38], cool: [2.5, 3.6], fast: 19, slow: 10, off: [.06, .024] } },
   { n: 'Elf swordsman', hp: 112, reach: 1.1, hurt: [25, 39], cool: [.75, 1.15], block: .36, arm: [.08, .18], pace: 1.18, door: 6 },
   { n: 'Dwarf', hp: 165, reach: 1, hurt: [36, 60], cool: [1.4, 2], block: .36, arm: [.32, .52], pace: .78, door: 11, push: 4 },
   // the Celtic fighters. brace: his spear stops a chariot he faces. low: stays on the ground, like the big ones, but is no bigger than a man. door 0: does nothing to a gate.
-  // aid: heals and calls up mist (DRUID). charge: drives through people (CHARIOT). gait, jab: how much he rocks from side to side as he goes and leans forward when he strikes.
+  // aid: heals and calls up mist (DRUID). charge: runs people down (RUSH). gait, jab: how much he rocks from side to side as he goes and leans forward when he strikes.
   { n: 'Painted warrior', hp: 92, reach: 1.1, hurt: [27, 45], cool: [.9, 1.4], block: .16, arm: [0, 0], pace: 1.2, door: 7 },
   { n: 'Shield warrior', brace: 1, hp: 102, reach: 1.25, hurt: [21, 35], cool: [1.35, 1.95], block: .38, arm: [0, .05], pace: 1, door: 5 },
   { n: 'Javelin thrower', hp: 72, reach: 1, hurt: [15, 25], cool: [1.2, 1.8], block: .1, arm: [0, 0], pace: 1.15, door: 3, shot: { range: 8.5, hurt: [32, 50], cool: [3.8, 5.4], fast: 14, slow: 8, off: [.08, .035], size: 1.7 } },
   { n: 'Druid', aid: 1, hp: 85, reach: 1.1, hurt: [14, 24], cool: [1.4, 2], block: 0, arm: [0, 0], pace: .98, door: 0 },
-  { n: 'War chariot', charge: 1, hp: 430, reach: 1.7, hurt: [32, 54], cool: [1, 1.5], block: 0, arm: [.1, .15], pace: 2, door: 0, big: .66, tall: 1.4, push: 12, gait: .02, jab: .04 },
-  { n: 'Antlered giant', hp: 1400, reach: 2, hurt: [60, 105], cool: [2, 2.8], block: 0, arm: [.15, .2], pace: 1, door: 38, big: .6, tall: 2.6, sweep: 5, push: 13 },
+  { n: 'War chariot', charge: 'chariot', hp: 430, reach: 1.7, hurt: [32, 54], cool: [1, 1.5], block: 0, arm: [.1, .15], pace: 2, door: 0, big: .66, tall: 1.4, push: 12, gait: .02, jab: .04 },
+  { n: 'Antlered giant', hp: 1400, reach: 2, hurt: [60, 105], cool: [2, 2.8], block: 0, arm: [.15, .2], pace: 1, door: 60, big: .6, tall: 2.6, sweep: 5, push: 13 },
   { n: 'Wolf', hp: 46, reach: .85, hurt: [15, 25], cool: [.65, 1.05], block: 0, arm: [0, 0], pace: 1.8, door: 0, low: 1, tall: .6, gait: .05 },
+  // the second lot, 19 to 30. torch: may go along on a ride-out though he cannot climb. sap: digs walls down, boom: carries powder, claws: climbs walls without a ladder (breach.js). aid: 'banner' and 'horn' in lead.js. fire: he throws fireballs (SPELL). blunt: armour counts this much more against his shots.
+  { n: 'Horseman', charge: 'horse', torch: 1, hp: 175, reach: 1.4, hurt: [26, 44], cool: [1.1, 1.6], block: .25, arm: [.15, .25], pace: 2.1, door: 0, big: .34, tall: 1.6, push: 6, gait: .02, jab: .05 },
+  { n: 'Pikeman', brace: 2, pike: 1.8, hp: 98, reach: 2.1, hurt: [27, 45], cool: [1.7, 2.4], block: 0, arm: [.1, 0], pace: .95, door: 4 },
+  { n: 'Sapper', sap: 1, hp: 90, reach: .95, hurt: [16, 27], cool: [1.3, 2], block: 0, arm: [0, .5], pace: 1.05, door: 14 },
+  { n: 'Banner bearer', aid: 'banner', hp: 130, reach: 1, hurt: [14, 24], cool: [1.4, 2], block: .3, arm: [.1, .2], pace: 1, door: 0 },
+  { n: 'Goblin', claws: 1, hp: 46, reach: .85, hurt: [14, 24], cool: [.8, 1.3], block: .05, arm: [0, 0], pace: 1.25, door: 3, push: .6 },
+  { n: 'Orc archer', hp: 75, reach: 1, hurt: [13, 22], cool: [1.2, 1.9], block: 0, arm: [0, 0], pace: 1.05, door: 3, shot: { range: 11, hurt: [20, 33], cool: [3, 4.5], fast: 14, slow: 8, off: [.14, .055] } },
+  { n: 'Wolf rider', charge: 'wolf', hp: 140, reach: 1.25, hurt: [22, 37], cool: [.9, 1.4], block: .15, arm: [.05, .1], pace: 2.15, door: 0, big: .3, tall: 1.4, push: 4, gait: .04, jab: .06 },
+  { n: 'Wizard', hp: 80, reach: 1, hurt: [14, 24], cool: [1.4, 2], block: 0, arm: [0, 0], pace: .95, door: 0, shot: { fire: 1, range: 14, hurt: [0, 0], cool: [6.5, 8.5], fast: 13, slow: 13, off: [.2, .05] } },
+  { n: 'Powder orc', boom: 1, hp: 62, reach: .9, hurt: [10, 18], cool: [1.3, 2], block: 0, arm: [0, 0], pace: 1.2, door: 0 },
+  { n: 'Slinger', hp: 62, reach: .9, hurt: [10, 17], cool: [1.2, 1.8], block: 0, arm: [0, 0], pace: 1.2, door: 2, shot: { blunt: 1.5, range: 12, hurt: [17, 27], cool: [1.9, 2.7], fast: 18, slow: 10, off: [.12, .045], size: .22 } },
+  { n: 'Horn blower', aid: 'horn', hp: 95, reach: 1, hurt: [14, 24], cool: [1.3, 2], block: .1, arm: [0, 0], pace: 1.05, door: 0 },
+  { n: 'War boar', charge: 'boar', low: 1, hp: 150, reach: .95, hurt: [22, 38], cool: [1, 1.5], block: 0, arm: [.1, .1], pace: 1.75, door: 0, tall: .7, push: 3, gait: .05, jab: .1 },
 ];
 /* "100 at once", from the front rank to the back: [kind, how many of a hundred]. */
-export const HOST = [[3, 10], [5, 20], [0, 30], [1, 25], [4, 15]], ORCS = [[7, 25], [6, 75]], FAIR = [[11, 35], [10, 30], [9, 35]], WARBAND = [[13, 32], [12, 34], [14, 30], [15, 4]], PACK = [[18, 100]];
+export const HOST = [[3, 10], [5, 18], [20, 12], [0, 20], [22, 2], [1, 24], [4, 14]], ORCS = [[7, 22], [6, 58], [24, 20]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [28, 12], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]];
 /* Druids. near: how far his healing reaches, heal: health a second for each man there (four times that for a giant); two druids do not
    heal the same man twice as fast. Mist: he calls it up when at least `foes` enemy shooters can reach him and `friends` of his own stand
    close by. It lies `r` wide around him for `last` seconds, then he needs `rest`. An enemy shot at anyone in it goes wide by `wide`
    times as much, and `lost` of those that would still have hit do nothing. His own side sees through it. */
 export const DRUID = { near: 4.5, heal: 3, foes: 3, friends: 4, r: 5.5, last: 15, rest: 26, wide: 2, lost: .6 };
-/* Chariots. hurt: damage of being run down at full speed, slow: below this speed they only push. keep: how much speed is left after
+/* Those who run people down (chariot.js). hurt: damage of being run down at full speed, slow: below this speed they only push. keep: how much speed is left after
    each man, spear: damage to the chariot from a man who faces it with a spear (and it loses most of its speed). out: how far they drive
-   on before they turn, stuck: seconds they put up with standing still. turn: how fast they turn (a full circle is 6.3). */
-export const CHARIOT = { hurt: [32, 60], slow: 1.3, keep: .84, spear: [20, 34], out: [6, 9], stuck: 1.6, turn: 2.6 };
+   on before they turn, stuck: seconds they put up with standing still. turn: how fast they turn (a full circle is 6.3).
+   front, side: how far ahead and aside they hit. likes: how much farther they go for somebody who shoots or works an engine. */
+export const RUSH = {
+  chariot: { hurt: [32, 60], slow: 1.3, keep: .84, spear: [20, 34], out: [6, 9], stuck: 1.6, turn: 2.6, front: 1.75, side: .62, likes: 2.5 },
+  horse: { hurt: [28, 48], slow: 1.5, keep: .66, spear: [42, 68], out: [5, 8], stuck: 1, turn: 3.6, front: 1.3, side: .42, likes: 2.5 },
+  wolf: { hurt: [16, 30], slow: 1.4, keep: .72, spear: [27, 44], out: [4, 6], stuck: .8, turn: 5, front: 1.05, side: .36, likes: 7 },
+  boar: { hurt: [22, 38], slow: 1.2, keep: .9, spear: [26, 42], out: [5, 8], stuck: .8, turn: 3.4, front: .85, side: .36, likes: 0 },
+};
+/* Banners and horns. near: how far a banner works, hit: how much harder men hit there, hold: a side with a banner runs only when this share
+   of it is left (without: .13). A horn sounds when at least `foes` enemies are close; men within `r` walk (haste) and hit harder for `last` seconds, then he needs `rest`. */
+export const LEAD = { near: 5.5, hit: 1.12, hold: .06 }, HORN = { r: 9, foes: 4, last: 10, rest: 20, haste: 1.3, hit: 1.15 };
+/* A fireball: how far it reaches, what it does to a man in the middle of it, and to a wall (a boulder does 1). */
+export const SPELL = { r: 1.35, hurt: 64, wall: .12 };
+/* Sappers: seconds of work for one man to bring a section of stone wall down (half of it for timber), and how many fit at one place.
+   Powder: how far it reaches, what it does to a man next to it, to a wall (a section stands 2) and to a gate (900). fuse: how far before the end he lights it; from then on he blows up when he is hit as well. */
+export const SAP = { time: 75, men: 6 }, POWDER = { r: 2.3, hurt: 190, wall: .7, tower: .4, gate: 320, fuse: 8 };
 /* The scorpion's bolt goes through up to `through` men; the small catapult throws light stones. */
+/* A ram: damage to a gate per blow, and how much of the arrows its roof keeps off the crew. A gate takes 900, a timber one 540. */
+export const RAMS = { blow: 150, roof: .6 };
 /* Ladders that attackers make when there is no way in: seconds of work for four men, and how many a side makes in one battle. */
 export const MAKE = { time: 13, most: 10 };
 export const SCORPION = { range: 22, hurt: [95, 140], reload: 6, through: 3, fast: 27, slow: 16 };
