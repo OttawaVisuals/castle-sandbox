@@ -18,17 +18,18 @@ import { MEN, HOST, ORCS, FAIR, WARBAND, PACK, SWARM, DWARVES, ELVES, ROYALS, PO
 import * as stats from './stats.js';
 import { postsOf, HOUSES } from './posts.js';
 import { roomIn } from './keep.js';
+import { HANG, galleryOf, talusOf, TURRET, BELL, bell } from './works.js';
 
 const $ = id => document.getElementById(id), TURN = Math.PI / 12;
 
 // ---------- the map: cells (in land.js) plus a list of parts ----------
 /* Part: {id, t: type, x, z, r: turns of 15 degrees, m: 1 for timber, 2 for elven, 3 for old stone, on: id of the part it sits on,
    dy: height above that part's foot (attached things), w: 1 if fixed to a wall face, x2, z2: far end, s: scale,
-   d or h: damage so far, sc: craters, ch: how charred, e0, e1: broken wall ends, c: shape of a ruin} */
+   d or h: damage so far, sc: craters, ch: how charred, e0, e1: broken wall ends, c: shape of a ruin, l: how long a gallery or sloped foot is} */
 let objs = [], marks = [], nextId = 1, byId = new Map(), evening = false;
 const FLOORS = { round: 1, square: 1, keep: 1, gate: 1 }, STACK = { ...FLOORS, battle: 1, roof: 1, ruin: 1 }, DRAG = { wall: 1, bridge: 1 }, TREE = { pine: 1, oak: 1, tall: 1, oldoak: 1, rock: 1 };
-const FOOT = { roundhall: 2.7, roundhouse: 1.3, cross: .6, dolmen: 1, elfhall: 2.6, elfhouse: 1.6, pavilion: 1.7, hall: 2.4, cottage: 1.4, townhouse: 1.5, stairs: 1.2, well: .5 };
-const BOX = { pit: [.7, .1, .7], roundhall: [2.65, 5.4, 2.65], roundhouse: [1.35, 3.3, 1.35], cross: [.7, 3.4, .4], menhir: [.45, 2.3, .32], dolmen: [1.2, 1.75, .95], oldoak: [.9, 4.6, .9], elfhall: [3.6, 6, 2], elfhouse: [1.6, 4.4, 1.6], pavilion: [1.7, 4.6, 1.7], tall: [.9, 8, .9], hall: [3.4, 5, 1.8], cottage: [1.8, 3, 1.3], townhouse: [1.9, 4.4, 1.4], well: [.7, 2, .7], stairs: [2.8, WALL_H, .65], flag: [.25, 2.6, .25], home: [.45, 4, .45], brazier: [.4, 1.3, .4], campfire: [.6, .8, .6], pine: [.5, 3, .5], oak: [.6, 2.3, .6], rock: [.8, .7, .8], rubble: [1.3, .6, 1.3], snag: [.2, 1.6, .2], stakes: [.62, .95, .5] };
+const FOOT = { roundhall: 2.7, roundhouse: 1.3, cross: .6, dolmen: 1, elfhall: 2.6, elfhouse: 1.6, pavilion: 1.7, hall: 2.4, cottage: 1.4, townhouse: 1.5, stairs: 1.2, well: .5, infirmary: 1.9, belltower: .9, barracks: 2.2 };
+const BOX = { infirmary: [2.2, 3, 1.5], belltower: [.9, 7.4, .9], barracks: [2.75, 3.9, 1.55], pit: [.7, .1, .7], roundhall: [2.65, 5.4, 2.65], roundhouse: [1.35, 3.3, 1.35], cross: [.7, 3.4, .4], menhir: [.45, 2.3, .32], dolmen: [1.2, 1.75, .95], oldoak: [.9, 4.6, .9], elfhall: [3.6, 6, 2], elfhouse: [1.6, 4.4, 1.6], pavilion: [1.7, 4.6, 1.7], tall: [.9, 8, .9], hall: [3.4, 5, 1.8], cottage: [1.8, 3, 1.3], townhouse: [1.9, 4.4, 1.4], well: [.7, 2, .7], stairs: [2.8, WALL_H, .65], flag: [.25, 2.6, .25], home: [.45, 4, .45], brazier: [.4, 1.3, .4], campfire: [.6, .8, .6], pine: [.5, 3, .5], oak: [.6, 2.3, .6], rock: [.8, .7, .8], rubble: [1.3, .6, 1.3], snag: [.2, 1.6, .2], stakes: [.62, .95, .5] };
 const boxOf = o => o.t === 'postern' ? [.72, 2.1, (o.on && byId.get(o.on) ? wallOf(byId.get(o.on)).half : .82) + .42] : o.g && o.t === 'stairs' ? [3.5, wallOf({ g: 1 }).top, .65] : BOX[o.t];
 const find = (id, extra) => byId.get(id) || (extra && extra.find(o => o.id === id));
 const cls = (o, ex) => FLOORS[o.t] ? o.t : o.t === 'ruin' ? o.c : o.on ? cls(find(o.on, ex), ex) : 'round';
@@ -39,6 +40,7 @@ const footTop = (x, z, f) => { let y = 0; for (let a = -1; a <= 1; a++) for (let
 function footY(o, ex) {
   if (o._y !== undefined) return o._y;
   if (o.t === 'postern') return o._y = topAt(o.x, o.z);
+  if (HANG[o.t]) { const k = find(o.on, ex), e = k && onWall(k, o.x, o.z), l = k && wallChunks(k); return o._y = k ? (l.find(c => e.u * e.L <= c.u1 + .01) || l.at(-1)).y : topAt(o.x, o.z); }   // the foot of the wall there
   const p = o.on && find(o.on, ex);
   if (p) return o._y = STACK[o.t] ? footY(p, ex) + partH(p, ex) : footY(p, ex) + (o.dy || 0);
   const g = o.lift && gateOf(o); if (g) return o._y = footY(g, ex);
@@ -76,6 +78,24 @@ function hang(o) { if (o._s === undefined) { const s = rests(o); o._s = s.A && s
 /* Where high bridges come over the parapet of this wall: [from, to] along it. */
 const landings = o => objs.flatMap(q => { const s = q.hi && hang(q); return s ? [s.A, s.B].filter(e => e.id === o.id && e.n > 0).map(e => { const S = wallOf(o), u = e.u + e.along / e.n * S.half, w = .95 / e.n; return [u - w, u + w, e.y]; }) : []; });
 const dragLen = o => Math.hypot(o.x2 - o.x, o.z2 - o.z), dragAng = o => Math.atan2(-(o.z2 - o.z), o.x2 - o.x);
+/* The same for what takes the place of the parapet: galleries and corner turrets. */
+function openings(o) {
+  const S = wallOf(o), L = dragLen(o), c = wallChunks(o), top = d => (c.find(c => d <= c.u1 + .01) || c.at(-1)).y + S.top, l = [];
+  for (const q of objs) {
+    if (q.t === 'gallery' && q.on === o.id) { const d = onWall(o, q.x, q.z).u * L; l.push([d - q.l / 2 - .02, d + q.l / 2 + .02, top(d)]); }
+    else if (q.t === 'turret') { const k = byId.get(q.on), e = onWall(o, q.x, q.z), X = q.x - e.x, Z = q.z - e.z, d = e.u * L, w = TURRET.r - .15; if (k && Math.hypot(X, Z) < S.half + .6 && X * e.nx + Z * e.nz > 0 && Math.abs(top(d) - footY(q) - wallOf(k).top) < .3) l.push([d - w, d + w, top(d)]); }
+  }
+  l.sort((a, b) => a[0] - b[0]); return l.reduce((r, q) => { const p = r.at(-1); if (p && p[2] === q[2] && q[0] < p[1] + .05) p[1] = Math.max(p[1], q[1]); else r.push([...q]); return r; }, []);
+}
+/* The room a part on a wall takes, for picking and for damage. */
+function hungBox(o) {
+  const k = byId.get(o.on); if (!k) return null; const S = wallOf(k), y = footY(o), a = o.r * TURN, at = v => ({ x: o.x + Math.sin(a) * v, z: o.z + Math.cos(a) * v, a }); if (o.t === 'turret') return { x: o.x, z: o.z, cyl: TURRET.r, y0: y + S.top - 1.6, y1: y + S.top + .05 };
+  if (o.t === 'talus') { const { out, h } = talusOf(S); return { ...at(S.half + out / 2), h: [o.l / 2, out / 2], y0: y - 6, y1: y + h * .7 }; } const { lo, hi, head } = galleryOf(S); return { ...at((lo + hi) / 2), h: [o.l / 2, (hi - lo) / 2], y0: y + S.top - .35, y1: y + S.top + head - .1 };
+}
+/* Which of them are on the outer side of wall o, at d along it. */
+function fit(o, d) {
+  const r = {}, L = dragLen(o), x = o.x + (o.x2 - o.x) * d / L, z = o.z + (o.z2 - o.z) * d / L; for (const q of objs) if (HANG[q.t]) { if (q.t === 'turret' ? Math.hypot(q.x - x, q.z - z) < Math.hypot(1.5, wallOf(o).half + TURRET.off) : q.on === o.id && Math.abs(onWall(o, q.x, q.z).u * L - d) < q.l / 2 + .25) r[q.t] = q; } return r;
+}
 /* Which ends of a tall wall stop at a gate: it is lower than the wall, so no round end may stick out over it. */
 const gated = o => o.g ? [[o.x, o.z], [o.x2, o.z2]].map(([x, z]) => objs.some(k => k.t === 'gate' && Math.hypot(k.x - x, k.z - z) < 2.1)) : [];
 const dragM = o => M((o.x + o.x2) / 2, 0, (o.z + o.z2) / 2, dragAng(o));
@@ -103,7 +123,7 @@ function liftBridges(dt) {
   }
 }
 const cache = new Map();
-const variant = (o, ex) => { const p = o.on && find(o.on, ex); if (o.t === 'postern') return `postern|${p?.m || 0}|${(o.br ? 2 : o.op ? 1 : (o.dr || 0) >= POSTERN.hp / 2 ? 3 : 0) + (p?.g ? 4 : 0)}`; return [o.t, o.m || 0, FLOORS[o.t] ? (p ? 0 : 1) : o.t === 'ruin' ? o.c + (p ? '' : '+') : o.t === 'battle' ? cls(o, ex) : o.t === 'roof' ? cls(o, ex) + (p?.t === 'battle' ? '+' : '') : o.w || o.g || 0].join('|'); };
+const variant = (o, ex) => { const p = o.on && find(o.on, ex); if (o.t === 'postern') return `postern|${p?.m || 0}|${(o.br ? 2 : o.op ? 1 : (o.dr || 0) >= POSTERN.hp / 2 ? 3 : 0) + (p?.g ? 4 : 0)}`; if (HANG[o.t]) return `${o.t}|${p?.m || 0}|${o.t === 'turret' ? p?.g || 0 : Math.round((o.l || 2.4) * 20) * 5 + (p?.g ? 1000 : 0)}`; return [o.t, o.m || 0, FLOORS[o.t] ? (p ? 0 : 1) : o.t === 'ruin' ? o.c + (p ? '' : '+') : o.t === 'battle' ? cls(o, ex) : o.t === 'roof' ? cls(o, ex) + (p?.t === 'battle' ? '+' : '') : o.w || o.g || 0].join('|'); };
 function variantGeo(key) {
   if (!cache.has(key)) { const [t, m, q] = key.split('|'); reseed(cache.size + 50); cache.set(key, capture(() => t === 'door' ? door(+m, +q) : FLOORS[t] ? floor(t, +m, +q) : t === 'ruin' ? ruin(q.replace('+', ''), +m, q.endsWith('+')) : t === 'battle' ? battlements(q, +m) : t === 'roof' ? roof(q.replace('+', ''), +m, q.endsWith('+')) : BUILD[t](+m, +q))); }
   return cache.get(key);
@@ -182,14 +202,14 @@ function redraw(solid = true) {
       let d = dragMeshes.get(o.id); const sig = 'lift|' + dragLen(o).toFixed(2); if (d?.sig !== sig) { if (d) dropDrag(d); reseed(o.id); const list = [], add = geo => { for (const k in geo) { const m = shadow(new THREE.Mesh(geo[k], mats[k])); list.push(m); } }; add(capture(() => buildLeaf(dragLen(o)))); const planks = list.length; add(capture(buildChain)); add(capture(buildChain)); d = { sig, list, planks, ch: 0, u: up(o) ? 1 : 0, v: 0 }; dragMeshes.set(o.id, d); }
       pose(d, o); char(d, o.ch || 0); continue;
     }
-    const cuts = o.t === 'wall' ? landings(o) : [], sp = o.hi ? hang(o) : null, sig = [o.x, o.z, o.x2, o.z2, o.m || 0, o.g || 0, ...gated(o), o.e0 || 0, o.e1 || 0, ...cuts.flat().map(v => v.toFixed(2)), sp ? [sp.t0, sp.t1, sp.ya, sp.yb].map(v => v.toFixed(2)).join() : o.t === 'wall' ? wallChunks(o).map(c => c.y).join() : [topAt(o.x, o.z), topAt(o.x2, o.z2), grid.lev[cellAt((o.x + o.x2) / 2, (o.z + o.z2) / 2)]].join()].join('|'), old = dragMeshes.get(o.id);
+    const cuts = o.t === 'wall' ? [...landings(o), ...openings(o)] : [], sp = o.hi ? hang(o) : null, sig = [o.x, o.z, o.x2, o.z2, o.m || 0, o.g || 0, ...gated(o), o.e0 || 0, o.e1 || 0, ...cuts.flat().map(v => v.toFixed(2)), sp ? [sp.t0, sp.t1, sp.ya, sp.yb].map(v => v.toFixed(2)).join() : o.t === 'wall' ? wallChunks(o).map(c => c.y).join() : [topAt(o.x, o.z), topAt(o.x2, o.z2), grid.lev[cellAt((o.x + o.x2) / 2, (o.z + o.z2) / 2)]].join()].join('|'), old = dragMeshes.get(o.id);
     if (old?.sig === sig) { char(old, o.ch || 0); continue; } if (old) dropDrag(old);
     const g = dragGeo(o), mx = dragM(o), list = []; for (const [a, b, y] of cuts) for (const k in g) g[k] = notch(g[k], a - dragLen(o) / 2, b - dragLen(o) / 2, y + .03, wallOf(o).walk[1] - .05); for (const k in g) { const m = shadow(new THREE.Mesh(g[k], mats[k])); m.applyMatrix4(mx); list.push(m); } const fresh = { sig, list, ch: 0 }; dragMeshes.set(o.id, fresh); char(fresh, o.ch || 0);
   }
   for (const [id, d] of dragMeshes) if (!seen.has(id)) { dropDrag(d); dragMeshes.delete(id); }
   bakeGlow(torches); lights = torches.length;
   haloG.setAttribute('position', new THREE.Float32BufferAttribute(torches.flatMap(t => [t.x, t.y, t.z]), 3)); haloG.setAttribute('size', new THREE.Float32BufferAttribute(torches.map(t => t.r * .42), 1));
-  proxies = null; if (solid) { shadowDirty = true; army.mapChanged(); } dirty = true;
+  proxies = null; if (solid) { shadowDirty = true; army.mapChanged(); } army.war.annex.hang(); dirty = true;
 }
 /* Darkens a burning timber wall or bridge. */
 function char(d, ch) { if (d.ch === ch) return; d.ch = ch; for (const m of d.list) { const a = m.geometry.attributes.color; m.base ??= a.array.slice(); for (let i = 0; i < a.array.length; i++) a.array[i] = m.base[i] * (1 - .85 * ch); a.needsUpdate = true; } }
@@ -207,6 +227,7 @@ function shapes() {
     else if (o.hi) { const s = hang(o), n = s ? Math.ceil(s.len / 1.5) : 0; for (let i = 0; i < n; i++) { const u = (i + .5) / n, h = s.ya + (s.yb - s.ya) * u; proxies.push({ o, x: s.x + (s.x2 - s.x) * u, z: s.z + (s.z2 - s.z) * u, a: s.a, h: [s.len / n / 2 + .01, .85], y0: h - .25, y1: h + .08 }); } }
     else if (o.t === 'bridge') proxies.push({ o, x: (o.x + o.x2) / 2, z: (o.z + o.z2) / 2, a: dragAng(o), h: [dragLen(o) / 2, 1.3], y0: y - 1, y1: y + .7 });
     else if (STACK[o.t]) { const c = cls(o), h = partH(o), k = o.t === 'roof' ? .6 : 1; c === 'round' ? proxies.push({ o, x: o.x, z: o.z, cyl: 2 * k, y0: y, y1: y + h }) : proxies.push({ o, x: o.x, z: o.z, a, h: SIZE[c].map(v => v * k), y0: y, y1: y + h }); }
+    else if (HANG[o.t]) { const b = hungBox(o); if (b) proxies.push({ o, ...b }); }
     else { const b = boxOf(o) || (o.w ? [.3, .6, .3] : [.25, 2, .25]), s = o.s || 1; proxies.push({ o, x: o.x, z: o.z, a, h: [b[0] * s, b[2] * s], y0: y - (o.w ? .6 : 0) - (o.t === 'banner' ? .6 : 0), y1: y + b[1] * s }); }
   }
   return proxies;
@@ -278,7 +299,7 @@ function twoRows(list, men, only) {
 /* Reads a saved map into the same shape as snap(). Throws on a bad file, before anything is changed. */
 function read(d) {
   const g = {}; for (const k in grid) { const top = k === 'surf' ? SURF.length - 1 : k === 'ford' ? 1 : MAXL; g[k] = new Uint8Array(NX * NZ); un64(d.grid[k], g[k]); for (let i = 0; i < g[k].length; i++) g[k][i] = Math.min(g[k][i], top); }
-  if (!d.rows) { twoRows(d.objs, d.men); twoRows(d.objs, d.fort?.gone, true); } const list = d.objs.filter(o => KNOWN.has(o.t) && (o.t !== 'ruin' || SIZE[o.c]) && Number.isFinite(o.x) && Number.isFinite(o.z) && (!DRAG[o.t] || (Number.isFinite(o.x2) && Number.isFinite(o.z2)))), ids = new Set(list.map(o => o.id)), ok = list.filter(o => !o.on || ids.has(o.on));
+  if (!d.rows) { twoRows(d.objs, d.men); twoRows(d.objs, d.fort?.gone, true); } const list = d.objs.filter(o => KNOWN.has(o.t) && (o.t !== 'ruin' || SIZE[o.c]) && Number.isFinite(o.x) && Number.isFinite(o.z) && (!DRAG[o.t] || (Number.isFinite(o.x2) && Number.isFinite(o.z2)))), ids = new Set(list.map(o => o.id)), walls = new Set(list.filter(o => o.t === 'wall').map(o => o.id)), ok = list.filter(o => HANG[o.t] ? walls.has(o.on) : !o.on || ids.has(o.on)); for (const o of ok) if (HANG[o.t] && o.t !== 'turret' && !(o.l > .5 && o.l < 6)) o.l = 2.4;
   const m = (Array.isArray(d.marks) ? d.marks : []).filter(m => Array.isArray(m) && m.length === 5 && m.every(Number.isFinite)).slice(-400);
   return { g, o: JSON.stringify(ok, clean), k: JSON.stringify(m), n: Math.max(0, ...ok.map(o => o.id)) + 1, w: null, m: army.clean(d.men), f: cleanFort(d.fort) };
 }
@@ -344,9 +365,11 @@ const TABS = {
     ...[['grass', '#7d8a4a'], ['dirt', '#97805d'], ['sand', '#d0bd8f'], ['rock', '#8f877b'], ['cobble', '#a89c86']].map(([s, c], i) => ({ id: 'surf' + i, n: s === 'cobble' ? 'Cobbles' : s[0].toUpperCase() + s.slice(1), land: 1, dot: c, surf: i, tip: `Drag to cover the ground with ${s === 'cobble' ? 'cobbles' : s}.` }))],
   Castle: [
     { id: 'wall', n: 'Wall', drag: 1, mat: 1, tip: 'Two rows of soldiers fit on top. Drag from one end to the other. R swaps the outer side.' }, { id: 'great', t: 'wall', g: 1, n: 'Tall wall', drag: 1, mat: 1, tip: 'Half again as high and as wide, and twice as strong. Two rows of soldiers fit on top. Drag over a wall you have to change it.' }, { id: 'round', n: 'Round floor', stack: 1, mat: 1, tip: 'Click the ground, or a tower to make it taller.' }, { id: 'square', n: 'Square floor', stack: 1, mat: 1, tip: 'Click the ground, or a tower to make it taller.' }, { id: 'keepf', t: 'keep', n: 'Keep floor', stack: 1, mat: 1, tip: 'Click the ground, or a keep to make it taller.' }, { id: 'gate', n: 'Gate', stack: 1, mat: 1, tip: 'Click a wall to cut a gate into it, or the ground.' }, { id: 'battle', n: 'Battlements', cap: 1, mat: 1, tip: 'Click a tower, keep or gate.' }, { id: 'roof', n: 'Roof', cap: 1, mat: 1, tip: 'Click a tower, keep or gate.' }, { id: 'stairs', n: 'Stairs', free: 1, mat: 1, tip: 'Click the inside of a wall, or the ground.' }, '|',
+    { id: 'gallery', n: 'Gallery', drag: 1, row: 1, mat: 1, tip: 'Drag along a wall to build a wooden gallery over it, or click for one piece. Most arrows miss the men under its roof, and they drop stones on whoever is below. Fire burns it.' }, { id: 'turret', n: 'Corner turret', mat: 1, tip: 'Click a wall, or the corner where two walls meet. Four archers fit in it, and they shoot along the foot of the wall.' }, { id: 'talus', n: 'Sloped foot', drag: 1, row: 1, mat: 1, tip: 'Drag along the foot of a wall, or click for one piece. Ladders take longer there and fall over more easily, sappers and powder do half as much, and siege towers cannot get close.' }, '|',
     { id: 'roundtower', n: 'Round tower', preset: 1, mat: 1, tip: 'Click to place. Every floor can be changed after.' }, { id: 'squaretower', n: 'Square tower', preset: 1, mat: 1, tip: 'Click to place. Every floor can be changed after.' }, { id: 'gatehouse', n: 'Gatehouse', preset: 1, mat: 1, tip: 'Click a wall to cut it in, or the ground.' }, { id: 'keep', n: 'Whole keep', preset: 1, mat: 1, tip: 'The last place your men hold. Put a reserve inside it. Your men fall back into it when the yard is lost, and hit harder while it stands.' }, '|',
-    { id: 'bridge', n: 'Bridge', drag: 1, mat: 1, tip: 'Drag from one bank to the other.' }, { id: 'high', t: 'bridge', hi: 1, drag: 1, n: 'High bridge', tip: 'Drag from a tower to a wall, or to another tower. Your men cross to a tower outside the walls. If it is lost, they cut the bridge.' }, { id: 'lift', t: 'bridge', lift: 1, n: 'Drawbridge', tip: 'Click a gate. The bridge reaches over the moat or ditch in front of it, and goes up when a battle starts.' }, { id: 'postern', n: 'Back door', tip: 'Click a wall. Your men slip out through it to burn catapults, and the gate stays shut. Attackers break it faster than a gate, but only men on foot fit through.' }, { id: 'pit', n: 'Hidden pits', drag: 1, tip: 'Drag to dig a row of covered pits, or click for one. Attackers do not see them: riders, trolls and siege engines fall in. Your own men know where they are.' }, { id: 'stakes', n: 'Stakes', drag: 1, tip: 'Drag to place a line of sharpened stakes, or click for one. Whoever rides or runs into them is hurt, and everybody else is slowed down. R swaps the side they point to.' }, { id: 'flag', n: 'Flag', free: 1, tip: 'Click any top or the ground.' }, { id: 'banner', n: 'Banner', face: 1, tip: 'Click the face of a wall or tower.' }],
+    { id: 'bridge', n: 'Bridge', drag: 1, mat: 1, tip: 'Drag from one bank to the other.' }, { id: 'high', t: 'bridge', hi: 1, drag: 1, n: 'High bridge', tip: 'Drag from a tower to a wall, or to another tower. Your men cross to a tower outside the walls. If it is lost, they cut the bridge.' }, { id: 'lift', t: 'bridge', lift: 1, n: 'Drawbridge', tip: 'Click a gate. The bridge reaches over the moat or ditch in front of it, and goes up when a battle starts.' }, { id: 'postern', n: 'Back door', tip: 'Click a wall. Your men slip out through it to burn catapults, and the gate stays shut. Attackers break it faster than a gate, but only men on foot fit through.' }, { id: 'pit', row: 1, n: 'Hidden pits', drag: 1, tip: 'Drag to dig a row of covered pits, or click for one. Attackers do not see them: riders, trolls and siege engines fall in. Your own men know where they are.' }, { id: 'stakes', row: 1, n: 'Stakes', drag: 1, tip: 'Drag to place a line of sharpened stakes, or click for one. Whoever rides or runs into them is hurt, and everybody else is slowed down. R swaps the side they point to.' }, { id: 'flag', n: 'Flag', free: 1, tip: 'Click any top or the ground.' }, { id: 'banner', n: 'Banner', face: 1, tip: 'Click the face of a wall or tower.' }],
   Scenery: [
+    { id: 'infirmary', n: 'Infirmary', free: 1, kit: 1, tip: 'Click the ground inside your castle. In a battle your badly hurt men walk to it, get better there and go back to fight.' }, { id: 'belltower', n: 'Bell tower', free: 1, kit: 1, tip: 'Click the ground inside your castle. When the enemy breaks in, the bell calls every man from the quiet walls, and they all run faster for a while.' }, { id: 'barracks', n: 'Barracks', free: 1, kit: 1, tip: 'Click the ground inside your castle. Put men in it under Troops: they wait inside as a reserve and come out when a gate breaks.' }, '|',
     ...[['hall', 'Hall', 0], ['cottage', 'Cottage', 0], ['townhouse', 'Town house', 0], ['well', 'Well', 0], ['elfhall', 'Elven hall', 1], ['elfhouse', 'Elven house', 1], ['pavilion', 'Pavilion', 1], ['roundhall', 'Round hall', 2], ['roundhouse', 'Round house', 2], ['cross', 'Carved cross', 2], ['menhir', 'Standing stone', 2], ['dolmen', 'Stone table', 2]].map(([id, n, style]) => ({ id, n, style, free: 1, tip: 'Click the ground.' })),
     { id: 'circle', n: 'Stone circle', style: 2, preset: 1, tip: 'Click the ground. Every stone can be moved or removed after.' }, '|',
     { id: 'pine', n: 'Pines', tree: 1, tip: 'Drag to plant pines.' }, { id: 'oak', n: 'Leafy trees', tree: 1, tip: 'Drag to plant trees.' }, { id: 'tall', n: 'Tall trees', tree: 1, tip: 'Drag to plant tall trees with silver trunks.' }, { id: 'oldoak', n: 'Ancient oaks', tree: 1, tip: 'Drag to plant wide, gnarled oaks.' }, { id: 'rock', n: 'Boulders', tree: 1, tip: 'Drag to scatter boulders.' }],
@@ -388,7 +411,7 @@ const LOOK = 'Drag to turn, scroll to zoom, right-drag to move.', LOOK_TOUCH = '
 /* touch: the last thing used was a finger, so the hints talk about tapping instead of clicking. A pen counts as a mouse. */
 let touch = matchMedia('(hover: none) and (pointer: coarse)').matches, fill = false;
 const words = t => !touch ? t : t.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap').replace('Shift and drag to fill an area', 'press Area to cover an area').replace(/\bR (turns|swaps)\b/g, 'The Turn button $1').replace('Right-drag turns the view', 'Two fingers move the view');
-const single = t => !!t?.men && !t.block, turns = t => !!t && ((t.t || t.id) === 'wall' || t.id === 'stakes' || !!(t.stack || t.preset || t.free || t.men) || t.engine !== undefined);
+const single = t => !!t?.men && !t.block, turns = t => !!t && !HANG[t.id] && ((t.t || t.id) === 'wall' || t.id === 'stakes' || !!(t.stack || t.preset || t.free || t.men) || t.engine !== undefined);
 const tipOf = t => t ? words(`${fill && single(t) ? 'Drag to fill an area with soldiers.' : single(t) && num > 1 ? MEN[t.type].big || MEN[t.type].low ? `Click open ground to place ${num} of them in ranks.` : `Click to place ${num} of them: in ranks on the ground, in a row on a wall, as many as fit on a tower.` : t.tip} ${(t.stack || t.preset || t.free) && !(touch && LIGHT[t.id]) ? 'R turns it. ' : ''}Right-drag turns the view.`) : tab === 'Look' ? touch ? LOOK_TOUCH : LOOK : 'Pick something below, then use it on the table.';
 addEventListener('pointerdown', ev => { const v = ev.pointerType === 'touch'; if (v === touch) return; const old = tipOf(tool); touch = v; controls.screenSpacePanning = !v; if ($('hint').textContent === old) say(tipOf(tool)); }, true); controls.screenSpacePanning = !touch;
 function setTool(t) {
@@ -397,7 +420,7 @@ function setTool(t) {
   controls.touches.ONE = t ? null : THREE.TOUCH.ROTATE; if ($('turnit')) $('turnit').disabled = !turns(t); $('atonce')?.querySelectorAll('button').forEach(b => b.disabled = !!t && !single(t));
   document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t?.id)); dirty = true;
 }
-const pics = {};
+const pics = {}, KIT = [0, 2, 3]; /* what a building is made of, for each style */
 function showTab(name) {
   tab = name; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
   const tray0 = $('tray'); tray0.textContent = ''; let tray; const brk = () => { tray = document.createElement('div'); tray.className = 'trow'; tray0.append(tray); }; if (name !== 'Remove') brk();
@@ -409,7 +432,7 @@ function showTab(name) {
     if ((t.style !== undefined && t.style !== style) || (t.folk !== undefined && t.folk !== folk)) continue;
     if (t === '|') { const s = document.createElement('i'); s.className = 'sep'; tray.append(s); continue; }
     const b = btn(t.n, tool === t, () => setTool(tool === t ? null : t)); b.dataset.tool = t.id;
-    if (pics[t.id]) { b.className = MEN[t.type]?.hero ? 'card hero' : 'card'; const im = new Image(); im.dataset.p = t.id; im.src = t.mat && pics[t.id + '|' + timber] || (name === 'Troops' && side && pics[t.id + '/1']) || pics[t.id]; im.alt = ''; b.prepend(im); }
+    if (pics[t.id]) { b.className = MEN[t.type]?.hero ? 'card hero' : 'card'; const im = new Image(); im.dataset.p = t.id; im.src = t.mat && pics[t.id + '|' + timber] || t.kit && pics[t.id + '|' + KIT[style]] || (name === 'Troops' && side && pics[t.id + '/1']) || pics[t.id]; im.alt = ''; b.prepend(im); }
     if (t.dot) { const d = document.createElement('span'); d.className = 'dot'; d.style.background = t.dot; b.prepend(d); }
     tray.append(b);
   }
@@ -474,6 +497,40 @@ function stakeLine(a, b, t = 'stakes') {
   else { n = Math.max(1, Math.round(L / (pit ? 1.6 : 1.2))); r = Math.atan2(-(b[1] - a[1]), b[0] - a[0]); if (Math.cos(r - out((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) < -1e-6) r += Math.PI; if (flip) r += Math.PI; }
   return Array.from({ length: n }, (_, i) => { const u = (i + .5) / n; return { t, x: n > 1 || L >= .9 ? a[0] + (b[0] - a[0]) * u : b[0], z: n > 1 || L >= .9 ? a[1] + (b[1] - a[1]) * u : b[1], r: r / TURN }; }).filter(o => inside(o.x, o.z) && !grid.wat[cellAt(o.x, o.z)] && !built(o.x, o.z, pit ? .7 : .25) && !objs.some(k => (k.t === 'stakes' || k.t === 'pit') && Math.hypot(k.x - o.x, k.z - o.z) < (k.t !== t ? 1 : pit ? 1.3 : .5)) && (!pit || flat(o.x, o.z)));
 }
+/* The stretches of wall k where a gallery or a sloped foot fits, cut into slots of about 2.4: u is the middle of one along the wall, l how long it is. Towers, gates, corners and the like are left out. */
+const covers = (q, x, z, r) => { const c = SIZE[q.t === 'ruin' ? q.c : q.t], b = c || [boxOf(q)[0], boxOf(q)[2]], X = x - q.x, Z = z - q.z; if (q.t === 'round' || q.c === 'round') return Math.hypot(X, Z) < b[0] + r; const a = q.r * TURN, C = Math.cos(a), s = Math.sin(a); return Math.abs(X * C - Z * s) < b[0] + r && Math.abs(X * s + Z * C) < b[1] + r; };
+function slotsOf(k, t) {
+  const S = wallOf(k), L = dragLen(k), X = (k.x2 - k.x) / L, Z = (k.z2 - k.z) / L, low = t === 'talus', out = S.half + (low ? talusOf(S).out * .7 : .55), land = low ? [] : landings(k), c = wallChunks(k), l = [], n = Math.ceil(L / .25), step = L / n;
+  const near = objs.filter(q => q !== k && (q.t === 'wall' || (!low && q.t === 'turret') || (low && q.t === 'postern' && q.on === k.id) || (!q.on && (FLOORS[q.t] || q.t === 'ruin' || (low && FOOT[q.t])))));
+  const shut = d => { const x = k.x + X * d - Z * out, z = k.z + Z * d + X * out; return !inside(x, z) || (low && topAt(x, z) > (c.find(c => d <= c.u1 + .01) || c.at(-1)).y + .6) || land.some(q => d > q[0] && d < q[1]) || near.some(q => q.t === 'wall' ? (e => Math.hypot(e.x - x, e.z - z) < wallOf(q).half + .05)(onWall(q, x, z)) : q.t === 'turret' ? Math.hypot(q.x - x, q.z - z) < TURRET.r + .2 : q.t === 'postern' ? Math.hypot(q.x - k.x - X * d, q.z - k.z - Z * d) < 1.05 : covers(q, x, z, .1)); };
+  const cut = (a, b) => { if (b - a < 1.1) return; const m = Math.max(1, Math.round((b - a) / 2.4)), w = (b - a) / m; for (let i = 0; i < m; i++) l.push({ k, u: a + (i + .5) * w, l: w }); };
+  for (const q of c) { let a = -1; for (let i = 0; i <= n; i++) { const d = i * step, open = d >= q.u0 - .01 && d <= q.u1 + .01 && !shut(d); if (open && a < 0) a = Math.max(d, q.u0); if (a >= 0 && (!open || i === n)) { cut(a, Math.min(q.u1, open ? d : d - step)); a = -1; } } } return l;
+}
+const WHAT = { gallery: 'A gallery', turret: 'A corner turret', talus: 'A sloped foot' };
+/* The wall he points at. Just above its top counts too, unless `low`: that is where a gallery will be. */
+function wallAt(ev, low) {
+  const h = pick(ev, o => !TREE[o.t] && !LIGHT[o.t] && !['banner', 'flag', 'home', 'rubble', 'snag', 'stakes', 'pit'].includes(o.t)), { origin: o, direction: d } = caster.ray, at = h?.o && (h.o.t === 'wall' ? h.o : HANG[h.o.t] && byId.get(h.o.on)); let best = h ? (h.x - o.x) * d.x + (h.y - o.y) * d.y + (h.z - o.z) * d.z : 1e9, r = h; if (low) return h;
+  for (const k of objs) if (k.t === 'wall') { const X = k.x2 - k.x, Z = k.z2 - k.z, q = d.x * Z - d.z * X; if (Math.abs(q) < 1e-6) continue; const t = ((k.x - o.x) * Z - (k.z - o.z) * X) / q; if (t <= 0 || t >= best) continue; const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, u = ((x - k.x) * X + (z - k.z) * Z) / (X * X + Z * Z), top = footY(k) + wallOf(k).top; if (u > 0 && u < 1 && y > top - .5 && y < top + (at && at !== k && stroke?.last?.k !== k ? 1.3 : 2.2)) { best = t; r = { o: k, x, y, z, n: [0, 1, 0] }; } }
+  return r;
+}
+/* Galleries and sloped feet: click for one piece, or drag along the walls. Every slot the mouse passes is filled. */
+function rowPlan(ev, t) {
+  const h = wallAt(ev, t === 'talus'); if (!h) return null; const k = h.o && (HANG[h.o.t] ? byId.get(h.o.on) : h.o.t === 'wall' ? h.o : null), all = k ? slotsOf(k, t) : [], d = k ? onWall(k, h.x, h.z).u * dragLen(k) : 0, i = all.reduce((b, s, i) => b < 0 || Math.abs(s.u - d) < Math.abs(all[b].u - d) ? i : b, -1), s = all[i], on = s && Math.abs(s.u - d) < s.l / 2 + 1.2;
+  const taken = q => objs.some(o => o.t === t && o.on === q.k.id && Math.abs(onWall(q.k, o.x, o.z).u * dragLen(q.k) - q.u) < (o.l + q.l) / 2 - .25), made = q => { const L = dragLen(q.k), m = q.k.m || 0; return { t, x: q.k.x + (q.k.x2 - q.k.x) * q.u / L, z: q.k.z + (q.k.z2 - q.k.z) * q.u / L, r: dragAng(q.k) / TURN, on: q.k.id, l: Math.round(q.l * 20) / 20, m }; };
+  if (!stroke) return { list: on && !taken(s) ? [made(s)] : [], at: on ? [s] : [], ok: on && !taken(s), why: !k ? `${WHAT[t]} goes on a wall. Point at one.` : !on ? 'There is no room for it here. Keep away from towers, gates and doors.' : '' };
+  const row = stroke.row ||= new Map((stroke.from || []).map(s => [s.k.id + ' ' + s.u.toFixed(1), s])); if (on) { const p = stroke.last ?? stroke.from?.[0]; let a = i; if (p?.k === k) { a = all.findIndex(q => Math.abs(q.u - p.u) < .1); if (a < 0) a = i; } for (let j = Math.min(a, i); j <= Math.max(a, i); j++) row.set(all[j].k.id + ' ' + all[j].u.toFixed(1), all[j]); stroke.last = s; }
+  const list = [...row.values()].filter(q => !taken(q)).map(made); return { list, ok: list.length > 0, why: '' };
+}
+/* A corner turret: on the corner where two walls meet, or anywhere along one. */
+function turretPlan(ev) {
+  const h = wallAt(ev); if (!h) return null; const k = h.o && (HANG[h.o.t] ? byId.get(h.o.on) : h.o.t === 'wall' ? h.o : null), no = why => ({ list: [], ok: false, why }); if (!k) return no('A corner turret hangs on a wall. Point at one.');
+  const e = onWall(k, h.x, h.z), L = e.L, S = wallOf(k); let d = e.u * L, x, z, r = e.r; const off = S.half + TURRET.off, end = d < L / 2 ? [k.x, k.z] : [k.x2, k.z2], tower = (x, z, r) => objs.some(q => !q.on && (FLOORS[q.t] || q.t === 'ruin') && covers(q, x, z, r));
+  const q = Math.min(d, L - d) < 2.3 && !tower(...end, 0) && objs.find(q => q.t === 'wall' && q !== k && (Math.hypot(q.x - end[0], q.z - end[1]) < .3 || Math.hypot(q.x2 - end[0], q.z2 - end[1]) < .3) && Math.abs(footY(q) + wallOf(q).top - footY(k) - S.top) < .3);
+  if (q) { const b = onWall(q, ...end); let X = e.nx + b.nx, Z = e.nz + b.nz; const l = Math.hypot(X, Z); if (l < .3) return no('This corner is too sharp.'); X /= l; Z /= l; const o = Math.max(S.half, wallOf(q).half) + TURRET.off; x = end[0] + X * o; z = end[1] + Z * o; r = Math.atan2(X, Z) / TURN; if ([[k, e], [q, b]].some(([w, n]) => (x - end[0]) * n.nx + (z - end[1]) * n.nz < wallOf(w).half * .5)) return no('This corner is too sharp.'); }
+  else { if (L < 2.6) return no('This wall is too short.'); d = Math.min(L - 1.2, Math.max(1.2, Math.round(d * 4) / 4)); x = k.x + (k.x2 - k.x) * d / L + e.nx * off; z = k.z + (k.z2 - k.z) * d / L + e.nz * off; }
+  const o = { t: 'turret', x, z, r, on: k.id, m: k.m || 0 }, near = objs.find(q => q.t === 'turret' ? Math.hypot(q.x - x, q.z - z) < 2.5 : q.t === 'gallery' && (w => { const e = onWall(w, x, z), v = onWall(w, q.x, q.z); return Math.hypot(e.x - x, e.z - z) < 2 && Math.abs(e.u - v.u) * e.L < q.l / 2 + .8; })(byId.get(q.on)));
+  const why = !inside(x, z) || tower(x, z, .8) ? 'There is no room here. Keep away from towers and gates.' : near ? near.t === 'turret' ? 'There is a turret close by already.' : 'There is a gallery here. Remove that piece first.' : landings(k).some(q => d > q[0] - 1 && d < q[1] + 1) ? 'There is a bridge here.' : ''; return { list: [o], ok: !why, why };
+}
 /* A high bridge: from the tower or wall where the drag began to the one you point at. */
 function highPlan(ev) {
   const h = pick(ev, o => o.t === 'wall' || !!STACK[o.t]), k = h?.o && (h.o.t === 'wall' ? h.o : rootOf(h.o)), from = stroke?.from; let p = null;
@@ -496,14 +553,15 @@ function leafPlan(g, x, z) {
   return { list: [o], ok: !gap || len > 0, why: gap && !len ? 'There is no flat bank within reach. A drawbridge spans 6 squares at most.' : '', note: gap ? '' : 'Placed. Now draw a moat under it with River, or dig a ditch with Lower, both under Land.', gone: objs.filter(k => k.t === 'bridge' && !k.hi && (e => Math.hypot(e.x - mx, e.z - mz) < 1.4)(onWall(k, mx, mz))).map(k => k.id) /* another bridge in the same place */ };
 }
 function plan(ev) {
-  const t = tool, type = t.t || t.id, m = t.mat ? timber : 0;
+  const t = tool, type = t.t || t.id, m = t.kit ? KIT[style] : t.mat ? timber : 0;
+  if (HANG[type]) return type === 'turret' ? turretPlan(ev) : rowPlan(ev, type);
   if (type === 'home') { // it has to stand where a soldier could
     const p = spot(ev, false, true); if (!p) return null; if (p.why) return { list: [], ok: false, why: 'Your banner has to stand where soldiers can walk.' }; /* never in a window: nobody could take it there */ const w = p.top && pick(ev, o => o.t === 'wall')?.o; return { list: [{ t: type, x: p.x, z: p.z, r: turn, ...(p.on ? { on: p.on, dy: p.dy } : w ? { on: w.id, dy: p.y - footY(w) } : {}) }], ok: !p.top || !!w };
   }
   if (type === 'postern') {
     const h = pick(ev, o => o.t === 'wall' || o.t === 'postern' || !!FLOORS[o.t]), k = h?.o?.t === 'postern' ? byId.get(h.o.on) : h?.o; if (!h) return null; if (k?.t !== 'wall') return { list: [], ok: false, why: 'A back door goes in a wall. Point at one.' };
     const e = onWall(k, h.x, h.z), S = wallOf(k), L = e.L, d = Math.min(L - 1.1, Math.max(1.1, Math.round(e.u * L * 4) / 4)), x = k.x + (k.x2 - k.x) * d / L, z = k.z + (k.z2 - k.z) * d / L, y = topAt(x, z), o = { t: type, x, z, r: e.r, on: k.id }, by = (v, q) => [x + e.nx * v + (k.x2 - k.x) / L * q, z + e.nz * v + (k.z2 - k.z) / L * q];
-    const spots = [S.solid[1] + .4, S.solid[1] + 1.1, S.solid[0] - .4, S.solid[0] - 1.1, 0].flatMap(v => [-.45, .45].map(q => by(v, q))), flat = spots.every(([X, Z]) => inside(X, Z) && Math.abs(topAt(X, Z) - y) < .6 && (!grid.wat[cellAt(X, Z)] || grid.ford[cellAt(X, Z)])), full = L < 2.6 || objs.some(q => q.t === 'postern' ? Math.hypot(q.x - x, q.z - z) < 1.8 : q.t === 'wall' ? q !== k && (c => Math.hypot(c.x - x, c.z - z) < 1.6)(onWall(q, x, z)) : !q.on && (STACK[q.t] || q.t === 'ruin' || FOOT[q.t]) && Math.hypot(q.x - x, q.z - z) < (SIZE[q.t === 'ruin' ? q.c : q.t]?.[0] ?? FOOT[q.t]) + (q.t === 'stairs' ? 1.9 : 1));
+    const spots = [S.solid[1] + .4, S.solid[1] + 1.1, S.solid[0] - .4, S.solid[0] - 1.1, 0].flatMap(v => [-.45, .45].map(q => by(v, q))), flat = spots.every(([X, Z]) => inside(X, Z) && Math.abs(topAt(X, Z) - y) < .6 && (!grid.wat[cellAt(X, Z)] || grid.ford[cellAt(X, Z)])), full = L < 2.6 || objs.some(q => q.t === 'postern' ? Math.hypot(q.x - x, q.z - z) < 1.8 : q.t === 'talus' ? q.on === k.id && Math.hypot(q.x - x, q.z - z) < q.l / 2 + .9 : HANG[q.t] ? false : q.t === 'wall' ? q !== k && (c => Math.hypot(c.x - x, c.z - z) < 1.6)(onWall(q, x, z)) : !q.on && (STACK[q.t] || q.t === 'ruin' || FOOT[q.t]) && Math.hypot(q.x - x, q.z - z) < (SIZE[q.t === 'ruin' ? q.c : q.t]?.[0] ?? FOOT[q.t]) + (q.t === 'stairs' ? 1.9 : 1));
     return { list: [o], ok: flat && !full, why: full ? 'There is no room for a door here. Keep away from towers, stairs and corners.' : flat ? '' : 'A back door needs level, dry ground on both sides of the wall.' };
   }
   if (type === 'stakes' || type === 'pit') {
@@ -560,6 +618,8 @@ function swapWall(k, n) {
     const i = A.lanes.findIndex(v => Math.abs(v - s.d) < .2); if (m.crew || !m.e) s.go(!m.crew && i >= 0 ? B.lanes[i] : top(s.d)); }
   for (const q of objs) {
     if (q.t === 'postern' && q.on === k.id) { q.on = n.id; q.r = dragAng(n) / TURN; }
+    else if (HANG[q.t] && q.on === k.id) { // to the outer side of the new one
+      const e = onWall(k, q.x, q.z), s = Math.cos(dragAng(n) - a) < 0 ? -1 : 1, X = q.x - e.x, Z = q.z - e.z, l = Math.hypot(X, Z); q.on = n.id; if (n.m) q.m = n.m; else delete q.m; if (q.t === 'turret' && l > .1) { const v = s * (B.half + TURRET.off) / l; q.x = e.x + X * v; q.z = e.z + Z * v; } if (s < 0) q.r += 12; }
     else if (q.on === k.id) { const s = side(q), up = !q.w && q.dy > A.top - .4; q.on = n.id; up ? s.go(top(s.d)) : s.go(Math.sign(s.d || 1) * (B.half + Math.max(0, Math.abs(s.d) - A.half))); q.dy = up ? q.dy + B.top - A.top + y0 - y1 : Math.min(q.dy + y0 - y1, B.crest - .7); }
     else if (q.t === 'stairs' && !q.on) { const s = side(q); if (Math.abs(Math.sin(q.r * TURN - a)) > .05 || Math.abs(Math.abs(s.d) - A.half - .65) > .15 || s.e.u <= 0 || s.e.u >= 1) continue; s.go(Math.sign(s.d) * (B.half + .65)); if (B.top > WALL_H) q.g = 1; else delete q.g; delete q._y; }
   }
@@ -573,11 +633,12 @@ function place(p) {
   // new building clears the rubble and ruins it stands on
   const size2 = o => (SIZE[o.t]?.[0] ?? FOOT[o.t] ?? 0) + .5, roots = list.filter(o => !o.on && !TREE[o.t] && !LIGHT[o.t] && (DRAG[o.t] || SIZE[o.t] || FOOT[o.t]));
   objs = objs.filter(k => !((k.t === 'rubble' || k.t === 'snag' || k.t === 'stakes' || k.t === 'pit' || (k.t === 'ruin' && !k.on)) && roots.some(o => o.t === 'wall' ? k.t !== 'ruin' && (e => Math.hypot(e.x - k.x, e.z - k.z) < wallOf(o).half + .88)(onWall(o, k.x, k.z)) : o.t !== 'bridge' && Math.hypot(o.x - k.x, o.z - k.z) < (k.t === 'ruin' ? 1 : size2(o) + .6))));
+  { const t = roots.filter(o => FLOORS[o.t] || o.t === 'wall'), hit = k => { const b = hungBox(k); return b && t.some(o => o.t === 'wall' ? o.id !== k.on && (e => Math.hypot(e.x - b.x, e.z - b.z) < wallOf(o).half - .1)(onWall(o, b.x, b.z)) : covers(o, b.x, b.z, k.t === 'turret' ? .6 : .2)); }; if (t.length) objs = objs.filter(k => !HANG[k.t] || !hit(k)); }   // nor do things on a wall stay where a tower comes
   objs.push(...list); nextId += list.length;
   if (p.cut) {
     const w = byId.get(p.cut.id), L = dragLen(w), P = d => [w.x + (w.x2 - w.x) * d / L, w.z + (w.z2 - w.z) * d / L], [ax, az] = P(p.cut.a), [bx, bz] = P(p.cut.b), second = { ...w, id: nextId++, x: bx, z: bz }; delete second._y;
     const y0 = footY(w), hung = kids(w).map(k => [k, onWall(w, k.x, k.z).u * L]); w.x2 = ax; w.z2 = az; delete w._y; objs.push(second); index();
-    const gone = []; for (const [k, d] of hung) { if (d > p.cut.b) { k.on = second.id; if (k.dy !== undefined) k.dy += y0 - footY(second); } else if (d > p.cut.a) gone.push(k.id); } objs = objs.filter(o => !gone.includes(o.id));
+    const gone = []; for (const [k, d] of hung) { if (k.l && d + k.l / 2 > p.cut.a + .4 && d - k.l / 2 < p.cut.b - .4) gone.push(k.id); else if (d > p.cut.b) { k.on = second.id; if (k.dy !== undefined) k.dy += y0 - footY(second); } else if (d > p.cut.a) gone.push(k.id); } objs = objs.filter(o => !gone.includes(o.id));
   }
   index(); redraw();
 }
@@ -598,7 +659,7 @@ function clearGhost() { ghost.clear(); ring.visible = false; current = null; dir
 function showGhost(p) {
   ghost.clear(); current = p; dirty = true; if (!p) return;
   if (p.why) say(p.why, true); else if (!stroke || tool.hi) say(tipOf(tool));
-  if (tool.drag && !stroke && tool.id !== 'stakes' && tool.id !== 'pit') { const o = tool.hi ? p.mark : p.list[0]; if (!o) return; const b = new THREE.Mesh(unit, gGood); b.scale.set(.5, 6, .5); b.position.set(o.x, (tool.hi ? o.y + 1 : topAt(o.x, o.z)) + 3, o.z); ghost.add(b); return; }
+  if (tool.drag && !stroke && !tool.row) { const o = tool.hi ? p.mark : p.list[0]; if (!o) return; const b = new THREE.Mesh(unit, gGood); b.scale.set(.5, 6, .5); b.position.set(o.x, (tool.hi ? o.y + 1 : topAt(o.x, o.z)) + 3, o.z); ghost.add(b); return; }
   const list = real(p), mat = p.ok ? gGood : gBad;
   for (const o of list) {
     if (o.t === 'wall') { const len = dragLen(o), S = wallOf(o); for (const c of wallChunks(o)) for (const [h, d, y, z] of [[S.top, S.half * 2, S.top / 2, 0], [1, .3, S.top + .5, S.half - .07]]) { const b = new THREE.Mesh(unit, mat); b.matrixAutoUpdate = false; b.matrix.copy(dragM(o)).multiply(M((c.u0 + c.u1) / 2 - len / 2, c.y + y, z)).scale(new THREE.Vector3(c.u1 - c.u0, h, d)); ghost.add(b); } continue; }
@@ -657,6 +718,11 @@ function spot(ev, ground, tops_) {
   if (!o || o.t === 'bridge' || o.t === 'stairs') return at;
   if (o.t === 'wall') { const S = wallOf(o), high = footOf(o, h) + S.top, g = Math.abs(h.n[1]) < .5 && !tops_ && foot(h); if (g && h.y - g.y < NEAR) return g; const e = h.y > high + .05 ? through(high) : h, w = onWall(o, e.x, e.z), q = (e.x - w.x) * w.nx + (e.z - w.z) * w.nz, d = S.lanes.reduce((a, b) => Math.abs(b - q) < Math.abs(a - q) ? b : a), c = wallChunks(o).find(c => w.u * w.L <= c.u1 + .01); return { x: w.x + w.nx * d, z: w.z + w.nz * d, y: c.y + S.top, top: 1, out: Math.atan2(w.nx, w.nz), ...face(h, high) }; }
   if (o.on ? STACK[o.t] : SIZE[o.t]?.[0] || FOOT[o.t]) { const r = rootOf(o); at.cx = r.x; at.cz = r.z; }
+  if (HANG[o.t]) { // in a gallery, or at one of the four places in a turret
+    const k = byId.get(o.on), S = wallOf(k), y = footY(o) + S.top, a = o.r * TURN, c = Math.cos(a), s = Math.sin(a), at2 = (x, z) => ({ x: o.x + x * c + z * s, z: o.z - x * s + z * c, y, top: 1, out: a }); if (o.t === 'talus') return (!tops_ && foot(h)) || { ...at, why: 'Nobody can stand there.' }; if (o.t === 'gallery') { const X = (h.x - o.x) * c - (h.z - o.z) * s, l = o.l / 2 - .3; return at2(Math.max(-l, Math.min(l, X)), S.half + .4); }
+    const l = TURRET.places.map(([x, z]) => at2(x, z)), by = p => Math.hypot(p.x - h.x, p.z - h.z) + (army.men.some(m => Math.abs(m.y - y) < 1 && Math.hypot(m.x - p.x, m.z - p.z) < .5) ? 9 : 0); return l.reduce((a, b) => by(b) < by(a) ? b : a);
+  }
+  if (o.t === 'barracks' && !tops_ && !flat()) { const g = h.n[1] < .5 && foot(h); if (g && h.y - g.y < .4) return { ...g, cx: at.cx, cz: at.cz }; const p = windowAt(h, MEN[tool?.type]?.shot && tool.men ? 99 : touch ? .9 : .6), q = p || roomIn(armyMap, o, army.men)[0]; return q ? { ...q, ...(!p && { ins: 1, face: { x: h.x, y: h.y, z: h.z, n: h.n } }), cx: at.cx, cz: at.cz } : { ...at, why: 'The barracks is full.' }; }
   if (o.t === 'pavilion') { let dx = h.x - o.x, dz = h.z - o.z; const l = Math.hypot(dx, dz) || 1, r = Math.min(1.35, Math.max(.85, l)); dx *= r / l; dz *= r / l; return { x: o.x + dx, y: footY(o) + .3, z: o.z + dz, top: 1, hut: 1, cx: o.x, cz: o.z }; }
   if (HOUSES[o.t]) { const all = !tops_ && windowAt(h, 99), p = all && (touch || tool?.order ? all : windowAt(h, 1)), g = !p && Math.abs(h.n[1]) < .5 && !tops_ && foot(h); if (g && h.y - g.y < NEAR) return { ...g, cx: at.cx, cz: at.cz }; return p ? { ...p, cx: at.cx, cz: at.cz } : { ...at, why: all ? 'Point at one of its windows.' : tops_ ? 'Nobody can stand there.' : 'Every window of this house is taken.' }; }
   if (STACK[o.t] && !tops_ && !flat() && rootOf(o).t === 'keep' && (h.n[1] < .5 || tops(o).roof)) { // into the keep: archers to a window, the others inside, as a reserve
@@ -687,7 +753,7 @@ function troopHover(ev) {
   if (tool.fix) { if (p.why || low(p)) return say(p.why || HIGH, true); say(tipOf(tool)); if (p.face) return showAim(p.face); const q = seatOf(p); return showSpot(q.x, q.y, q.z, .95); }
   if (tool.engine !== undefined) { if (p.why || p.on || p.top) return say(FLAT, true); say(tipOf(tool)); return showSpot(p.x, p.y, p.z, tool.engine ? 1.5 : 2.2); }
   if (tool.march) return showSpot(p.x, p.y, p.z, .7);
-  if (p.why) { say(p.why, true); return army.preview(); } if (p.face && !(p.on && flat())) { { const n = single(tool) && num > 1; say(words(p.ins ? `Click and ${n ? 'they wait' : 'he waits'} inside the keep. The reserve comes out when a gate breaks.` : `Click and ${n ? 'they go' : 'he goes'} up there, to the top.`)); } army.preview(); return showAim(p.face); } say(tipOf(tool));
+  if (p.why) { say(p.why, true); return army.preview(); } if (p.face && !(p.on && flat())) { { const n = single(tool) && num > 1; say(words(p.ins ? `Click and ${n ? 'they wait' : 'he waits'} inside. The reserve comes out when a gate breaks.` : `Click and ${n ? 'they go' : 'he goes'} up there, to the top.`)); } army.preview(); return showAim(p.face); } say(tipOf(tool));
   if (tool.block) { const now = performance.now(); if (now - (troopHover.t || 0) < 60) return; troopHover.t = now; army.preview(army.block(p, tool.block, facing(p.x, p.z)), side); } else if ((p.on || p.top) && flat()) { army.preview(); say(TROLL(), true); } else if (num > 1 && !fill) { const now = performance.now(); if (now - (troopHover.t || 0) < 60) return; troopHover.t = now; const a = facing(p.x, p.z), l = army.group(p, num, tool.type, a); army.preview(l, side, tool.type, a); if (l.length < num) say(l.length ? `Only ${l.length} fit here.` : 'There is no room here.', true); } else { army.preview([p], side, tool.type, facing(p.x, p.z)); showSpot(p.x, p.y, p.z, .32 + wide()); }
 }
 function troopDown(ev) {
@@ -714,7 +780,7 @@ function troopDrag(ev) {
   army.placed(); countTroops();
 }
 const armyMap = {
-  scene, sun, STACK, BOX, boxOf, TURN, get objs() { return objs; }, get: id => byId.get(id), shapes, footY, onWall, wallChunks, dragLen, dragAng, hang, smash: o => wreck.smash(o), partH, posts, gateOf, covered: o => !STACK[o.t] || !!stackKid(o) /* nobody can stand on top */, redraw, say, changed, fx: () => wreck.fx, jolt: k => wreck.jolt(k), throw: (...a) => wreck.throw(...a), burn: (...a) => wreck.burn(...a), bang: (...a) => wreck.bang(...a), chip: (...a) => wreck.chip(...a), crush: (...a) => wreck.crush(...a), over: battleOver, raise(x, z) { const o = { id: nextId++, t: 'home', x, z, r: 0 }; objs.push(o); index(); redraw(); return o; }, lost: () => { fought ? tally() : countTroops(); }, wake() { dirty = true; }, shadows() { shadowDirty = true; lastShadow = 0; },
+  scene, sun, STACK, BOX, boxOf, TURN, get objs() { return objs; }, get: id => byId.get(id), shapes, footY, onWall, wallChunks, dragLen, dragAng, hang, smash: o => wreck.smash(o), aflame: id => wreck.lit(id), partH, posts, gateOf, hungBox, fit, covered: o => !STACK[o.t] || !!stackKid(o) /* nobody can stand on top */, redraw, say, changed, fx: () => wreck.fx, jolt: k => wreck.jolt(k), throw: (...a) => wreck.throw(...a), burn: (...a) => wreck.burn(...a), bang: (...a) => wreck.bang(...a), chip: (...a) => wreck.chip(...a), crush: (...a) => wreck.crush(...a), over: battleOver, raise(x, z) { const o = { id: nextId++, t: 'home', x, z, r: 0 }; objs.push(o); index(); redraw(); return o; }, lost: () => { fought ? tally() : countTroops(); }, wake() { dirty = true; }, shadows() { shadowDirty = true; lastShadow = 0; },
   calm: () => calm.matches, busy: () => !!stroke && !stroke.men && !stroke.order, watching: () => tab === 'Troops' && !stroke && !fought,
 }, army = createArmy(armyMap);
 
@@ -757,7 +823,7 @@ function brushTo(ev) {
 
 // ---------- damage and fire (destroy.js) ----------
 const wreck = createDestroy({
-  scene, camera, mats, TURN, BOX, boxOf, get objs() { return objs; }, get marks() { return marks; }, evening: () => evening, get: id => byId.get(id), shapes, posts, up, fell: o => army.war.fell(o), cast, footY, partM, partH, cls, variant, variantGeo, kids, onWall, dragLen, dragAng, hang, redraw, changed,
+  scene, camera, mats, TURN, BOX, boxOf, get objs() { return objs; }, get marks() { return marks; }, evening: () => evening, get: id => byId.get(id), shapes, posts, up, fell: o => army.war.fell(o), cast, hungBox, fit, footY, partM, partH, cls, variant, variantGeo, kids, onWall, dragLen, dragAng, hang, redraw, changed,
   add(o) { o.id = nextId++; delete o._y; objs.push(o); byId.set(o.id, o); proxies = null; return o; },
   drop(list) { const ids = new Set(list.map(o => o.id)); objs = objs.filter(o => !ids.has(o.id)); index(); },
   soot: () => bakeSoot(marks), hit: (...a) => army.war.hit(...a), struck: (...a) => army.engines.struck(...a), stir: () => army.war.stir(), siege: () => army.war.on,
@@ -1035,7 +1101,7 @@ const POLES = { 20: 1.75, 22: 1.75, 29: 1.75, 33: 1.5, 36: 1.75, 39: 1.75, 41: 2
 function drawPics(who = 0) {
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 82 / 62, .1, 200), l = new THREE.DirectionalLight(0xfff0d8, 3); s.background = new THREE.Color(0x4b3f34); l.position.set(-3, 5, 4); s.add(l, new THREE.HemisphereLight(0xffffff, 0x8a7058, 1.4));
   renderer.setPixelRatio(1); renderer.setSize(164, 124); const oldT = tool, sh = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
-  for (const [t, m] of (who ? TABS.Troops : [...TABS.Castle, ...TABS.Scenery, ...TABS.Light, ...TABS.Troops, ...TABS.Fortress]).flatMap(t => t.mat ? [[t, 0], [t, 2], [t, 3]] : [[t, 0]])) { // m: 2 for the elven version, 3 for old stone
+  for (const [t, m] of (who ? TABS.Troops : [...TABS.Castle, ...TABS.Scenery, ...TABS.Light, ...TABS.Troops, ...TABS.Fortress]).flatMap(t => t.mat || t.kit ? [[t, 0], [t, 2], [t, 3]] : [[t, 0]])) { // m: 2 for the elven version, 3 for old stone
     if (t === '|') continue; const g = new THREE.Group(), add = (geo, mx) => { for (const k in geo) { const m = new THREE.Mesh(geo[k], mats[k]); m.applyMatrix4(mx); g.add(m); } };
     let clip = 0;
     if (t.march) add(capture(() => marker(who)), new THREE.Matrix4());
@@ -1043,12 +1109,15 @@ function drawPics(who = 0) {
     else if (t.men) add(army.geo(who, t.type), M(0, 0, 0, .5));
     else if (t.engine !== undefined) { const at = M(0, 0, 0, -.95), E = (n, mx = at) => add(capture(() => ENGINE[n](who)), mx); if (!t.engine) { E('ladder', M(0, 0, 0, -.95, .55)); add(army.geo(who, 2), M(.75, 0, .5, .5)); } else if (t.engine === 1) { E('ram'); E('ramlog'); } else if (t.engine === 8) E('screen', M(0, 0, 0, .5)); else if (t.engine === 7) { const H = 4; E('towbase'); E('tow', at.clone().multiply(M(0, .5, 0)).multiply(new THREE.Matrix4().makeScale(1, H - .5, 1))); E('towtop', at.clone().multiply(M(0, H, 0))); E('towflap', at.clone().multiply(M(0, H, 1.1, 0, -.35))); } else if (t.engine === 4) { const p = at.clone().multiply(M(0, 1.03, 0, 0, -.12)); E('scorp'); E('scorpbow', p); E('scorpbolt', p); } else if (t.engine === 5) { const p = at.clone().multiply(M(0, .28, .04, 0, -.9)); E('mangbase'); E('mang'); E('mangarm', p); E('mangball', p); } else if (t.engine === 6) { const p = at.clone().multiply(M(0, .98, 0, 0, .35)); E('oilpot'); E('oilcup', p); E('oilfill', p); } else for (const [n, mx] of [['cat'], ['catarm', at.clone().multiply(M(0, .5, .05, 0, -.9))], [t.engine === 3 ? 'hotball' : 'catball', at.clone().multiply(M(0, .5, .05, 0, -.9))]]) E(n, mx); }
     else if (t.id === 'pit') add(variantGeo('pit|0|1'), M(0, 0, 0));
+    else if (HANG[t.id]) { // on a short piece of wall
+      const S = wallOf({ m }), L = t.id === 'turret' ? 4.2 : 4.8, geo = capture(() => buildWall(L, [{ u0: 0, u1: L, y: 0 }], m)), cut = t.id === 'gallery' ? L / 2 : t.id === 'turret' ? TURRET.r - .15 : 0; if (cut) for (const k in geo) geo[k] = notch(geo[k], -cut, cut, S.top + .03, S.walk[1] - .05);
+      add(geo, new THREE.Matrix4()); if (t.id === 'turret') add(variantGeo(`turret|${m}|0`), M(0, 0, S.half + TURRET.off)); else for (const i of [-1, 1]) add(variantGeo(`${t.id}|${m}|240`), M(i * 1.2, 0, 0)); clip = t.id === 'gallery' ? 2 : t.id === 'turret' ? 1.4 : -.1; }
     else if (t.id === 'stakes') for (const i of [-1, 0, 1]) add(variantGeo('stakes|0|0'), M(i * 1.2, 0, 0));
     else if (t.lift) { const b = M(0, 0, HINGE, -Math.PI / 2); reseed(9); add(variantGeo('gate|0|1'), new THREE.Matrix4()); add(capture(() => buildLeaf(4.6)), b.clone().multiply(M(0, 0, 0, 0, 0, .42))); for (const k of [-1, 1]) add(capture(buildChain), b.clone().multiply(chainM(4.6, .42, k))); }
     else if (t.hi) { reseed(9); add(capture(() => buildHigh(-2.6, 2.6, 0, 0, [{ tower: 1 }, { tower: 1 }], 0)), M(0, 0, 0, .25)); clip = -2; }
     else if (t.drag) { reseed(9); add(capture(() => t.id !== 'bridge' ? buildWall(6, [{ u0: 0, u1: 6, y: 0 }], m, [], t.g) : buildBridge(8, 0, 0, -1.4, m)), new THREE.Matrix4()); clip = t.id !== 'bridge' ? 0 : -2; }
     else if (t.cap) add(variantGeo(`${t.id}|${m}|round`), new THREE.Matrix4());
-    else { tool = t; const list = t.preset ? real({ list: PRESET[t.id](0, 0, 0, m) }) : [{ id: 1e9, t: t.t || t.id, x: 0, z: 0, r: 0, m, w: t.id === 'banner' ? 1 : 0, ...(t.id === 'rock' && { s: .8 }) }]; const y0 = 2; for (const o of list) add(variantGeo(variant(o, list)), partM(o, list).premultiply(M(0, t.preset || FLOORS[o.t] || FOOT[o.t] ? -y0 : 0, 0))); }
+    else { tool = t; const list = t.preset ? real({ list: PRESET[t.id](0, 0, 0, m) }) : [{ id: 1e9, t: t.t || t.id, x: 0, z: 0, r: 0, m, w: t.id === 'banner' ? 1 : 0, ...(t.id === 'rock' && { s: .8 }) }]; const y0 = 2; for (const o of list) add(variantGeo(variant(o, list)), partM(o, list).premultiply(M(0, t.preset || FLOORS[o.t] || FOOT[o.t] ? -y0 : 0, 0))); if (t.id === 'belltower') add(capture(bell), partM(list[0], list).premultiply(M(0, -y0, 0)).multiply(M(0, BELL.y, 0))); }
     s.add(g); g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g); if (!t.free && !t.face) bb.min.y = Math.max(bb.min.y, t.cap ? -.5 : clip); else if (FOOT[t.id] !== undefined) bb.min.y = Math.max(bb.min.y, -.1); if (POLES[t.type]) bb.max.y = POLES[t.type];   // long poles go out of the picture, so the man stays big enough
     const c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2; const q = (t.men && !t.block) || t.engine !== undefined ? .74 : 1; cam.position.set(c.x + r * 2.2 * q, c.y + r * 1.7 * q, c.z + r * 3.9 * q); cam.lookAt(c); renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -bb.min.y + .02)]; renderer.render(s, cam); pics[t.id + (m ? '|' + m : '') + (who ? '/1' : '')] = canvas.toDataURL('image/jpeg', .85); s.remove(g);
   }

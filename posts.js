@@ -16,12 +16,13 @@ const MAKE = {
   elfhouse: () => round(8, 1.4, .25, 0),
   elfhall: () => [...[0, 1].flatMap(k => [-2, -1, 0, 1, 2].map(i => [i * 1.3, .4, k ? -1.62 : 1.62, k * Math.PI, 0])), [3.44, .42, 0, Q, 0], [-3.44, .42, 0, -Q, 0]],
   hall: () => [...house(6.6, 3.2, 2.6), [.33, 1.04, -1.68, Math.PI, 1]],
+  barracks: () => [1, -1].flatMap(k => [-2.1, -1.2, 1.2, 2.1].map(x => [x, .95, k * 1.63, k > 0 ? 0 : Math.PI, 1])),
   cottage: () => house(3.3, 2.3, 1.5), townhouse: () => house(3.6, 2.5, 2.4),
   roundhouse: () => round(1, 1.5, .05, 0),   // only the porch: everywhere else the thatch hangs too low
   roundhall: () => [[0, .05, 2.95, 0, 0], ...[.95, 1.75, 2.6, -2.6, -1.75, -.95].map(a => [Math.sin(a) * 2.64, .3, Math.cos(a) * 2.64, a, 1])],
 };
 /* The houses, and where the front door of each one is. */
-export const HOUSES = { elfhouse: [0, 1.6], elfhall: [3.5, 0], hall: [.33, 1.8], cottage: [.17, 1.3], townhouse: [.18, 1.4], roundhouse: [0, 1.5], roundhall: [0, 2.8] };
+export const HOUSES = { elfhouse: [0, 1.6], elfhall: [3.5, 0], hall: [.33, 1.8], barracks: [0, 1.55], cottage: [.17, 1.3], townhouse: [.18, 1.4], roundhouse: [0, 1.5], roundhall: [0, 2.8] };
 const lists = new Map();
 export function postsOf(t, m, root) { const key = `${t}|${m || 0}|${root ? 1 : 0}`; if (!lists.has(key)) lists.set(key, MAKE[t] ? MAKE[t](m || 0, root) : []); return lists.get(key); }
 /* The window round him: a dark opening, a frame, a sill and two open shutters. */

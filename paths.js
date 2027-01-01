@@ -2,6 +2,7 @@
 // The map as half-unit squares on two levels: 0 = the ground, 1 = what you walk on top of
 // (bridge decks, gate passages, stairs, wall walks). Square k is on the ground, k + N is the one above it.
 import { HX, HZ, ARCH, SIZE, WALL_H, wallOf } from './parts.js';
+import { TURRET, galleryOf, talusOf } from './works.js';
 import { NX, NZ, grid, heightAt, topAt } from './land.js';
 import { PIT, POSTERN, STAKES } from './units.js';
 
@@ -9,13 +10,13 @@ import { PIT, POSTERN, STAKES } from './units.js';
 export const W = NX * 2, D = NZ * 2, N = W * D;
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1], DIR = [6, 3, 7, 2, -1, 0, 5, 1, 4], FLOORS = { round: 1, square: 1, keep: 1, gate: 1 };
 const DOOR = 1.15;   // how far in front of a gate's middle its doors are
-const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, roundhall: 1, roundhouse: 1 };
+const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, roundhall: 1, roundhouse: 1, belltower: 1, barracks: 1 };
 export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4, HUT = 5;   // HUT: the floor of an open pavilion
 /* y: height, pace: speed there (0 = closed), cost: what a route pays, link: which neighbours you can step to
    (bits 0-7 on the ground, 8-15 above), comp: squares with the same number can reach each other.
    shut: 1 + number of the shut gate in the way (doors[]); a drawbridge that is up is one of those, with a number of its own, and key says which gate opens it. latch: the same for the ground (back doors; bar(k) asks the right one), small: the way through a back door, which only men on foot fit through. lifted: is this number a drawbridge, pass: the one gate that is open for whoever moves right now (ride-outs), tall: top of whatever stands on a square, for arrows,
    hops: ladders, from a square to [{to, from, s: side that uses it, back: what coming the other way costs, ...}]. */
-export const nav = { pass: 0, spiked: false, doors: [], hops: new Map(), shut: new Uint8Array(N), latch: new Uint8Array(N), small: new Uint8Array(N), high: new Uint8Array(N) /* under a high bridge: k + N is on it */, key: new Uint8Array(256), lifted: new Uint8Array(256), spike: new Uint8Array(N) /* sharpened stakes and open pits */, pits: new Map() /* square: the covered pit there */, tall: new Float32Array(N), room: new Float32Array(N), y: new Float32Array(2 * N), pace: new Float32Array(2 * N), cost: new Float32Array(2 * N), link: new Uint16Array(2 * N), comp: new Int32Array(2 * N), kind: new Uint8Array(N) };
+export const nav = { pass: 0, spiked: false, doors: [], hops: new Map(), shut: new Uint8Array(N), latch: new Uint8Array(N), small: new Uint8Array(N), high: new Uint8Array(N) /* under a high bridge: k + N is on it */, cover: new Uint8Array(N) /* k + N is in a gallery (1), a corner turret (2) or an infirmary (3) */, key: new Uint8Array(256), lifted: new Uint8Array(256), spike: new Uint8Array(N) /* sharpened stakes and open pits */, pits: new Map() /* square: the covered pit there */, tall: new Float32Array(N), room: new Float32Array(N), y: new Float32Array(2 * N), pace: new Float32Array(2 * N), cost: new Float32Array(2 * N), link: new Uint16Array(2 * N), comp: new Int32Array(2 * N), kind: new Uint8Array(N) };
 const { y, pace, cost, link, comp, kind, shut, latch, small, key, lifted, tall, room } = nav, like = new Float32Array(2 * N), on = new Int16Array(N);
 /* The number of the shut door on square k, 0 if there is none. */
 export const bar = k => k < N ? latch[k] : shut[k - N];
@@ -33,7 +34,7 @@ function stamp(x, z, a, hx, hz, fn) {
 const disc = (x, z, r, fn) => stamp(x, z, 0, r, r, (k, lx, lz) => { const d = Math.hypot(lx, lz); if (d <= r) fn(k, d); });
 
 export function buildNav(w) {
-  const { lev, wat, ford, surf } = grid; nav.doors = []; shut.fill(0); latch.fill(0); small.fill(0); nav.high.fill(0); lifted.fill(0); const firm = new Uint8Array(N) /* closed by more than a wall */; for (let i = 0; i < 256; i++) key[i] = i; const leaves = []; nav.spike.fill(0); nav.pits = new Map(); nav.spiked = w.objs.some(o => o.t === 'stakes' || (o.t === 'pit' && o.g)); pace.fill(0); like.fill(1); kind.fill(0); on.fill(-1); link.fill(0); comp.fill(0); over = [];
+  const { lev, wat, ford, surf } = grid; nav.doors = []; shut.fill(0); latch.fill(0); small.fill(0); nav.high.fill(0); nav.cover.fill(0); lifted.fill(0); const firm = new Uint8Array(N) /* closed by more than a wall */; for (let i = 0; i < 256; i++) key[i] = i; const leaves = []; nav.spike.fill(0); nav.pits = new Map(); nav.spiked = w.objs.some(o => o.t === 'stakes' || (o.t === 'pit' && o.g)); pace.fill(0); like.fill(1); kind.fill(0); on.fill(-1); link.fill(0); comp.fill(0); over = [];
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i, x = cx(k), z = cz(k), c = (j >> 1) * NX + (i >> 1); y[k] = heightAt(x, z); firm[k] = 1; if (!i || !j || i > W - 2 || j > D - 2 || (wat[c] && !ford[c])) continue;
     const s = Math.max(Math.abs(heightAt(x + .25, z) - heightAt(x - .25, z)), Math.abs(heightAt(x, z + .25) - heightAt(x, z - .25))); if (s > 1.15) continue; firm[k] = 0;
@@ -59,7 +60,11 @@ export function buildNav(w) {
       let n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, r = Math.min(span / 2 - .22, 1.6); if (o.m === 2) [n, span, r] = ARCH(len); const pier = span / 2 - r + .15;
       stamp(x, z, a, len / 2, 1.5, (k, lx) => { const u = ((lx + len / 2 - .6) % span + span) % span; if (f(lx) - y[k] < 1.6 || (o.m !== 1 && Math.min(u, span - u) < pier)) close(k); });
       deck(x, z, a, len / 2 + .3, .8, BRIDGE, .95, f);
-    } else if (o.on) continue;
+    } else if (o.t === 'gallery' || o.t === 'turret') { // more room to stand on next to a wall walk
+      const p = w.get(o.on), a = o.r * w.TURN; if (p?.t !== 'wall') continue; const S = wallOf(p), h = w.footY(o) + S.top; if (o.t === 'turret') { deck(o.x, o.z, 0, TURRET.r, TURRET.r, WALK, .9, () => h, (lx, lz) => Math.hypot(lx, lz) < TURRET.r - .08); disc(o.x, o.z, TURRET.r - .08, k => { nav.cover[k] = 2; }); continue; }
+      const q = S.walk[1] - .3, e = galleryOf(S).hi - .12; deck(o.x, o.z, a, o.l / 2 + .05, e, WALK, .9, () => h, (lx, lz) => lz > q); stamp(o.x, o.z, a, o.l / 2, e, (k, lx, lz) => { if (lz > S.lanes[0] - .2) nav.cover[k] = 1; });
+    } else if (o.t === 'talus') { const p = w.get(o.on); if (p?.t !== 'wall') continue; const S = wallOf(p), e = S.half + talusOf(S).out + .1; stamp(o.x, o.z, o.r * w.TURN, o.l / 2 + .05, e, (k, lx, lz) => { if (lz > 0) close(k); }); }
+    else if (o.on) continue;
     else if (FLOORS[o.t] || o.t === 'ruin') {
       const c = o.t === 'ruin' ? o.c : o.t, a = o.r * w.TURN, h = w.footY(o);
       if (c === 'round') disc(o.x, o.z, 2.55, close); else stamp(o.x, o.z, a, SIZE[c][0] + .3, SIZE[c][1] + .3, close);
@@ -68,6 +73,7 @@ export function buildNav(w) {
     } else if (o.t === 'stairs') { const h = w.footY(o), a = o.r * w.TURN, l = o.g ? 3.5 : 2.8, H = o.g ? wallOf({ g: 1 }).top : WALL_H; stamp(o.x, o.z, a, l + .1, .85, close); deck(o.x, o.z, a, l + .2, .75, STAIRS, .6, lx => h + Math.min(1, Math.max(0, (lx + l) / (2 * l))) * H); }
     else if (o.t === 'home') continue;
     else if (o.t === 'pavilion') { const h = w.footY(o) + .3; disc(o.x, o.z, 2.05, close); deck(o.x, o.z, 0, 1.95, 1.95, HUT, .9, () => h, (lx, lz) => { const d = Math.hypot(lx, lz); return d < 1.95 && d > .55; }); }
+    else if (o.t === 'infirmary') { const h = w.footY(o) + .15, a = o.r * w.TURN; stamp(o.x, o.z, a, 2.4, 1.75, (k, lx, lz) => { if (lz < 1.45) close(k); }); deck(o.x, o.z, a, 1.95, 1.8, HUT, .9, () => h, (lx, lz) => lz > -.15); stamp(o.x, o.z, a, 1.95, 1.8, (k, lx, lz) => { if (lz > -.15) nav.cover[k] = 3; }); }
     else if (HOUSE[o.t]) { const b = w.BOX[o.t]; stamp(o.x, o.z, o.r * w.TURN, b[0] + .15, b[2] + .15, close); }
     else if (o.t === 'rubble') disc(o.x, o.z, 1.1 * (o.s || 1), k => { if (pace[k]) { pace[k] = Math.min(pace[k], .5); like[k] = 1.2; } });
     else if (o.t === 'stakes') stamp(o.x, o.z, o.r * w.TURN, .68, .42, k => { nav.spike[k] = 1; if (pace[k]) { pace[k] = Math.min(pace[k], STAKES.pace); like[k] = Math.max(like[k], 2); } });

@@ -44,7 +44,7 @@ export function createArmy(w) {
 
   /* Men in a building or on the stairs of a tower: you see them through the wall, in the colour of their side. */
   const ghostMat = [0xff5a3c, 0x4f9bff].map(color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .5, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false, toneMapped: false })), ghosts = [];
-  const indoorsNow = m => m.up || m.post || m.deep || (m.on && w.covered(w.get(m.on)));
+  const indoorsNow = m => m.up || m.post || m.deep || (m.on && w.covered(w.get(m.on))) || (m.k >= N && nav.cover[m.k - N] & 1) /* in a gallery or an infirmary */;
   function drawGhosts(l) {
     const n = new Map(); for (const m of l) { const i = m.s * TN + m.t; n.set(i, (n.get(i) || 0) + 1); } const at = new Map();
     for (const [i, c] of n) { let g = ghosts[i]; if (!g || g.instanceMatrix.count < c) { if (g) { w.scene.remove(g); g.dispose(); } g = ghosts[i] = mesh(geo(i / TN | 0, i % TN).paint, ghostMat[i / TN | 0], Math.max(16, Math.ceil(c * 1.5))); g.renderOrder = 5; } at.set(i, 0); }
@@ -148,7 +148,7 @@ export function createArmy(w) {
   /* Rows filling a rectangle on the ground: from a corner, along two directions. */
   function area(p, ux, uz, lu, vx, vz, lv, t = 0) { ready(); const big = MEN[t].big || 0, [SX, SZ] = big ? [1.95, 2.1] : [GX, GZ], out = [], su = Math.sign(lu) || 1, sv = Math.sign(lv) || 1; for (let v = 0; v <= Math.abs(lv) + .01 && out.length < 1500; v += SZ) for (let u = 0; u <= Math.abs(lu) + .01; u += SX) { const x = p.x + ux * u * su + vx * v * sv, z = p.z + uz * u * su + vz * v * sv; if (!inside(x, z)) continue; const y = heightAt(x, z), k = under(x, z, y); if (k >= 0 && k < N && !grid.wat[cellAt(x, z)] && (!big || fits(x, z, y, big)) && !taken(x, z, y, .5 + big)) out.push({ x, z, y }); } return out; }
 
-  const keepOf = id => { let o = w.get(id); while (o?.on && w.STACK[o.t] && w.get(o.on)) o = w.get(o.on); return o?.t === 'keep' ? o : null; };
+  const keepOf = id => { let o = w.get(id); while (o?.on && w.STACK[o.t] && w.get(o.on)) o = w.get(o.on); return o?.t === 'keep' || o?.t === 'barracks' ? o : null; };
   /* Where n men of one kind would stand around a place you point at: in ranks on the ground, in a row along a wall walk, close together on a tower, one at each window. a: the way they face. */
   function group(p, n, t, a) {
     ready(); const big = MEN[t].big || 0, flat = big || MEN[t].low, near = (u, v) => Math.hypot(u.x - p.x, u.z - p.z) - Math.hypot(v.x - p.x, v.z - p.z); if (flat && (p.on || p.top)) return [];

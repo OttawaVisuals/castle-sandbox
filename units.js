@@ -142,6 +142,15 @@ export const STAKES = { hurt: [75, 125], pace: .4, detour: 60, blind: .45, snap:
 /* Masons. brace: how much of every blow on a gate each of them takes away while he works behind it, gate: how much of it he mends in a second (it has 900), wall: the same for a wall or a tower (a boulder does 0.16 to 0.42),
    men: how many work at one place, least: damage to a gate and to a wall worth walking to, shy: how near an enemy inside the walls may be. */
 export const MASON = { brace: .18, gate: 5, wall: .014, men: 3, least: [30, .12], shy: 5 };
+/* A covered gallery on a wall. cover: share of the arrows that miss the men in it, every: seconds between two stones from one man (most: as many as `most` men help), reach: how far from the wall they fall, far: and with a sloped
+   foot under it, where they bounce outwards, r: how wide they hurt, hook: seconds for four men to tear a piece down, shy: how many steps farther attackers go for a ladder place without one, climb, round: the same for goblins, who break up through the floor: their speed, and how far they go round. */
+export const GALLERY = { cover: .7, every: 5, most: 2, reach: 2.2, far: 3.4, r: .9, hurt: [34, 58], hook: 8, shy: 12, climb: .25, round: 40 }, TURRETS = { cover: .5 };
+/* A sloped foot. stop: what is left of damage low on the wall, raise: how much longer a ladder takes, push: how much sooner it is pushed over, shy: see above, climb: speed of goblins. */
+export const FOOTING = { stop: .5, raise: 2.5, push: 2.2, shy: 6, climb: .45 };
+/* An infirmary. Men with less than `hurt` of their health go there from up to `far` steps away (haste: how much faster than they march), get `heal` of it back each second, and leave with `well`. Nobody goes while an enemy is within `shy`. */
+export const BED = { hurt: .5, well: .9, heal: .04, far: 45, haste: 1.25, shy: 5.5 };
+/* The bell. time: how long it rings, rest: until it can ring again, haste: how much faster the men run, men: so many enemies inside or on the walls, or an open gate, and it rings, shy: not with an enemy this close. */
+export const RING = { idle: [1, 1, 30], time: 20, rest: 50, haste: 1.2, men: 3, shy: 3.5 };
 export const RAMS = { blow: 150, roof: .6 };
 /* Attackers at a gate. party: share of the men on foot who go for the gate and leave the ladders alone (without, with a troll or a ram), least: smaller sides do not split up.
    guess: damage a second that a crowd does to a gate (a troll does 26 more), to guess when it gives. stick: seconds a man keeps to what he chose, ladder or gate.
@@ -169,7 +178,8 @@ export const SMALLCAT = { near: 5, range: 20, reload: 6.5, miss: [.3, .07], asid
    wait: how long they try to get back in. every: rest before the next one, from-to. */
 export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, torch: 5, burn: 8, stay: 60, alarm: 10, hold: 1.6, wait: 45, every: [25, 45] };
 /* What the castle's men do by themselves (guard.js). Archers: dry: seconds without a shot before one looks for a better place, ward: how many fighters go up to protect the archers on each top at a gate that breaks, watch: how many stay as lookouts on a quiet
-   tower or stretch of wall (plan careful, normal, all-out), far: how far they walk, pick: how much farther they go for a good place than for a poor one, scan: places looked at each time.
+   tower or stretch of wall (plan careful, normal, all-out), far: how far they walk, pick: how much farther they go for a good place than for a poor one, scan: places looked at each time,
+   key, roof: how much better a place at a gate under attack or in a gallery or corner turret is, open: how many steps farther they walk for one of those than for a place in the open.
    Cut off: see: how near enemies are (inside, outside the walls), few: with more friends than this around him nobody runs (inside, outside), late: outposts leave when the enemy could be on their way home this much after them,
    lost: and stay where they are when he would be there this much earlier, odds: how much stronger the enemy
    must be, group: this many together are worth running to, haste: how fast they run, calm: seconds before one runs again, rally: seconds he then stays with them.
@@ -181,4 +191,4 @@ export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, to
    back: a careful side falls back when those inside are worth this much more than its own fighters, or those inside and at the gate once only this part of its fighters is left (lost);
    pull: how many steps farther a strong man walks to stand in front; lanes: with so many men there are gaps between the files. */
 export const RANKS = { roam: [.12, 2, 8], home: .2, gap: 2.6, few: 3, arc: [.5, 1.5, 2.8], leash: 1.5, wait: [6, 14], back: [1.1, 1.4], lost: [.7, .4], pull: 4, lanes: 16 };
-export const GUARD = { key: .3, idle: [6, 15, 8],  dry: 4, watch: [2, 2, 0], ward: 6, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };
+export const GUARD = { key: .3, roof: .08, open: 14, idle: [6, 15, 8],  dry: 4, watch: [2, 2, 0], ward: 6, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };

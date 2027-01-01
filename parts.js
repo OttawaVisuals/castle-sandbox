@@ -6,6 +6,7 @@ import * as elf from './elven.js';
 import * as celt from './celt.js';
 import * as more from './more.js';
 import * as kin from './kin.js';
+import * as works from './works.js';
 
 // ---------- small helpers ----------
 let seed = 7;
@@ -636,7 +637,7 @@ function flame(x, y, z, s = 1) { put('flame', cyl(.01, .1 * s, .36 * s, 7), x, y
 const BUILD = {
   /* big: up to a tall wall */
   stairs(m, big) { const l = look(m), n = big ? 20 : 14, H = big ? WALLS[2].top : WALL_H, d = big ? .35 : .4; for (let i = 0; i < n; i++) put(l.mt, box(d, H / n * (i + 1) + 3, 1.3), (i - (n - 1) / 2) * d, H / n * (i + 1) / 2 - 1.5, 0, { c: m === 1 ? OAK : 0xe0dacd }); },
-  ...elf.HOUSES, ...celt.HOUSES,
+  ...elf.HOUSES, ...celt.HOUSES, ...works.WORKS,
   hall: () => house(0, 0, 0, 6.6, 3.2, 2.6, { stone: true, roof: 'slate', pitch: .75 }),
   cottage: () => house(0, 0, 0, 3.3, 2.3, 1.5),
   townhouse: () => house(0, 0, 0, 3.6, 2.5, 2.4, { roof: 'slate', rc: 0xb4694c, pitch: .8 }),

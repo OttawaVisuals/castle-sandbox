@@ -5,6 +5,7 @@
 import { MEN, KEEP } from './units.js';
 import { N, nav, cx, cz, field } from './paths.js';
 import { WORTH } from './ride.js';
+import { BUNKS } from './works.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), worth = l => l.reduce((a, m) => a + WORTH[m.t], 0);
 /* Where the door of a keep is, seen from its middle. */
@@ -14,7 +15,7 @@ const ROOM = []; for (const z of [-2, -1, 0, 1, 2]) for (const x of [-2, -1, 0, 
 ROOM.sort((a, b) => Math.hypot(a[0], a[1] - 1) - Math.hypot(b[0], b[1] - 1));
 /* The free ones: x y z on the map, a: the way he looks. */
 export function roomIn(w, p, men) {
-  const t = (p.r || 0) * w.TURN, c = Math.cos(t), s = Math.sin(t), y = w.footY(p) + KEEP.dy; return ROOM.map(([x, z]) => ({ x: p.x + x * c + z * s, y, z: p.z - x * s + z * c, a: t, on: p.id, dy: KEEP.dy })).filter(q => !men.some(m => m.on === p.id && !m.dead && Math.abs(m.x - q.x) < .5 && Math.abs(m.z - q.z) < .5 && Math.abs(m.dy - KEEP.dy) < .5));
+  const t = (p.r || 0) * w.TURN, c = Math.cos(t), s = Math.sin(t), y = w.footY(p) + KEEP.dy; return (p.t === 'barracks' ? BUNKS : ROOM).map(([x, z]) => ({ x: p.x + x * c + z * s, y, z: p.z - x * s + z * c, a: t, on: p.id, dy: KEEP.dy })).filter(q => !men.some(m => m.on === p.id && !m.dead && Math.abs(m.x - q.x) < .5 && Math.abs(m.z - q.z) < .5 && Math.abs(m.dy - KEEP.dy) < .5));
 }
 
 export function createKeep(A, war, h) {
@@ -25,7 +26,7 @@ export function createKeep(A, war, h) {
   const shut = () => !!K && !old.open && live[war.holder].some(m => at(m) === K.id), burning = () => !!K && K.floors.some(p => (p.ch || 0) > .06);
   function clear() { K = old = null; slow = rest = fell = freed = 0; told = false; for (const m of A.men) m.haven = m.res = 0; }
   /* Who waits inside when the battle starts. */
-  function begin() { for (const m of A.men) { const p = m.on && w.get(m.on); m.haven = 0; m.res = p && !m.post && !m.e && w.covered(p) && root(p).t === 'keep' ? 1 : 0; } }
+  function begin() { for (const m of A.men) { const p = m.on && w.get(m.on); m.haven = 0; m.res = p && !m.post && !m.e && w.covered(p) && (p.t === 'barracks' || root(p).t === 'keep') ? 1 : 0; } }
   /* The map changed: which keep is it, and where is its door? With several, the tallest one. */
   function mapped() {
     K = null; if (war.holder < 0) return; let best = null; const mine = live[war.holder], ours = new Set(); for (const m of mine) if (m.k >= 0) ours.add(nav.comp[m.k]);
@@ -74,7 +75,7 @@ export function createKeep(A, war, h) {
   function spread(m, p, dt) { if (root(p).t !== 'keep') return; const lim = 2.75, t = (p.r || 0) * w.TURN, c = Math.cos(t), s = Math.sin(t); let X = m.x, Z = m.z; A.around(m, o => { if (o === m || o.on !== m.on || o.post) return; const x = m.x - o.x, z = m.z - o.z, d = Math.hypot(x, z) || .01; if (d < .55) { X += x / d * (.55 - d) * .3; Z += z / d * (.55 - d) * .3; } }); let x = (X - p.x) * c - (Z - p.z) * s, z = (X - p.x) * s + (Z - p.z) * c; x = Math.max(-lim, Math.min(lim, x)); z = Math.max(-lim, Math.min(lim, z)); m.x = p.x + x * c + z * s; m.z = p.z - x * s + z * c; }
   /* Inside, with no enemy on his floor. False: nothing keeps him here. */
   function inside(m, i, dt, p) {
-    const s = war.holder, own = m.s === s; if (root(p).t !== 'keep') return false;
+    const s = war.holder, own = m.s === s; if (root(p).t !== 'keep' && !(p.t === 'barracks' && m.res)) return false;
     if (m.ord) m.res = 0; if (m.res) { if (own && !(freed && war.t > freed + KEEP.out * (m.side + 1)) && !(p.ch > .06)) return help(m, i, p), true; m.res = 0; if (!(old?.stand && is(m.on))) return h.out(m, h.route(s)) || h.out(m); }
     if (!is(m.on)) return false; if (own) { if (help(m, i, p)) return true; return stays(m) ? (h.shooter(m) && (A.ticks + i) % 30 === 0 && h.sit(m, p, m), true) : false; }
     if ((A.ticks + i) % 10) return true; const all = K.top ? [...K.floors, K.top] : K.floors, next = all.find(q => q.id !== m.on && inn(q.id, s) && inn(q.id, 1 - s) < cap(q.id, 1 - s) + (q === K.top ? KEEP.top : 0)) || (war.fort && is(war.fort.on) && war.fort.on !== m.on && w.get(war.fort.on)); if (next) { climb(m, next.id); return true; } return all.some(q => q.id !== m.on && inn(q.id, s)); // the stairs are full: he waits
@@ -90,7 +91,7 @@ export function createKeep(A, war, h) {
   /* Where trolls and giants go when only men in the keep are left. */
   const goals = () => shut() ? K.steps : [];
   function tick(dt) {
-    if ((slow += dt) < .5) return; slow = 0; const s = war.holder; if (s < 0) return; if (!freed && gone()) { freed = war.t; if (live[s].some(m => m.res)) h.tell(`${h.gaps() ? 'The gate is broken' : 'They are over the wall'}. ${A.SIDES[s]}'s men in the keep come out.`); } if (!old) return; const own = live[s], foe = live[1 - s];
+    if ((slow += dt) < .5) return; slow = 0; const s = war.holder; if (s < 0) return; if (!freed && gone()) { freed = war.t; if (live[s].some(m => m.res)) h.tell(`${h.gaps() ? 'The gate is broken' : 'They are over the wall'}. ${A.SIDES[s]}'s reserve comes out.`); } if (!old) return; const own = live[s], foe = live[1 - s];
     if (K) {
       doors(); const mine = own.filter(m => at(m) === K.id && !m.up?.out).length, his = foe.filter(m => at(m) === K.id && !m.up).length;
       if (!old.lost && old.open && his && !mine) { old.lost = true; stop(); h.tell(`${A.SIDES[1 - s]} takes the keep.`); } else if (old.lost && !his && mine > 2) { old.lost = false; h.tell(`${A.SIDES[s]} takes the keep back.`); }

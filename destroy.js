@@ -2,14 +2,15 @@
 import * as THREE from 'three';
 import { SIZE, wallOf, glowU, ss } from './parts.js';
 import { grid, cellAt, heightAt, inside, waterY } from './land.js';
-import { SPELL } from './units.js';
+import { SPELL, FOOTING } from './units.js';
+import { HANG } from './works.js';
 import { createEffects } from './effects.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), FLOORS = { round: 1, square: 1, keep: 1, gate: 1 }, STACK = { ...FLOORS, battle: 1, roof: 1, ruin: 1 };
-const HP = { round: 3, square: 3, keep: 4, gate: 3, stairs: 2, hall: 3, elfhall: 3, elfhouse: 2, roundhall: 3, roundhouse: 2, dolmen: 2, townhouse: 2, bridge: 2, wall: 2 };           // boulder hits; anything else falls at the first
+const HP = { round: 3, square: 3, keep: 4, gate: 3, stairs: 2, hall: 3, elfhall: 3, elfhouse: 2, roundhall: 3, roundhouse: 2, dolmen: 2, townhouse: 2, gallery: .5, turret: 1.2, infirmary: 2, belltower: 2.5, barracks: 3, bridge: 2, wall: 2 };           // boulder hits; anything else falls at the first
 /* seconds; in a battle fire is slower, so there is time to fight */
-const BURN = { pine: 6, oak: 7, tall: 11, oldoak: 13, roundhall: 17, roundhouse: 13, cottage: 13, townhouse: 15, stakes: 7, flag: 2.5, banner: 2.5, bridge: 13, wall: 9, stairs: 8, battle: 8, roof: 8, round: 14, square: 14, keep: 16, gate: 15 };   // seconds
-const ALWAYS = { pine: 1, oak: 1, tall: 1, oldoak: 1, roundhall: 1, roundhouse: 1, cottage: 1, townhouse: 1, flag: 1, banner: 1, stakes: 1 }, LITTER = { rubble: 1, snag: 1, rock: 1, ruin: 1 }, TREE = { pine: 1, oak: 1, tall: 1, oldoak: 1 }, HUT = { roundhall: 3, roundhouse: 2 }, OLD = { cross: 1, menhir: 1, dolmen: 1 }, ELF = { elfhall: 3, elfhouse: 1, pavilion: 1 };
+const BURN = { pine: 6, oak: 7, tall: 11, oldoak: 13, roundhall: 17, roundhouse: 13, cottage: 13, townhouse: 15, stakes: 7, gallery: 9, turret: 9, infirmary: 14, barracks: 16, belltower: 15, flag: 2.5, banner: 2.5, bridge: 13, wall: 9, stairs: 8, battle: 8, roof: 8, round: 14, square: 14, keep: 16, gate: 15 };   // seconds
+const ALWAYS = { gallery: 1, infirmary: 1, barracks: 1, pine: 1, oak: 1, tall: 1, oldoak: 1, roundhall: 1, roundhouse: 1, cottage: 1, townhouse: 1, flag: 1, banner: 1, stakes: 1 }, LITTER = { rubble: 1, snag: 1, rock: 1, ruin: 1 }, TREE = { pine: 1, oak: 1, tall: 1, oldoak: 1 }, HUT = { roundhall: 3, roundhouse: 2 }, OLD = { cross: 1, menhir: 1, dolmen: 1 }, ELF = { elfhall: 3, elfhouse: 1, pavilion: 1 };
 const burns = o => !!BURN[o.t] && (ALWAYS[o.t] || o.m === 1 || !!o.lift || !!o.hi);
 
 export function createDestroy(w) {
@@ -29,15 +30,15 @@ export function createDestroy(w) {
   function near(x, y, z, r) { const out = new Map(); for (const p of w.shapes()) { if (!alive(p.o)) continue; const d = away(p, x, y, z); if (d <= r && d < (out.get(p.o) ?? 1e9)) out.set(p.o, d); } return out; }
   /* Centre, half sizes and turn of a part, for breaking it up. */
   function body(o) {
-    const y = w.footY(o);
+    const y = w.footY(o), hb = HANG[o.t] && w.hungBox(o); if (hb) return { x: hb.x, y: (hb.y0 + hb.y1) / 2, z: hb.z, h: hb.cyl ? [hb.cyl, .8, hb.cyl, 0] : [hb.h[0], o.t === 'talus' ? .5 : 1, hb.h[1], hb.a] };
     if (o.lift && w.up(o)) { const L = w.dragLen(o), c = (o.x2 - o.x) / L, s = (o.z2 - o.z) / L; return { x: o.x + c * .3, y: y + L / 2, z: o.z + s * .3, h: [.2, L / 2, 1.1, w.dragAng(o)] }; }
     if (o.hi) return { x: (o.x + o.x2) / 2, y: y + .1, z: (o.z + o.z2) / 2, h: [Math.max(.6, w.dragLen(o) / 2 - 1.6), .3, .8, w.dragAng(o)] };
     if (o.t === 'wall' || o.t === 'bridge') { const S = o.t === 'wall' && wallOf(o), h = S ? S.crest : .8; return { x: (o.x + o.x2) / 2, y: y + h / 2, z: (o.z + o.z2) / 2, h: [w.dragLen(o) / 2, h / 2, S ? S.half - .02 : .6, w.dragAng(o)] }; }
     if (STACK[o.t]) { const c = SIZE[w.cls(o)], h = w.partH(o), k = o.t === 'roof' ? .7 : 1; return { x: o.x, y: y + h / 2, z: o.z, h: [c[0] * k, h / 2, c[1] * k, o.r * w.TURN] }; }
     const b = w.boxOf(o) || [.25, .8, .25], s = o.s || 1; return { x: o.x, y: y + b[1] * s / 2, z: o.z, h: [b[0] * s, b[1] * s / 2, b[2] * s, (o.r || 0) * w.TURN] };
   }
-  const stuff = (o, burnt) => burnt ? 'burnt' : o.lift || o.hi ? 'wood' : TREE[o.t] || o.t === 'pit' ? 'leaf' : HUT[o.t] ? 'hut' : OLD[o.t] || o.m === 3 ? 'old' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' || o.t === 'home' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag', 'stakes'].includes(o.t) ? 'wood' : 'stone';
-  const BITS = { round: 34, square: 32, keep: 54, gate: 48, hall: 46, elfhall: 56, elfhouse: 34, pavilion: 22, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10, tall: 20, oldoak: 20, roundhall: 46, roundhouse: 28, cross: 9, menhir: 8, dolmen: 12, stakes: 7, pit: 6 };
+  const stuff = (o, burnt) => burnt ? 'burnt' : o.lift || o.hi ? 'wood' : o.t === 'gallery' ? 'wood' : HANG[o.t] ? ['stone', 'wood', 'pale', 'old'][o.m || 0] : o.t === 'infirmary' || o.t === 'barracks' ? ['house', 'house', 'pale', 'old'][o.m || 0] : TREE[o.t] || o.t === 'pit' ? 'leaf' : HUT[o.t] ? 'hut' : OLD[o.t] || o.m === 3 ? 'old' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' || o.t === 'home' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag', 'stakes'].includes(o.t) ? 'wood' : 'stone';
+  const BITS = { gallery: 15, turret: 18, infirmary: 30, belltower: 40, barracks: 44, round: 34, square: 32, keep: 54, gate: 48, hall: 46, elfhall: 56, elfhouse: 34, pavilion: 22, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10, tall: 20, oldoak: 20, roundhall: 46, roundhouse: 28, cross: 9, menhir: 8, dolmen: 12, stakes: 7, pit: 6 };
   function crumble(o, at, dir, burnt, force = 1) { const n = o.hi ? 30 : BITS[o.t] || 5; fx.burst(at.x, at.y, at.z, at.h, stuff(o, burnt), n, dir, force); if (n > 9 && !TREE[o.t]) fx.dust(at.x, at.y - at.h[1], at.z, at.h[0] + .4, Math.min(12, n / 3 | 0), burnt ? 0x55504a : 0xb8a88e); }
   function litter(x, z, m, s = 1) { if (!inside(x, z) || grid.wat[cellAt(x, z)]) return; if (w.objs.some(o => o.t === 'rubble' && Math.hypot(o.x - x, o.z - z) < 1)) return; w.add({ t: 'rubble', x, z, r: R(0, 24), s: s * R(1.05, 1.4), ...(m && { m: +m }) }); }
 
@@ -52,7 +53,7 @@ export function createDestroy(w) {
     if (FLOORS[o.t]) { w.add({ t: 'ruin', c: cls, x: o.x, z: o.z, r: o.r, ...(o.m && { m: o.m }), ...(burnt && { ch: .8 }), ...(o.on && { on: o.on }) }); if (!o.on) for (let i = 0; i < 2; i++) around(o.x, o.z, SIZE[cls][0] + .9, dir, o.m); }
     else if (TREE[o.t]) { if (burnt) w.add({ t: 'snag', x: o.x, z: o.z, r: o.r, s: o.s }); }
     else if (ELF[o.t]) { const n = ELF[o.t], a = o.r * w.TURN; for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.9; litter(o.x + Math.cos(a) * u, o.z - Math.sin(a) * u, 2, 1.15); } }
-    else if (o.t === 'hall' || o.t === 'cottage' || o.t === 'townhouse') { const n = o.t === 'hall' ? 3 : 2, a = o.r * w.TURN; for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.7; litter(o.x + Math.cos(a) * u, o.z - Math.sin(a) * u, burnt, 1.15); } }
+    else if (['hall', 'cottage', 'townhouse', 'infirmary', 'barracks', 'belltower'].includes(o.t)) { const n = o.t === 'hall' || o.t === 'barracks' ? 3 : 2, a = o.r * w.TURN; for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.7; litter(o.x + Math.cos(a) * u, o.z - Math.sin(a) * u, burnt || (o.m > 1 && o.m), 1.15); } }
     else if (HUT[o.t]) { const n = HUT[o.t]; for (let i = 0; i < n; i++) litter(o.x + Math.sin(i * 6.283 / n) * (n - 1.2), o.z + Math.cos(i * 6.283 / n) * (n - 1.2), burnt ? 1 : 3, 1.1); }
     else if (OLD[o.t]) litter(o.x, o.z, 3, .7);
     else if (o.t === 'stairs' || o.t === 'well') litter(o.x, o.z, burnt || (o.m === 3 && 3), .8);
@@ -66,7 +67,7 @@ export function createDestroy(w) {
     const P = d => [o.x + (o.x2 - o.x) * d / L, o.z + (o.z2 - o.z) * d / L], y0 = w.footY(o), hung = w.kids(o).map(k => [k, w.onWall(o, k.x, k.z).u * L]), made = [];
     const piece = (p, q, e0, e1) => { const [x, z] = P(p), [x2, z2] = P(q), n = { ...o, x, z, x2, z2 }; delete n._y; delete n.id; delete n.e0; delete n.e1; if (e0) n.e0 = 1; if (e1) n.e1 = 1; const mine = v => { const d = w.onWall(o, v[0], v[1]).u * L; return d >= p && d <= q; }; if (o.h) n.h = o.h.filter(mine); if (o.sc) n.sc = o.sc.filter(mine).map(v => [v[0], v[1], v[2] + y0 - w.footY(n), v[3], v[4]]); w.add(n); made.push([n, p, q]); return n; };
     if (a > 0) piece(0, a, o.e0, gap); const mid = piece(a, b, a ? 0 : o.e0, b < L ? 0 : o.e1); if (b < L) piece(b, L, gap, o.e1);
-    for (const [k, d] of hung) { const m = (made.find(([, p, q]) => d >= p && d <= q) || made[0])[0]; k.on = m.id; if (k.dy !== undefined) k.dy += y0 - w.footY(m); }
+    for (const [k, d] of hung) { const half = (k.l || 0) / 2, hole = gap && half && Math.min(b, d + half) - Math.max(a, d - half) > half * .7 /* most of this piece hangs over the hole */, m = ((hole && made.find(q => q[0] === mid)) || made.find(([, p, q]) => d >= p && d <= q) || made[0])[0]; k.on = m.id; if (k.dy !== undefined) k.dy += y0 - w.footY(m); }
     w.drop([o]); stale = true; return mid;
   }
   function smashWall(o, dir, burnt) {
@@ -82,9 +83,9 @@ export function createDestroy(w) {
 
   /* Damage from a boulder (1), falling stone (less) or a blast (lots). at: {x, y, z, n} */
   function hurt(o, amount, at, dir) {
-    if (!alive(o) || o.t === 'home' || o.t === 'pit') return; if (o.t === 'postern') return hurt(w.get(o.on) || {}, amount, at, dir); w.stir?.(); const hp = (HP[o.t] || 1) * (o.t === 'wall' ? wallOf(o).strong : o.m === 1 || o.hi ? .5 : 1);
+    if (!alive(o) || o.t === 'home' || o.t === 'pit') return; if (o.t === 'postern' || o.t === 'talus') return hurt(w.get(o.on) || {}, amount, at, dir); w.stir?.(); const hp = (HP[o.t] || 1) * (o.t === 'wall' ? wallOf(o).strong : o.m === 1 || o.hi ? .5 : 1);
     if (o.t === 'wall') {
-      const d = w.onWall(o, at.x, at.z), L = d.L; o.h = o.h || []; o.h.push([at.x, at.z, amount].map(v => Math.round(v * 100) / 100));
+      const d = w.onWall(o, at.x, at.z), L = d.L; if (at.y < w.footY(o) + 1.9 && (at.x - d.x) * d.nx + (at.z - d.z) * d.nz > 0 && w.fit(o, d.u * L).talus) amount *= FOOTING.stop; /* a sloped foot holds it up */ o.h = o.h || []; o.h.push([at.x, at.z, amount].map(v => Math.round(v * 100) / 100));
       const close = o.h.filter(q => { const e = w.onWall(o, q[0], q[1]); return Math.abs(e.u - d.u) * L < 1.9; });
       if (close.reduce((s, q) => s + q[2], 0) >= hp) { const u = close.reduce((s, q) => s + w.onWall(o, q[0], q[1]).u, 0) / close.length * L; o.h = o.h.filter(q => !close.includes(q)); return breach(o, u, 1.9, dir); }
     } else { o.d = Math.round(((o.d || 0) + amount) * 100) / 100; if (o.d >= hp) { if (o.lift && w.up(o)) { o.d = 0; return w.fell(o); } /* the chains break and it comes down */ return smash(o, dir); } }
@@ -232,5 +233,5 @@ export function createDestroy(w) {
   const kick = f => (...a) => { busy = true; f(...a); };
   /* Fires light what is around them, like torches do. */
   const lights = () => { const k = w.evening() ? 1.5 : 4, l = [...fires.values()].map(f => { const b = f.b || body(f.o); return { x: b.x, y: b.y + b.h[1] + .2, z: b.z, r: 5 + Math.min(3, b.h[0]), p: k * (TREE[f.o.t] || f.o.t === 'flag' ? .6 : 1) }; }); for (const s of spots) l.push({ x: s.x, y: s.y + .6, z: s.z, r: 5, p: k * .8 }); return l; };
-  return { smash: kick(smash), bang: kick(bang), chip: kick(chip), crush: kick(crush), throw: kick(hurl), burn: kick(burn), jolt: kick(k => thump(0, 0, 0, k)), get fx() { busy = true; return fx; }, shoot: kick(shoot), hammer: kick(hammer), blast: kick(blast), douse: kick(douse), stop, update, lights, get shake() { return shake; }, get burning() { return fires.size + spots.length; }, get state() { return { shots: shots.length, falls: falls.length, fires: fires.size, spots: spots.length }; } };
+  return { lit: id => fires.has(id), smash: kick(smash), bang: kick(bang), chip: kick(chip), crush: kick(crush), throw: kick(hurl), burn: kick(burn), jolt: kick(k => thump(0, 0, 0, k)), get fx() { busy = true; return fx; }, shoot: kick(shoot), hammer: kick(hammer), blast: kick(blast), douse: kick(douse), stop, update, lights, get shake() { return shake; }, get burning() { return fires.size + spots.length; }, get state() { return { shots: shots.length, falls: falls.length, fires: fires.size, spots: spots.length }; } };
 }

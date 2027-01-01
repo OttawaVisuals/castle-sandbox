@@ -2,7 +2,8 @@
 // `A` is what army.js shares: the soldiers, how they walk, and the map `A.w`.
 import * as THREE from 'three';
 import { mats, capture, ENGINE, LADDER, M, reseed, wallOf, HX, HZ } from './parts.js';
-import { MEN, CATAPULT, SMALLCAT, SCORPION, RIDE, MAKE, RAMS, STAKES, TOWER, OIL as HOTOIL } from './units.js';
+import { HANG } from './works.js';
+import { GALLERY, FOOTING, MEN, CATAPULT, SMALLCAT, SCORPION, RIDE, MAKE, RAMS, STAKES, TOWER, OIL as HOTOIL } from './units.js';
 import { inside, heightAt, grid, cellAt } from './land.js';
 import { N, W, nav, WALK, GATE, BRIDGE, cx, cz, yAt, field, step, under, nearest, parted } from './paths.js';
 
@@ -34,7 +35,7 @@ export function createEngines(A) {
   const rod = (x, y, z, a, tip, l = 1) => l > 1 ? M(x, y, z, a, tip).multiply(new THREE.Matrix4().makeScale(1, l, 1)) : M(x, y, z, a, tip), long = (run, up) => Math.max(1, (Math.hypot(run, up) + .3) / LADDER) /* a high wall takes a longer ladder */;
   const inside2 = e => rod(e.inner.x, e.inner.y, e.inner.z, e.inner.a, e.inner.lean, e.inner.long);
   function ladderAt(e) {
-    if (e.foot && e.st !== 'go') { const u = e.st === 'raise' ? Math.min(1, e.t / 1.7) : 1, f = e.foot, q = u * u * (3 - 2 * u), s = e.from; return s && u < 1 ? rod(mix(s.x - Math.sin(s.a) * 2.6, f.x, q), mix(s.y + .8, f.y, q), mix(s.z - Math.cos(s.a) * 2.6, f.z, q), s.a + diff(s.a, f.a) * q, mix(Math.PI / 2, f.lean, q), mix(1, f.long, q)) : rod(f.x, f.y + (e.st === 'left' ? .1 : 0), f.z, f.a, e.ang ?? f.lean, f.long); }
+    if (e.foot && e.st !== 'go' && e.st !== 'hook') { const u = e.st === 'raise' ? Math.min(1, e.t / 1.7) : 1, f = e.foot, q = u * u * (3 - 2 * u), s = e.from; return s && u < 1 ? rod(mix(s.x - Math.sin(s.a) * 2.6, f.x, q), mix(s.y + .8, f.y, q), mix(s.z - Math.cos(s.a) * 2.6, f.z, q), s.a + diff(s.a, f.a) * q, mix(Math.PI / 2, f.lean, q), mix(1, f.long, q)) : rod(f.x, f.y + (e.st === 'left' ? .1 : 0), f.z, f.a, e.ang ?? f.lean, f.long); }
     const h = e.crew.length && e.st !== 'make' ? .8 : .08; return rod(e.x - Math.sin(e.a) * 2.7 * Math.cos(e.rx), e.y + h + Math.sin(e.rx) * 2.7, e.z - Math.cos(e.a) * 2.7 * Math.cos(e.rx), e.a, Math.PI / 2 + e.rx);
   }
   function draw(solid) {
@@ -100,11 +101,11 @@ export function createEngines(A) {
   // ---------- where a wall can be climbed or broken ----------
   /* Every place along the walls with open ground at its foot. in: the square on the far side, or -1. */
   function sites() {
-    if (places) return places; places = [];
+    if (places) return places; places = []; const some = w.objs.some(o => HANG[o.t]);
     for (const o of w.objs) if (o.t === 'wall') {
       const S = wallOf(o), half = S.half, high = Math.max(HMAX, S.top + 1), L = w.dragLen(o), dx = (o.x2 - o.x) / L, dz = (o.z2 - o.z) / L, nx = -dz, nz = dx; for (const c of w.wallChunks(o)) for (let u = Math.max(1, c.u0 + .4); u <= Math.min(L - 1, c.u1 - .4); u += 1) {
         const px = o.x + dx * u, pz = o.z + dz * u, top = c.y + S.top, i = S.mid, tx = px + nx * i, tz = pz + nz * i, kt = under(tx, tz, top); if (kt < N || nav.kind[kt - N] !== WALK || Math.abs(nav.y[kt] - top) > .3) continue;
-        for (const g of [1, -1]) { const at = d => { const x = px + nx * g * d, z = pz + nz * g * d; if (!inside(x, z)) return null; const k = sq(x, z); return nav.pace[k] > 0 && !grid.wat[cellAt(x, z)] ? { x, z, k, y: nav.y[k] } : null; }, foot = at(half + 1.33) || at(half + .98), far = at(-half - .98) || at(-half - 1.38); if (!foot || top - foot.y > high || top - foot.y < 1.5) continue; places.push({ o, half, px, pz, nx: nx * g, nz: nz * g, top, tx, tz, kt, foot, far: far && top - far.y < high && top - far.y > 1 ? far : null }); }
+        for (const g of [1, -1]) { const at = d => { const x = px + nx * g * d, z = pz + nz * g * d; if (!inside(x, z)) return null; const k = sq(x, z); return nav.pace[k] > 0 && !grid.wat[cellAt(x, z)] ? { x, z, k, y: nav.y[k] } : null; }, foot = at(half + 1.33) || at(half + .98), far = at(-half - .98) || at(-half - 1.38); if (!foot || top - foot.y > high || top - foot.y < 1.5) continue; const has = some && g > 0 ? w.fit(o, u) : {}; /* what hangs on the wall there */ places.push({ o, has, half, px, pz, nx: nx * g, nz: nz * g, top, tx, tz, kt, foot, far: far && top - far.y < high && top - far.y > 1 ? far : null }); }
       }
     }
     return places;
@@ -116,8 +117,8 @@ export function createEngines(A) {
   function pickWall(e) {
     const taken = occupied(e), d = field(e.k, 1e9, wide()).dist, foes = A.war.foes(e.s), F = A.war.routes[e.s]?.dist; let best = null, bs = 1e9;
     const at = e.ord?.wall; for (const p of sites()) {
-      if (at && Math.hypot(p.px - at.x, p.pz - at.z) > 4.5) continue; if (!A.war.theirs(p.o, e.s) || !(d[p.foot.k] < Infinity) || taken.some(q => Math.hypot(q.px - p.px, q.pz - p.pz) < (q.wide ? 2.7 : 1.9))) continue;
-      let v = d[p.foot.k] + (p.far ? nav.comp[p.far.k] === nav.comp[p.foot.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); if (F && F[p.kt] === Infinity && !(p.far && F[p.far.k] < Infinity)) v += 200;   // from up there you cannot get at anybody
+      if (at && Math.hypot(p.px - at.x, p.pz - at.z) > 4.5) continue; if (!A.war.theirs(p.o, e.s) || !(d[p.foot.k] < Infinity) || p.has.turret || taken.some(q => Math.hypot(q.px - p.px, q.pz - p.pz) < (q.wide ? 2.7 : 1.9))) continue;
+      let v = (p.has.gallery ? GALLERY.shy : 0) + (p.has.talus ? FOOTING.shy : 0) + d[p.foot.k] + (p.far ? nav.comp[p.far.k] === nav.comp[p.foot.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); if (F && F[p.kt] === Infinity && !(p.far && F[p.far.k] < Infinity)) v += 200;   // from up there you cannot get at anybody
       for (const q of foes) if (Math.abs(q.x - p.px) < 3 && Math.abs(q.z - p.pz) < 3 && q.y > p.top - .5) v += .8; for (const q of taken) v += Math.max(0, 5 - Math.hypot(q.px - p.px, q.pz - p.pz)) * .4; if (v < bs) { bs = v; best = p; }
     }
     return best || (sites().some(p => A.war.theirs(p.o, e.s) && parted(nav.comp[p.foot.k], nav.comp[e.k])) ? 'dry' : null);
@@ -137,17 +138,21 @@ export function createEngines(A) {
   function unhook(e) { for (const h of e.hops || []) { for (const m of [...h.on]) { m.hop = null; m.k = under(m.x, m.z, m.y); m.top = m.y; m.fall = .01; if (m.k < 0) A.settle(m); } h.on = []; } nav.hops.forEach((l, k) => { const q = l.filter(h => h.e !== e); q.length ? nav.hops.set(k, q) : nav.hops.delete(k); }); e.hops = null; e.inner = null; A.war.changed(e.s); }
   function dropLadder(e, why) { unhook(e); e.st = 'tip'; e.t = 0; e.ang = e.foot.lean; if (why) A.war.tell(why); }
   function ladder(e, dt) {
-    if (e.st === 'go') { const d = along(e, dt), g = e.foot; if (Math.hypot(g.x - e.x, g.z - e.z) < .9) { e.st = 'raise'; e.t = 0; e.v = 0; e.from = { x: e.x, y: e.y, z: e.z, a: e.a }; } else if (!e.crew.length) { e.st = 'idle'; e.site = e.foot = null; } }
-    else if (e.st === 'raise') { if (!e.crew.length) { e.st = 'tip'; e.t = 0; e.ang = .9; return; } e.a += diff(e.a, e.foot.a) * Math.min(1, dt * 4); e.v *= .8; e.t += dt * (.4 + .6 * e.crew.length / 4); e.work = 1; if (e.t >= 1.7) { e.work = 0; stands(e.site) ? stand(e) : dropLadder(e); } }
+    if (e.st === 'go') { const d = along(e, dt), g = e.foot; if (Math.hypot(g.x - e.x, g.z - e.z) < .9) { e.st = A.war.rampart.above(e.site).length ? 'hook' : 'raise'; e.t = 0; e.v = 0; e.from = { x: e.x, y: e.y, z: e.z, a: e.a }; } else if (!e.crew.length) { e.st = 'idle'; e.site = e.foot = null; } }
+    else if (e.st === 'hook') { // a gallery is in the way: they pull it down first
+      if (!e.crew.length) { e.st = 'idle'; e.site = e.foot = null; e.work = 0; return; } e.a += diff(e.a, e.foot.a) * Math.min(1, dt * 4); e.v *= .8; e.work = 1; const l = A.war.rampart.above(e.site), g = l[0]; if (!g) { e.st = 'raise'; e.t = e.work = 0; e.from = { x: e.x, y: e.y, z: e.z, a: e.a }; return; }
+      e.t += dt * (.4 + .6 * e.crew.length / 4); const X = e.site.px + e.site.nx * (e.site.half + .8), Z = e.site.pz + e.site.nz * (e.site.half + .8); e.crew.forEach((m, i) => { if (i < 2) { m.haul = A.war.t; m.hook = { x: X, y: g.top + .2, z: Z }; } }); A.war.stir(); if (e.t >= GALLERY.hook) { A.war.rampart.rip(e.site, .6, e.s); e.t = 0; }
+    }
+    else if (e.st === 'raise') { if (!e.crew.length) { e.st = 'tip'; e.t = 0; e.ang = .9; return; } e.a += diff(e.a, e.foot.a) * Math.min(1, dt * 4); e.v *= .8; e.t += dt * (.4 + .6 * e.crew.length / 4) / (e.site.has.talus ? FOOTING.raise : 1); e.work = 1; if (e.t >= 1.7) { e.work = 0; stands(e.site) ? stand(e) : dropLadder(e); } }
     else if (e.st === 'up') {
       // defenders at the top heave it off if nobody holds it
-      e.wait += dt; if (e.wait < .4) return; const s = e.wait; e.wait = 0; const p = e.site; let foe = 0, own = 0; for (const m of A.men) if (!m.dead && Math.abs(m.x - p.tx) < 1.3 && Math.abs(m.z - p.tz) < 1.3 && m.y > p.top - 1.4) m.s === e.s ? own++ : !m.hop && foe++; e.push = foe && !own ? e.push + s * Math.min(2, foe) : Math.max(0, e.push - s); if (e.push > 10) { dropLadder(e, `${A.SIDES[1 - e.s]} pushed a ladder over.`); }
+      e.wait += dt; if (e.wait < .4) return; const s = e.wait; e.wait = 0; const p = e.site; let foe = 0, own = 0; for (const m of A.men) if (!m.dead && Math.abs(m.x - p.tx) < 1.3 && Math.abs(m.z - p.tz) < 1.3 && m.y > p.top - 1.4) m.s === e.s ? own++ : !m.hop && foe++; e.push = foe && !own ? e.push + s * Math.min(2, foe) : Math.max(0, e.push - s); if (e.push > (p.has.talus ? 10 / FOOTING.push : 10)) { dropLadder(e, `${A.SIDES[1 - e.s]} pushed a ladder over.`); }
     } else if (e.st === 'tip') { e.t += dt; e.ang -= dt * (.6 + e.t * 4); if (e.ang < -1.5) { e.ang = -1.5; e.st = 'left'; e.t = 0; w.fx().dust(e.foot.x + Math.sin(e.foot.a) * -2.5, e.foot.y, e.foot.z - Math.cos(e.foot.a) * 2.5, 1, 5); } }
     else if (e.st === 'left' && e.foot) { e.t += dt; if (e.t > 2) { const f = e.foot; e.a = f.a + Math.PI; e.x = f.x + Math.sin(e.a) * 2.7; e.z = f.z + Math.cos(e.a) * 2.7; const k = under(e.x, e.z, f.y); if (k < 0) { e.dead = 1; return; } e.k = k; e.y = yAt(k, e.x, e.z); e.rx = 0; e.foot = e.site = null; e.st = 'idle'; } }
   }
   /* One soldier on a ladder. */
   function climb(m, dt) {
-    const h = m.hop, i = h.on.indexOf(m), front = i > 0 ? h.on[i - 1].hd - .66 : 1e9; m.hd = Math.min(front, m.hd + (h.pts[0][1] < h.pts.at(-1)[1] ? 1.45 : 2) * (h.claw ? .85 : h.cover ? TOWER.out : 1) * dt); m.ph += dt * 9; m.amp = .5; m.v = 0;
+    const h = m.hop, i = h.on.indexOf(m), front = i > 0 ? h.on[i - 1].hd - .66 : 1e9; m.hd = Math.min(front, m.hd + (h.pts[0][1] < h.pts.at(-1)[1] ? 1.45 : 2) * (h.claw ? h.slow || .85 : h.cover ? TOWER.out : 1) * dt); m.ph += dt * 9; m.amp = .5; m.v = 0;
     let d = m.hd, j = 1; for (; j < h.pts.length - 1; j++) { const l = Math.hypot(h.pts[j][0] - h.pts[j - 1][0], h.pts[j][1] - h.pts[j - 1][1], h.pts[j][2] - h.pts[j - 1][2]); if (d <= l) break; d -= l; } const p = h.pts[j - 1], q = h.pts[j], l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1, u = Math.min(1, Math.max(0, d / l));
     m.x = mix(p[0], q[0], u); m.y = mix(p[1], q[1], u); m.z = mix(p[2], q[2], u); m.a = h.face; if (m.hd >= h.len) { if (h.cover && h.to >= N) m.rush = A.war.t + TOWER.rush[0]; h.on.splice(i, 1); m.hop = null; m.k = h.to; m.x = cx(h.to) * .5 + q[0] * .5; m.z = cz(h.to) * .5 + q[2] * .5; if (under(m.x, m.z, m.y) !== h.to) { m.x = cx(h.to); m.z = cz(h.to); } m.y = yAt(h.to, m.x, m.z); }
   }
@@ -157,7 +162,7 @@ export function createEngines(A) {
   // ---------- siege towers ----------
   /* Where a siege tower stands against the wall at p: on flat, dry, open ground, with room on top for its men. Null if it cannot. A moat keeps it away. */
   function berth(p) {
-    if (p.berth !== undefined) return p.berth; p.berth = null; const S = wallOf(p.o), r = p.half + TOWER.off, x = p.px + p.nx * r, z = p.pz + p.nz * r, k = under(x, z, p.foot.y), ux = -p.nz, uz = p.nx; if (k < 0 || k >= N || nav.doors.some(d => Math.hypot(d.x - x, d.z - z) < 3.4)) return null; const y = nav.y[k];
+    if (p.berth !== undefined) return p.berth; p.berth = null; if (p.has.talus || p.has.turret) return null; const S = wallOf(p.o), r = p.half + TOWER.off, x = p.px + p.nx * r, z = p.pz + p.nz * r, k = under(x, z, p.foot.y), ux = -p.nz, uz = p.nx; if (k < 0 || k >= N || nav.doors.some(d => Math.hypot(d.x - x, d.z - z) < 3.4)) return null; const y = nav.y[k];
     const firm = (a, b) => { const X = x + ux * a + p.nx * b, Z = z + uz * a + p.nz * b, q = inside(X, Z) ? under(X, Z, y) : -1; return q >= 0 && q < N && nav.pace[q] > 0 && !grid.wat[cellAt(X, Z)] && Math.abs(nav.y[q] - y) <= TOWER.most ? q : -1; };
     for (const a of [-1.05, -.5, 0, .5, 1.05]) for (const b of [-.95, -.3, .4, 1.1]) if (firm(a, b) < 0) return null;
     let up = y, low = y; for (const a of [-1.05, 0, 1.05]) for (const b of [-.95, 0, .95]) { const v = nav.y[under(x + ux * a + p.nx * b, z + uz * a + p.nz * b, y)]; up = Math.max(up, v); low = Math.min(low, v); } if (p.top - up < 1.2) return null;   // it stands on logs, level with the highest ground under it
@@ -175,7 +180,7 @@ export function createEngines(A) {
     const taken = occupied(e), d = field(e.k, 1e9, bulky()).dist, foes = A.war.foes(e.s), F = A.war.routes[e.s]?.dist, at = e.ord?.wall; let best = null, bs = 1e9;
     for (const p of sites()) {
       if ((at && Math.hypot(p.px - at.x, p.pz - at.z) > 5) || !A.war.theirs(p.o, e.s)) continue; const b = berth(p); if (!b || !(d[b.k] < 1e4) || taken.some(q => Math.hypot(q.px - p.px, q.pz - p.pz) < (q.wide ? 3.6 : 2.7))) continue;
-      let v = d[b.k] + (b.ways.length < 2 ? 8 : 0) + (p.far ? nav.comp[p.far.k] === nav.comp[b.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); if (F && F[p.kt] === Infinity && !(p.far && F[p.far.k] < Infinity)) v += 200; for (const q of foes) if (Math.abs(q.x - p.px) < 3 && Math.abs(q.z - p.pz) < 3 && q.y > p.top - .5) v += .4; if (v < bs) { bs = v; best = p; }
+      let v = d[b.k] + (p.has.gallery ? GALLERY.shy * .6 : 0) + (b.ways.length < 2 ? 8 : 0) + (p.far ? nav.comp[p.far.k] === nav.comp[b.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); if (F && F[p.kt] === Infinity && !(p.far && F[p.far.k] < Infinity)) v += 200; for (const q of foes) if (Math.abs(q.x - p.px) < 3 && Math.abs(q.z - p.pz) < 3 && q.y > p.top - .5) v += .4; if (v < bs) { bs = v; best = p; }
     }
     return best || (sites().some(p => A.war.theirs(p.o, e.s) && berth(p) && parted(nav.comp[p.foot.k], nav.comp[e.k])) ? 'dry' : null);
   }
@@ -194,7 +199,7 @@ export function createEngines(A) {
     } else if (e.st === 'up') { // defenders who hold the wall there put torches to it
       if ((e.wait += dt) < .4) return; const t = e.wait, p = e.site; e.wait = 0; let foe = 0, own = 0; for (const m of A.men) if (!m.dead && Math.abs(m.x - p.tx) < 1.6 && Math.abs(m.z - p.tz) < 1.6 && m.y > p.top - 1.4) m.s === e.s ? own++ : !m.hop && foe++; e.push = foe && !own ? (e.push || 0) + t * Math.min(2, foe) : Math.max(0, (e.push || 0) - t); if (own && !e.used) { e.used = 1; e.push = 0; } if (e.push > TOWER.torch[e.used ? 1 : 0] * 2) light(e);
     } else if (e.st === 'dock') { // the last bit, and down comes the gangway
-      if (!stands(e.site)) return far(); const u = Math.min(1, dt * 4); e.v = 0; e.x += (g.x - e.x) * u; e.z += (g.z - e.z) * u; e.a += diff(e.a, g.a) * u; e.rx *= 1 - u; if (e.bed.h > .15 && e.bed.n < 1) { e.bed.n = Math.min(1, e.bed.n + dt / (TOWER.logs * e.bed.h)); e.work = e.bed.n < 1 ? 1 : 0; } e.y += (g.y - e.y) * u; if (!e.crew.length || Math.abs(e.tall - e.high) > .05) return; e.t += dt; e.flap = 1 - Math.min(1, Math.max(0, e.t - .4) / .7) ** 2; if (e.flap <= 0) { const f = TOWER.off - e.site.half; w.fx().dust(g.x + Math.sin(g.a) * f, g.y + e.high, g.z + Math.cos(g.a) * f, .8, 5); w.jolt(.04); moor(e); A.war.slam(e.s, e.site.tx, e.site.top, e.site.tz); }
+      if (!stands(e.site)) return far(); const u = Math.min(1, dt * 4); e.v = 0; e.x += (g.x - e.x) * u; e.z += (g.z - e.z) * u; e.a += diff(e.a, g.a) * u; e.rx *= 1 - u; if (e.bed.h > .15 && e.bed.n < 1) { e.bed.n = Math.min(1, e.bed.n + dt / (TOWER.logs * e.bed.h)); e.work = e.bed.n < 1 ? 1 : 0; } e.y += (g.y - e.y) * u; if (!e.crew.length || Math.abs(e.tall - e.high) > .05) return; e.t += dt; if (e.t > .4) A.war.rampart.rip(e.site, 1.2); /* the gangway goes right through a gallery */ e.flap = 1 - Math.min(1, Math.max(0, e.t - .4) / .7) ** 2; if (e.flap <= 0) { const f = TOWER.off - e.site.half; w.fx().dust(g.x + Math.sin(g.a) * f, g.y + e.high, g.z + Math.cos(g.a) * f, .8, 5); w.jolt(.04); moor(e); A.war.slam(e.s, e.site.tx, e.site.top, e.site.tz); }
     }
   }
 
@@ -390,7 +395,7 @@ export function createEngines(A) {
   /* A soldier who reached the engine he was sent to. */
   function enlist(m) { const e = m.join; if (!e || e.dead || e.crew.length >= NEED[e.kind] || !list.includes(e)) { m.join = null; return; } if (Math.hypot(m.x - e.x, m.z - e.z) > 1.9) return; m.join = null; m.e = e; m.foe = m.shot = null; e.crew.push(m); }
   /* Is any engine of this side still trying to open a way in? */
-  const opens = (e, s) => e.s === s && !e.dry && (e.crew.length || A.men.some(m => m.join === e)) && (e.kind === LAD ? ['make', 'idle', 'go', 'raise', 'tip'].includes(e.st) : e.kind === RAM ? ['idle', 'go', 'line', 'ram'].includes(e.st) : e.kind === TOW ? ['idle', 'go', 'line', 'dock'].includes(e.st) : e.break), busy = s => list.some(e => opens(e, s));
+  const opens = (e, s) => e.s === s && !e.dry && (e.crew.length || A.men.some(m => m.join === e)) && (e.kind === LAD ? ['make', 'idle', 'go', 'hook', 'raise', 'tip'].includes(e.st) : e.kind === RAM ? ['idle', 'go', 'line', 'ram'].includes(e.st) : e.kind === TOW ? ['idle', 'go', 'line', 'dock'].includes(e.st) : e.break), busy = s => list.some(e => opens(e, s));
   /* The same for ladders and rams only: those are quick, so the others wait for them. */
   const opening = s => list.some(e => e.kind < CAT && opens(e, s));
 

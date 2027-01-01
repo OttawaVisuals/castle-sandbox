@@ -1,6 +1,6 @@
 // Castle sandbox: ways over and through a wall without an engine. Sappers dig a piece of it down, orcs with powder blow it up, goblins climb it.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers. The numbers are in units.js (SAP, POWDER).
-import { MEN, SAP, POWDER } from './units.js';
+import { MEN, SAP, POWDER, FOOTING, GALLERY } from './units.js';
 import { N, nav, cx, cz, field, sees, under } from './paths.js';
 import { wallOf } from './parts.js';
 
@@ -19,7 +19,7 @@ export function createBreach(A, war, h) {
   /* Shut gates as places to blow up, from the side we are on. */
   const gates = s => nav.doors.flatMap(d => { const o = w.get(d.id); if (!o || d.lift || o.br || !o.sh || !war.theirs(o, s)) return []; return [1, -1].map(q => ({ gate: d.id, o, px: d.x, pz: d.z, nx: d.nx * q, nz: d.nz * q, foot: { k: under(d.x + d.nx * 2.05 * q, d.z + d.nz * 2.05 * q, d.y + .3) }, far: { k: under(d.x - d.nx * 3.2 * q, d.z - d.nz * 3.2 * q, d.y + .3) } })).filter(p => p.foot.k >= 0 && !(p.far.k >= 0 && war.outside(p.far.k))); });
   const places = (s, kind) => { const l = A.eng.barriers(s).filter(p => !p.gate); return kind === 'boom' ? [...l, ...gates(s)] : l; };
-  const need = p => p.gate ? Math.max(1, Math.ceil((h.DOORHP * (p.o.m === 1 ? .6 : 1) - (p.o.dr || 0)) / POWDER.gate)) : Math.ceil(2 * wallOf(p.o).strong / POWDER.wall) + (p.o.g ? 1 : 0);
+  const need = p => p.gate ? Math.max(1, Math.ceil((h.DOORHP * (p.o.m === 1 ? .6 : 1) - (p.o.dr || 0)) / POWDER.gate)) : Math.ceil(2 * wallOf(p.o).strong / POWDER.wall / (p.has?.talus ? FOOTING.stop : 1)) + (p.o.g ? 1 : 0);
   /* How many go to one place: enough for it, and nobody left over for a second place that would never fall. */
   const crowd = (p, free) => { const n = need(p), all = free.filter(q => works(q) === 'boom').length; return p.gate ? n : Math.max(n, Math.ceil(all / Math.max(1, Math.floor(all / n)))); };
   /* Somebody has nothing to do: where does he go, and who comes along? */
@@ -76,8 +76,8 @@ export function createBreach(A, war, h) {
   function mapped() {
     for (const J of [...jobs]) { const l = places(J.s, J.kind).filter(p => (p.gate || 0) === J.gate && Math.hypot(p.px - J.x, p.pz - J.z) < 1.4).sort((a, b) => Math.hypot(a.px - J.x, a.pz - J.z) - Math.hypot(b.px - J.x, b.pz - J.z))[0]; if (!l || (J.kind === 'boom' && J.spent >= J.most)) { drop(J); continue; } J.o = l.o; if (l.half) J.face = l.half + .04; foot(l, J); J.redo = 1; }
     none = [0, 0]; const s = 1 - war.holder, old = climbs; climbs = new Map(); if (war.on && war.holder >= 0 && live[s].some(m => m.claws)) for (const p of A.eng.sites()) {
-      if (!war.theirs(p.o, s)) continue; const key = p.foot.k + '|' + p.kt; if (climbs.has(key)) continue; let c = old.get(key);
-      if (!c) { const r = p.half + .12, x = p.px + p.nx * r, z = p.pz + p.nz * r, a = Math.atan2(-p.nx, -p.nz), up = [[p.foot.x, p.foot.y, p.foot.z], [x, p.foot.y + .15, z], [x, p.top + .1, z], [p.tx, p.top, p.tz]], len = up.reduce((n, q, i) => i ? n + Math.hypot(q[0] - up[i - 1][0], q[1] - up[i - 1][1], q[2] - up[i - 1][2]) : 0, 0), hop = (from, to, pts, back) => ({ claw: 1, s, from, to, pts, back, len, face: a, on: [] }); c = { key, men: 0, foes: 0, p, up: hop(p.foot.k, p.kt, up, 9), down: hop(p.kt, p.foot.k, [...up].reverse(), 16) }; }
+      if (!war.theirs(p.o, s) || p.has.turret) continue; const key = p.foot.k + '|' + p.kt; if (climbs.has(key)) continue; let c = old.get(key);
+      if (!c) { const r = p.half + .12, x = p.px + p.nx * r, z = p.pz + p.nz * r, a = Math.atan2(-p.nx, -p.nz), up = [[p.foot.x, p.foot.y, p.foot.z], [x, p.foot.y + .15, z], [x, p.top + .1, z], [p.tx, p.top, p.tz]], len = up.reduce((n, q, i) => i ? n + Math.hypot(q[0] - up[i - 1][0], q[1] - up[i - 1][1], q[2] - up[i - 1][2]) : 0, 0), hop = (from, to, pts, back) => ({ claw: 1, slow: p.has.gallery ? GALLERY.climb : p.has.talus ? FOOTING.climb : 0, s, from, to, pts, back, len, face: a, on: [] }); c = { key, men: 0, foes: 0, p, up: hop(p.foot.k, p.kt, up, p.has.gallery ? GALLERY.round : 9) /* up through the floor of a gallery only if there is no better place */, down: hop(p.kt, p.foot.k, [...up].reverse(), 16) }; }
       climbs.set(key, c); for (const q of [c.up, c.down]) (nav.hops.get(q.from) || nav.hops.set(q.from, []).get(q.from)).push(q);
     }
     for (const [key, c] of old) if (!climbs.has(key)) loose(c);
