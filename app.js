@@ -15,6 +15,7 @@ import { createArmy, SIDES } from './army.js';
 import { ENAMES } from './engines.js';
 import { FIRST, compose, camps, muster, tell as roll, many } from './waves.js';
 import { MEN, HOST, ORCS, FAIR, WARBAND, PACK, SWARM, POSTERN } from './units.js';
+import * as stats from './stats.js';
 import { postsOf, HOUSES } from './posts.js';
 
 const $ = id => document.getElementById(id), TURN = Math.PI / 12;
@@ -263,7 +264,7 @@ function changed() { if (fought) return; $('undo').disabled = !undo.length; $('r
 const b64 = a => { let s = ''; for (const v of a) s += String.fromCharCode(v); return btoa(s); }, un64 = (s, a) => { const b = atob(s); if (b.length !== a.length) throw new Error('size'); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); };
 const packGrid = g => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, b64(v)]));
 /* `whole` goes along, so a wrecked castle can still be rebuilt after the page was closed. */
-const pack = () => ({ v: 1, name: cur.name, evening, fort, grid: packGrid(grid), marks, men: army.save(), objs: JSON.parse(JSON.stringify(objs, clean)), ...(whole && { whole: { grid: packGrid(whole.g), marks: JSON.parse(whole.k), objs: JSON.parse(whole.o) } }) });
+const pack = () => ({ v: 1, name: cur.name, evening, fort, grid: packGrid(grid), marks, ...stats.saved(), ...(army.war.stay && { stay: 1 }), men: army.save(), objs: JSON.parse(JSON.stringify(objs, clean)), ...(whole && { whole: { grid: packGrid(whole.g), marks: JSON.parse(whole.k), objs: JSON.parse(whole.o) } }) });
 const KNOWN = new Set([...Object.keys(STACK), ...Object.keys(DRAG), ...Object.keys(BUILD)].filter(t => !['crater', 'chunk', 'plank', 'puff', 'lick'].includes(t)));
 /* Reads a saved map into the same shape as snap(). Throws on a bad file, before anything is changed. */
 function read(d) {
@@ -273,7 +274,9 @@ function read(d) {
   return { g, o: JSON.stringify(ok, clean), k: JSON.stringify(m), n: Math.max(0, ...ok.map(o => o.id)) + 1, w: null, m: army.clean(d.men), f: cleanFort(d.fort) };
 }
 function cleanFort(f) { const o = newFort(), q = (v, a, b, e) => Number.isFinite(v) ? Math.min(b, Math.max(a, Math.round(v))) : e; return !f || typeof f !== 'object' ? o : { style: q(f.style, 0, 2, 0), level: q(f.level, 0, 2, 0), n: q(f.n, 1, 999, 1), best: q(f.best, 0, 999, 0), seed: q(f.seed, 1, 1e9, o.seed), gone: army.clean(f.gone) }; }
-function unpack(d) { const s = read(d); if (d.whole) s.w = read(d.whole); restore(s); setLight(!!d.evening); }
+function unpack(d) { const s = read(d); if (d.whole) s.w = read(d.whole); rules(d); restore(s); setLight(!!d.evening); }
+/* The changed unit numbers of a map, and whether its defenders line up. */
+const rules = d => { stats.load(d.tune); army.war.stay = !!d.stay; };
 let maps = [], cur = null;
 const KEY = 'castle.maps', mapKey = id => 'castle.map.' + id;
 function save() {
@@ -298,7 +301,7 @@ function widen(d, s) {
 function adopt(name, d, s) { if (saveTimer) save(); const m = entry(name, s); try { localStorage.setItem(mapKey(m.id), JSON.stringify(d)); } catch (e) { maps.shift(); throw e; } openMap(m); }
 function fresh() { undo.length = redo.length = 0; $('undo').disabled = $('redo').disabled = true; $('mapname').textContent = cur.name; clearGhost(); }
 function openMap(m) { if (saveTimer) save(); if ((m.s || 0) !== BIG) return reopen(m.id); const d = JSON.parse(localStorage.getItem(mapKey(m.id))); unpack(d); cur = m; fresh(); save(); }
-const setMap = d => { wreck.stop(); fort = newFort(); army.load([]); setWhole(null); marks = []; bakeSoot(marks); for (const k in grid) grid[k].set(d.grid[k]); objs = d.objs; nextId = Math.max(0, ...objs.map(o => o.id)) + 1; index(); updateLand(); redraw(); };
+const setMap = d => { wreck.stop(); rules({}); fort = newFort(); army.load([]); setWhole(null); marks = []; bakeSoot(marks); for (const k in grid) grid[k].set(d.grid[k]); objs = d.objs; nextId = Math.max(0, ...objs.map(o => o.id)) + 1; index(); updateLand(); redraw(); };
 const newCliff = () => addMap('Cliff castle', () => { setMap(cliffCastle(PRESET)); setLight(false); });
 const newHill = () => addMap('Hill castle', () => { setMap(hillCastle(PRESET)); setLight(false); });
 const newElven = () => addMap('Elven valley', () => { setMap(elvenValley(PRESET)); setLight(false); });
@@ -358,20 +361,20 @@ const TABS = {
   Remove: [],
 };
 const REMOVE = { id: 'remove', n: 'Remove', del: 1, tip: 'Click a part or a soldier to take it away. Drag to clear several.' };
-let tab = 'Look', style = 0, tool = null, timber = 0, size = 1, stepBy = 1, turn = 0, flip = false, stroke = null, lastEv = null, side = 0;
+let tab = 'Look', style = 0, tool = null, timber = 0, size = 1, stepBy = 1, turn = 0, flip = false, stroke = null, lastEv = null, side = 0, num = 1 /* how many soldiers one click places */;
 const RAD = [.6, 1.9, 4.2];
 function say(t, bad) { $('hint').textContent = t; $('hint').classList.toggle('bad', !!bad); $('hint').hidden = !t; }
 const LOOK = 'Drag to turn, scroll to zoom, right-drag to move.', LOOK_TOUCH = 'One finger turns the view, two fingers move it. Pinch to zoom.';
 /* touch: the last thing used was a finger, so the hints talk about tapping instead of clicking. A pen counts as a mouse. */
 let touch = matchMedia('(hover: none) and (pointer: coarse)').matches, fill = false;
-const words = t => !touch ? t : t.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap').replace('Shift and drag to fill an area', 'press Fill area to cover an area').replace(/\bR (turns|swaps)\b/g, 'The Turn button $1').replace('Right-drag turns the view', 'Two fingers move the view');
+const words = t => !touch ? t : t.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap').replace('Shift and drag to fill an area', 'press Area to cover an area').replace(/\bR (turns|swaps)\b/g, 'The Turn button $1').replace('Right-drag turns the view', 'Two fingers move the view');
 const single = t => !!t?.men && !t.block, turns = t => !!t && ((t.t || t.id) === 'wall' || t.id === 'stakes' || !!(t.stack || t.preset || t.free || t.men) || t.engine !== undefined);
-const tipOf = t => t ? words(`${fill && single(t) ? 'Drag to fill an area with soldiers. Press Fill area again to place them one by one.' : t.tip} ${(t.stack || t.preset || t.free) && !(touch && LIGHT[t.id]) ? 'R turns it. ' : ''}Right-drag turns the view.`) : tab === 'Look' ? touch ? LOOK_TOUCH : LOOK : 'Pick something below, then use it on the table.';
+const tipOf = t => t ? words(`${fill && single(t) ? 'Drag to fill an area with soldiers.' : single(t) && num > 1 ? MEN[t.type].big || MEN[t.type].low ? `Click open ground to place ${num} of them in ranks.` : `Click to place ${num} of them: in ranks on the ground, in a row on a wall, as many as fit on a tower.` : t.tip} ${(t.stack || t.preset || t.free) && !(touch && LIGHT[t.id]) ? 'R turns it. ' : ''}Right-drag turns the view.`) : tab === 'Look' ? touch ? LOOK_TOUCH : LOOK : 'Pick something below, then use it on the table.';
 addEventListener('pointerdown', ev => { const v = ev.pointerType === 'touch'; if (v === touch) return; const old = tipOf(tool); touch = v; controls.screenSpacePanning = !v; if ($('hint').textContent === old) say(tipOf(tool)); }, true); controls.screenSpacePanning = !touch;
 function setTool(t) {
   dropFinger(); tool = t; flip = false; clearGhost(); canvas.classList.toggle('tool', !!t); say(tipOf(t));
   controls.mouseButtons = t ? { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE } : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
-  controls.touches.ONE = t ? null : THREE.TOUCH.ROTATE; if ($('turnit')) $('turnit').disabled = !turns(t); if ($('fillit')) $('fillit').disabled = !!t && !single(t);
+  controls.touches.ONE = t ? null : THREE.TOUCH.ROTATE; if ($('turnit')) $('turnit').disabled = !turns(t); $('atonce')?.querySelectorAll('button').forEach(b => b.disabled = !!t && !single(t));
   document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t?.id)); dirty = true;
 }
 const pics = {};
@@ -386,7 +389,7 @@ function showTab(name) {
     if (t.style !== undefined && t.style !== style) continue;
     if (t === '|') { const s = document.createElement('i'); s.className = 'sep'; tray.append(s); continue; }
     const b = btn(t.n, tool === t, () => setTool(tool === t ? null : t)); b.dataset.tool = t.id;
-    if (pics[t.id]) { b.className = 'card'; const im = new Image(); im.dataset.p = t.id; im.src = t.mat && pics[t.id + '|' + timber] || pics[t.id]; im.alt = ''; b.prepend(im); }
+    if (pics[t.id]) { b.className = 'card'; const im = new Image(); im.dataset.p = t.id; im.src = t.mat && pics[t.id + '|' + timber] || (name === 'Troops' && side && pics[t.id + '/1']) || pics[t.id]; im.alt = ''; b.prepend(im); }
     if (t.dot) { const d = document.createElement('span'); d.className = 'dot'; d.style.background = t.dot; b.prepend(d); }
     tray.append(b);
   }
@@ -407,12 +410,24 @@ function showTab(name) {
   }
   if (name === 'Troops') {
     brk(); const plain = (l, f) => { const b = btn(l, false, f); b.removeAttribute('aria-pressed'); return b; }, n = document.createElement('div'); n.className = 'group'; n.append(Object.assign(document.createElement('span'), { id: 'troopcount' }));
-    tray.append(styles(), choice('Side', SIDES.map((l, i) => [l, i]), () => side, v => side = v), turner(), btn('Fill area', fill, b => { fill = !fill; b.setAttribute('aria-pressed', fill); say(tipOf(tool)); }, { id: 'fillit', title: 'Shift and drag' }), plain('Stop marching', () => { army.halt(side); say(`${SIDES[side]} stays where it is.`); }), plain('Remove this side', () => { const l = [...army.men.filter(m => m.s === side && !m.e), ...army.engines.list.filter(e => e.s === side)]; if (!l.length) return say(`There are no ${SIDES[side].toLowerCase()} soldiers.`, true); const b = snap(); army.drop(l); record(b, 'troops'); countTroops(); say('Removed. Undo brings them back.'); }), n);
+    tray.append(styles(), choice('Side', SIDES.map((l, i) => [l, i]), () => side, v => { side = v; sidePics(); tray0.querySelectorAll('img').forEach(im => { im.src = pics[im.dataset.p + (side ? '/1' : '')] || pics[im.dataset.p]; }); }), Object.assign(choice('At once', [['1', 1], ['5', 5], ['10', 10], ['50', 50], ['Area', 0]], () => fill ? 0 : num, v => { fill = !v; if (v) num = v; say(tipOf(tool)); }), { id: 'atonce' }), turner(), plain('Change unit', openStats), Object.assign(plain('More', () => { const t = tool; more = !more; showTab(name); setTool(t); }), { ariaExpanded: more }), n);
     const go = plain('Start the battle', startBattle); go.className = 'go'; tray.append(go);
+    if (more) { brk(); tray.append(choice('When the battle starts, defenders', [['Line up', 0], ['Stay put', 1]], () => army.war.stay ? 1 : 0, v => { army.war.stay = !!v; changed(); say(v ? 'They wait where you put them.' : 'They line up behind the gates and archers fill the walls.'); }), plain('Stop marching', () => { army.halt(side); say(`${SIDES[side]} stays where it is.`); }), plain('Remove this side', () => { const l = [...army.men.filter(m => m.s === side && !m.e), ...army.engines.list.filter(e => e.s === side)]; if (!l.length) return say(`There are no ${SIDES[side].toLowerCase()} soldiers.`, true); const b = snap(); army.drop(l); record(b, 'troops'); countTroops(); say('Removed. Undo brings them back.'); })); }
   }
   if (name === 'Land') { brk(); tray.append(brush(), choice('Height per stroke', [['1 step (slope)', 1], ['3 steps (cliff)', 3]], () => stepBy, v => stepBy = v)); }
   if (name === 'Castle') { brk(); tray.append(choice('Built from', [['Stone', 0], ['Timber', 1], ['Elven', 2], ['Old stone', 3]], () => timber, v => { timber = v; tray0.querySelectorAll('img').forEach(im => { im.src = pics[im.dataset.p + '|' + v] || pics[im.dataset.p]; }); }), turner()); }
   setTool(name === 'Remove' ? REMOVE : null); countTroops();
+}
+/* The panel with the numbers of one kind of soldier. */
+let more = false, kind = 0; const walk = by => { for (const m of army.men) m.sp *= by[m.t]; };
+function openStats() { if (tool?.type !== undefined) kind = tool.type; drawStats(); $('numbers').showModal(); }
+function drawStats() {
+  const s = $('kind'); s.replaceChildren(); ['Medieval', 'Fantasy', 'Celtic'].forEach((l, i) => { const g = document.createElement('optgroup'); g.label = l; for (const t of TABS.Troops) if (t.men && t.type !== undefined && t.style === i) g.append(new Option(MEN[t.type].n + (stats.tuned(t.type) ? ' (changed)' : ''), t.type)); s.append(g); }); s.value = kind;
+  const l = $('stats'); l.replaceChildren(); for (const r of stats.rows(kind)) {
+    const row = l.insertRow(), i = document.createElement('input'), a = row.insertCell(), b = row.insertCell(), c = row.insertCell(), was = stats.normal(kind, r), id = 'n-' + r[0], show = () => { i.value = stats.value(kind, r); row.className = stats.value(kind, r) === was ? '' : 'new'; };
+    const name = document.createElement('label'); name.htmlFor = id; name.textContent = r[1]; a.append(name); Object.assign(i, { id, type: 'number', min: r[2], max: r[3], step: r[4], inputMode: 'decimal' }); i.step = 'any'; const by = n => { walk(stats.change(kind, r, +(stats.value(kind, r) + n * r[4]).toFixed(2))); show(); changed(); };
+    const key = (t, n, l) => { const q = document.createElement('button'); q.textContent = t; q.setAttribute('aria-label', l + ': ' + r[1]); q.onclick = () => by(n); return q; }; b.append(key('−', -1, 'Less'), i, key('+', 1, 'More')); c.textContent = 'normal ' + was; i.onchange = () => { walk(stats.change(kind, r, i.value === '' ? was : +i.value)); show(); changed(); }; show();
+  }
 }
 function countTroops() { const e = $('troopcount'); if (e) e.innerHTML = `<i>On the table: </i>${army.count(0)} red, ${army.count(1)} blue`; }
 for (const n in TABS) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { showTab(n); b.blur(); }; $('tabs').append(b); }
@@ -608,18 +623,26 @@ function windowAt(h, far) {
   let best = null, bd = far; for (let o = rootOf(h.o); o; o = STACK[o.t] ? stackKid(o) : null) for (const p of posts(o)) { if (p.no) continue; const d = Math.hypot(p.x - h.x, p.y + .5 - h.y, p.z - h.z); if (d < bd && !army.men.some(m => m.on === o.id && Math.hypot(m.x - p.x, m.z - p.z) < .3 && Math.abs(m.y - p.y) < .5)) { bd = d; best = { x: p.x, y: p.y, z: p.z, a: p.a, on: o.id, dy: p.dy, win: 1 }; } }
   return best;
 }
+/* Right in front of the wall he points at, if somebody can stand there. Whoever points at the foot of a wall or tower means that. Higher up he means the top of it; while that is far from the mouse, `face` is the spot he points at, and the marker stays there instead of jumping up. */
+const NEAR = 1, face = (h, y) => y - h.y > NEAR && !tool?.order ? { face: { x: h.x, y: h.y, z: h.z, n: h.n } } : null;
+function foot(h) { if (tool?.order) return null; const l = Math.hypot(h.n[0], h.n[2]) || 1, x = h.x + h.n[0] / l * .55, z = h.z + h.n[2] / l * .55; if (Math.abs(x) >= HX || Math.abs(z) >= HZ || grid.wat[cellAt(x, z)]) return null; const y = heightAt(x, z); return y > h.y + .3 || !army.stands(x, z, y) ? null : { x, y, z }; }
+const footOf = (o, h) => { const w = onWall(o, h.x, h.z); return wallChunks(o).find(c => w.u * w.L <= c.u1 + .01).y; };
+/* Where the line from the eye through the mouse crosses this height. */
+function through(y) { const { origin: o, direction: d } = caster.ray, t = (y - o.y) / (d.y || -1e-6); return { x: o.x + d.x * t, z: o.z + d.z * t }; }
 function spot(ev, ground, tops_) {
   const h = pick(ev, ground ? o => o.t === 'bridge' && !o.hi && !up(o) : o => !up(o) && !TREE[o.t] && !LIGHT[o.t] && !['banner', 'flag', 'home', 'rubble', 'snag', 'stakes', 'pit'].includes(o.t)); if (!h) return null; const o = h.o, at = { x: h.x, y: h.y, z: h.z };
   if (!o || o.t === 'bridge' || o.t === 'stairs') return at;
-  if (o.t === 'wall') { const w = onWall(o, h.x, h.z), S = wallOf(o), q = (h.x - w.x) * w.nx + (h.z - w.z) * w.nz, d = S.lanes.reduce((a, b) => Math.abs(b - q) < Math.abs(a - q) ? b : a), c = wallChunks(o).find(c => w.u * w.L <= c.u1 + .01); return { x: w.x + w.nx * d, z: w.z + w.nz * d, y: c.y + S.top, top: 1, out: Math.atan2(w.nx, w.nz) }; }
+  if (o.t === 'wall') { const S = wallOf(o), high = footOf(o, h) + S.top, g = Math.abs(h.n[1]) < .5 && !tops_ && foot(h); if (g && h.y - g.y < NEAR) return g; const e = h.y > high + .05 ? through(high) : h, w = onWall(o, e.x, e.z), q = (e.x - w.x) * w.nx + (e.z - w.z) * w.nz, d = S.lanes.reduce((a, b) => Math.abs(b - q) < Math.abs(a - q) ? b : a), c = wallChunks(o).find(c => w.u * w.L <= c.u1 + .01); return { x: w.x + w.nx * d, z: w.z + w.nz * d, y: c.y + S.top, top: 1, out: Math.atan2(w.nx, w.nz), ...face(h, high) }; }
   if (o.on ? STACK[o.t] : SIZE[o.t]?.[0] || FOOT[o.t]) { const r = rootOf(o); at.cx = r.x; at.cz = r.z; }
   if (o.t === 'pavilion') { let dx = h.x - o.x, dz = h.z - o.z; const l = Math.hypot(dx, dz) || 1, r = Math.min(1.35, Math.max(.85, l)); dx *= r / l; dz *= r / l; return { x: o.x + dx, y: footY(o) + .3, z: o.z + dz, top: 1, hut: 1, cx: o.x, cz: o.z }; }
-  if (HOUSES[o.t]) { const p = !tops_ && windowAt(h, 99); return p ? { ...p, cx: at.cx, cz: at.cz } : { ...at, why: tops_ ? 'Nobody can stand there.' : 'Every window of this house is taken.' }; }
+  if (HOUSES[o.t]) { const all = !tops_ && windowAt(h, 99), p = all && (touch || tool?.order ? all : windowAt(h, 1)), g = !p && Math.abs(h.n[1]) < .5 && !tops_ && foot(h); if (g && h.y - g.y < NEAR) return { ...g, cx: at.cx, cz: at.cz }; return p ? { ...p, cx: at.cx, cz: at.cz } : { ...at, why: all ? 'Point at one of its windows.' : tops_ ? 'Nobody can stand there.' : 'Every window of this house is taken.' }; }
   if (STACK[o.t]) {
-    const q = tops(o); if (!tops_ && (q.roof || h.n[1] < .5)) { const p = windowAt(h, q.roof ? 99 : tool?.order ? .7 : 1.2); if (p) return { ...p, cx: at.cx, cz: at.cz }; }
+    const q = tops(o); if (!tops_ && (q.roof || h.n[1] < .5)) { const p = windowAt(h, touch ? q.roof ? 99 : 1.2 : tool?.order ? .7 : q.roof ? 1 : .7); if (p) return { ...p, cx: at.cx, cz: at.cz }; }
+    const ground = h.n[1] < .5 && foot(h); if (q.roof && ground && h.y - ground.y < NEAR * 1.5) return { ...ground, cx: at.cx, cz: at.cz }; if (q.roof && !tops_ && windowAt(h, 99)) return { ...at, why: 'Point at one of its windows.' };
     if (q.roof) return { ...at, why: tops_ ? 'There is a roof in the way. Pick a tower without one.' : 'There is no free window here, and a roof on top.' }; if (q.floor.t === 'ruin' || stackKid(q.floor)?.t === 'ruin') return { ...at, why: 'Nobody can stand on a broken tower.' };
-    const p = q.battle || q.floor, c = SIZE[cls(p)], lim = Math.min(...c) - .6, up = h.n[1] > .5; let dx = up ? h.x - p.x : 0, dz = up ? h.z - p.z : 0; const l = Math.hypot(dx, dz); if (l > lim) { dx *= lim / l; dz *= lim / l; }
-    const dy = q.battle ? .12 : partH(p); return { x: p.x + dx, z: p.z + dz, y: footY(p) + dy, on: p.id, dy, cx: at.cx, cz: at.cz };
+    const p = q.battle || q.floor, c = SIZE[cls(p)], lim = Math.min(...c) - .6, dy = q.battle ? .12 : partH(p), Y = footY(p) + dy; if (ground && !tops_ && h.y - ground.y < NEAR) return { ...ground, cx: at.cx, cz: at.cz };
+    const e = h.y > Y ? through(Y) : h; let dx = e.x - p.x, dz = e.z - p.z; const l = Math.hypot(dx, dz); if (l > lim) { dx *= lim / l; dz *= lim / l; }
+    return { x: p.x + dx, z: p.z + dz, y: Y, on: p.id, dy, cx: at.cx, cz: at.cz, ...face(h, Y) };
   }
   return { ...at, why: 'Nobody can stand there.' };
 }
@@ -635,11 +658,11 @@ function seatOf(p) {
 const FLAT = 'Siege engines need open ground.', HIGH = 'Hot oil has to be up high: click the top of a gate, a wall or a tower.', low = p => tool.engine === 6 && !p.on && !(p.top && !p.hut);
 function troopHover(ev) {
   const p = spot(ev, tool.block, !tool.men); ring.visible = false; dirty = true; if (!p) return army.preview();
-  if (tool.fix) { if (p.why || low(p)) return say(p.why || HIGH, true); say(tipOf(tool)); const q = seatOf(p); return showSpot(q.x, q.y, q.z, .95); }
+  if (tool.fix) { if (p.why || low(p)) return say(p.why || HIGH, true); say(tipOf(tool)); if (p.face) return showAim(p.face); const q = seatOf(p); return showSpot(q.x, q.y, q.z, .95); }
   if (tool.engine !== undefined) { if (p.why || p.on || p.top) return say(FLAT, true); say(tipOf(tool)); return showSpot(p.x, p.y, p.z, tool.engine ? 1.5 : 2.2); }
   if (tool.march) return showSpot(p.x, p.y, p.z, .7);
-  if (p.why) { say(p.why, true); return; } say(tipOf(tool));
-  if (tool.block) { const now = performance.now(); if (now - (troopHover.t || 0) < 60) return; troopHover.t = now; army.preview(army.block(p, tool.block, facing(p.x, p.z))); } else if (p.on && flat()) say(TROLL(), true); else showSpot(p.x, p.y, p.z, .32 + wide());
+  if (p.why) { say(p.why, true); return army.preview(); } if (p.face && !(p.on && flat())) { say(words(`Click and ${single(tool) && num > 1 ? 'they go' : 'he goes'} up there, to the top.`)); army.preview(); return showAim(p.face); } say(tipOf(tool));
+  if (tool.block) { const now = performance.now(); if (now - (troopHover.t || 0) < 60) return; troopHover.t = now; army.preview(army.block(p, tool.block, facing(p.x, p.z)), side); } else if ((p.on || p.top) && flat()) { army.preview(); say(TROLL(), true); } else if (num > 1 && !fill) { const now = performance.now(); if (now - (troopHover.t || 0) < 60) return; troopHover.t = now; const a = facing(p.x, p.z), l = army.group(p, num, tool.type, a); army.preview(l, side, tool.type, a); if (l.length < num) say(l.length ? `Only ${l.length} fit here.` : 'There is no room here.', true); } else { army.preview([p], side, tool.type, facing(p.x, p.z)); showSpot(p.x, p.y, p.z, .32 + wide()); }
 }
 function troopDown(ev) {
   const p = spot(ev, tool.block, !tool.men); if (!p) return;
@@ -650,14 +673,15 @@ function troopDown(ev) {
   }
   if (p.why) return say(p.why, true);
   if (tool.block) { const b = snap(), a = facing(p.x, p.z), l = army.block(p, tool.block, a); let n = 0; l.forEach((q, i) => { if (army.add({ s: side, t: mix(i, l.length), x: q.x, y: q.y, z: q.z, a })) n++; }); if (!n) return say('There is no room here.', true); army.placed(); army.preview(); record(b, 'troops'); countTroops(); return; }
+  if (num > 1 && !fill && !ev.shiftKey) { const b = snap(), a = facing(p.x, p.z), l = army.group(p, num, tool.type, a); let n = 0; for (const q of l) if (army.add({ s: side, t: tool.type, a, ...q })) n++; if (!n) return say(flat() ? TROLL() : 'There is no room here.', true); army.placed(); army.preview(); record(b, 'troops'); countTroops(); return n < num && say(`Only ${n} fit here.`); }
   stroke = { before: snap(), men: (ev.shiftKey || fill) && !p.on && !p.top ? 'area' : 'line', win: p.win, from: p, at: [p.x, p.z], ground: !p.on && !p.top, list: [] };
   if (stroke.men === 'line') { const ok = army.add({ s: side, t: tool.type, a: facing(p.x, p.z), ...p }); if (ok) { stroke.did = true; army.placed(); countTroops(); } else say(flat() ? TROLL() : NOROOM, true); }
 }
 function troopDrag(ev) {
-  const s = stroke, p = spot(ev, s.ground, !s.win); if (!p || p.why) return;
+  const s = stroke, p = spot(ev, s.ground, !s.win); if (!p || p.why || (!s.ground && !s.win && !p.on && !p.top)) return; /* a line along a wall stays up there */
   if (s.win) { if (p.win && army.add({ s: side, t: tool.type, ...p })) { s.did = true; army.placed(); countTroops(); } return; }   // from window to window
   if (s.men === 'area') {
-    const v = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).normalize(), dx = p.x - s.from.x, dz = p.z - s.from.z; s.list = army.area(s.from, -v.z, v.x, dx * -v.z + dz * v.x, v.x, v.z, dx * v.x + dz * v.z, tool.type); army.preview(s.list); say(`${s.list.length} ${wide() ? tool.n.toLowerCase() + 's' : 'soldiers'}. Let go to place them.`); return;
+    const v = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0).normalize(), dx = p.x - s.from.x, dz = p.z - s.from.z; s.list = army.area(s.from, -v.z, v.x, dx * -v.z + dz * v.x, v.x, v.z, dx * v.x + dz * v.z, tool.type); army.preview(s.list, side, tool.type, facing(s.from.x, s.from.z)); say(`${s.list.length} ${wide() ? tool.n.toLowerCase() + 's' : 'soldiers'}. Let go to place them.`); return;
   }
   const [x, z] = s.at, d = Math.hypot(p.x - x, p.z - z), S = .66 + wide() * 2, n = Math.floor(d / S); if (!n) return; let y = s.from.y;
   for (let i = 1; i <= n; i++) { const X = x + (p.x - x) * i * S / d, Z = z + (p.z - z) * i * S / d; if (s.ground) y = i === n ? p.y : heightAt(X, Z); else y = p.y; if (army.add({ s: side, t: tool.type, a: facing(X, Z), x: X, y, z: Z, ...(p.on && { on: p.on, dy: p.dy }) })) s.did = true; s.at = [X, Z]; }
@@ -853,7 +877,7 @@ function endStroke(cancel) {
 
 /* Fingers. One uses the tool, two only move the view. So a finger that draws waits until it has moved a little or rested a moment, in case a second
    one follows; single things are placed when the finger lifts, so you can aim first. A second finger that comes too late takes back what was begun. */
-const SLIP = 9, REST = 150, LATE = 350, down = new Map(), draws = t => !!(t.order || t.land || t.tree || t.drag || t.del || single(t));
+const SLIP = 9, REST = 150, LATE = 350, down = new Map(), draws = t => !!(t.order || t.land || t.tree || t.drag || t.del || (single(t) && (num === 1 || fill)));
 let finger = null, lastAt = null, bent = 0;
 function begin(f) { if (f.begun || finger !== f) return; clearTimeout(f.timer); f.begun = true; press(f.ev); if (stroke) stroke.t0 = performance.now(); if (stroke && tool.drag) showGhost(plan(f.ev)); }
 function dropFinger() {
@@ -882,7 +906,7 @@ canvas.addEventListener('pointercancel', ev => { if (ev.pointerType !== 'touch')
 canvas.addEventListener('pointerleave', () => { if (!stroke) { lastEv = null; clearGhost(); } }); canvas.addEventListener('contextmenu', ev => ev.preventDefault());
 const keys = new Set();
 addEventListener('keydown', ev => {
-  if ($('dlg').open || ev.target.matches?.('input')) return; const k = ev.key.toLowerCase();
+  if (document.querySelector('dialog[open]') || ev.target.matches?.('input')) return; const k = ev.key.toLowerCase();
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); k === 'y' || ev.shiftKey ? step(redo, undo) : step(undo, redo); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (fought && (k === ' ' || '124'.includes(k))) { if (ev.target.tagName !== 'BUTTON' || k !== ' ') { ev.preventDefault(); speed(k === ' ' ? 0 : +k); } return; }
@@ -920,6 +944,7 @@ function listMaps() {
     if (m !== cur) { const q = b('Delete', () => { if (q.textContent === 'Delete') { q.textContent = 'Really delete?'; return; } maps = maps.filter(x => x !== m); localStorage.removeItem(mapKey(m.id)); save(); listMaps(); }); }
   }
 }
+$('kind').onchange = () => { kind = +$('kind').value; drawStats(); }; $('onenormal').onclick = () => { walk(stats.reset(kind)); drawStats(); changed(); }; $('allnormal').onclick = () => { walk(stats.reset()); drawStats(); changed(); }; $('closenumbers').onclick = () => $('numbers').close();
 $('maps').onclick = () => { if (saveTimer) save(); listMaps(); $('dlg').showModal(); }; $('close').onclick = () => $('dlg').close();
 $('newcliff').onclick = () => { $('dlg').close(); makeNew('cliff', 0); }; $('newhill').onclick = () => { $('dlg').close(); makeNew('hill', 1); }; $('newelven').onclick = () => { $('dlg').close(); makeNew('elven', 0); }; $('newcelt').onclick = () => { $('dlg').close(); makeNew('celt', 0); }; SIZES.forEach(([n, a, b], s) => { $('new' + s).textContent = `${n} (${4 * a} x ${4 * b} m)`; $('new' + s).onclick = () => { $('dlg').close(); makeNew('flat', s); }; }); $('import').onclick = () => $('file').click();
 $('file').onchange = async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; const back = pack(); try { const d = JSON.parse(await f.text()), s = sizeOf(d); if (s >= 0 && s !== BIG) { adopt(String(d.name || 'Opened map').slice(0, 60), d, s); return; } unpack(d); const good = pack(); unpack(back); addMap(String(d.name || 'Opened map').slice(0, 60), () => unpack(good)); $('dlg').close(); } catch { unpack(back); $('dlgh').textContent = 'That file is not a castle map'; setTimeout(() => $('dlgh').textContent = 'Your maps', 4000); } };
@@ -958,16 +983,18 @@ function castleView(from, at) {
 function go(p, t, now) { p = new THREE.Vector3(...p); t = new THREE.Vector3(...t); if (now || calm.matches) { camera.position.copy(p); controls.target.copy(t); controls.update(); dirty = true; } else tween = { p0: camera.position.clone(), t0: controls.target.clone(), p, t, s: performance.now() }; }
 
 /* Little pictures for the buttons, drawn once with the real parts. */
-function drawPics() {
+/* who: 1 for the soldiers' cards in blue, drawn when they are first needed. */
+const sidePics = () => { if (side && !pics.blue) { pics.blue = 1; drawPics(1); resize(); dirty = true; } };
+function drawPics(who = 0) {
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 82 / 62, .1, 200), l = new THREE.DirectionalLight(0xfff0d8, 3); s.background = new THREE.Color(0x4b3f34); l.position.set(-3, 5, 4); s.add(l, new THREE.HemisphereLight(0xffffff, 0x8a7058, 1.4));
   renderer.setPixelRatio(1); renderer.setSize(164, 124); const oldT = tool, sh = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
-  for (const [t, m] of [...TABS.Castle, ...TABS.Scenery, ...TABS.Light, ...TABS.Troops, ...TABS.Fortress].flatMap(t => t.mat ? [[t, 0], [t, 2], [t, 3]] : [[t, 0]])) { // m: 2 for the elven version, 3 for old stone
+  for (const [t, m] of (who ? TABS.Troops : [...TABS.Castle, ...TABS.Scenery, ...TABS.Light, ...TABS.Troops, ...TABS.Fortress]).flatMap(t => t.mat ? [[t, 0], [t, 2], [t, 3]] : [[t, 0]])) { // m: 2 for the elven version, 3 for old stone
     if (t === '|') continue; const g = new THREE.Group(), add = (geo, mx) => { for (const k in geo) { const m = new THREE.Mesh(geo[k], mats[k]); m.applyMatrix4(mx); g.add(m); } };
     let clip = 0;
-    if (t.march) add(capture(() => marker(0)), new THREE.Matrix4());
-    else if (t.block) for (let i = 0; i < 15; i++) add(army.geo(0, i < 5 ? t.host.at(-1)[0] : t.host === HOST ? 0 : t.host[0][0]), M(i % 5 * .66, 0, Math.floor(i / 5) * .74, .5));
-    else if (t.men) add(army.geo(0, t.type), M(0, 0, 0, .5));
-    else if (t.engine !== undefined) { const at = M(0, 0, 0, -.95), E = (n, mx = at) => add(capture(() => ENGINE[n](0)), mx); if (!t.engine) { E('ladder', M(0, 0, 0, -.95, .55)); add(army.geo(0, 2), M(.75, 0, .5, .5)); } else if (t.engine === 1) { E('ram'); E('ramlog'); } else if (t.engine === 8) E('screen', M(0, 0, 0, .5)); else if (t.engine === 7) { const H = 4; E('towbase'); E('tow', at.clone().multiply(M(0, .5, 0)).multiply(new THREE.Matrix4().makeScale(1, H - .5, 1))); E('towtop', at.clone().multiply(M(0, H, 0))); E('towflap', at.clone().multiply(M(0, H, 1.1, 0, -.35))); } else if (t.engine === 4) { const p = at.clone().multiply(M(0, 1.03, 0, 0, -.12)); E('scorp'); E('scorpbow', p); E('scorpbolt', p); } else if (t.engine === 5) { const p = at.clone().multiply(M(0, .28, .04, 0, -.9)); E('mangbase'); E('mang'); E('mangarm', p); E('mangball', p); } else if (t.engine === 6) { const p = at.clone().multiply(M(0, .98, 0, 0, .35)); E('oilpot'); E('oilcup', p); E('oilfill', p); } else for (const [n, mx] of [['cat'], ['catarm', at.clone().multiply(M(0, .5, .05, 0, -.9))], [t.engine === 3 ? 'hotball' : 'catball', at.clone().multiply(M(0, .5, .05, 0, -.9))]]) E(n, mx); }
+    if (t.march) add(capture(() => marker(who)), new THREE.Matrix4());
+    else if (t.block) for (let i = 0; i < 15; i++) add(army.geo(who, i < 5 ? t.host.at(-1)[0] : t.host === HOST ? 0 : t.host[0][0]), M(i % 5 * .66, 0, Math.floor(i / 5) * .74, .5));
+    else if (t.men) add(army.geo(who, t.type), M(0, 0, 0, .5));
+    else if (t.engine !== undefined) { const at = M(0, 0, 0, -.95), E = (n, mx = at) => add(capture(() => ENGINE[n](who)), mx); if (!t.engine) { E('ladder', M(0, 0, 0, -.95, .55)); add(army.geo(who, 2), M(.75, 0, .5, .5)); } else if (t.engine === 1) { E('ram'); E('ramlog'); } else if (t.engine === 8) E('screen', M(0, 0, 0, .5)); else if (t.engine === 7) { const H = 4; E('towbase'); E('tow', at.clone().multiply(M(0, .5, 0)).multiply(new THREE.Matrix4().makeScale(1, H - .5, 1))); E('towtop', at.clone().multiply(M(0, H, 0))); E('towflap', at.clone().multiply(M(0, H, 1.1, 0, -.35))); } else if (t.engine === 4) { const p = at.clone().multiply(M(0, 1.03, 0, 0, -.12)); E('scorp'); E('scorpbow', p); E('scorpbolt', p); } else if (t.engine === 5) { const p = at.clone().multiply(M(0, .28, .04, 0, -.9)); E('mangbase'); E('mang'); E('mangarm', p); E('mangball', p); } else if (t.engine === 6) { const p = at.clone().multiply(M(0, .98, 0, 0, .35)); E('oilpot'); E('oilcup', p); E('oilfill', p); } else for (const [n, mx] of [['cat'], ['catarm', at.clone().multiply(M(0, .5, .05, 0, -.9))], [t.engine === 3 ? 'hotball' : 'catball', at.clone().multiply(M(0, .5, .05, 0, -.9))]]) E(n, mx); }
     else if (t.id === 'pit') add(variantGeo('pit|0|1'), M(0, 0, 0));
     else if (t.id === 'stakes') for (const i of [-1, 0, 1]) add(variantGeo('stakes|0|0'), M(i * 1.2, 0, 0));
     else if (t.lift) { const b = M(0, 0, HINGE, -Math.PI / 2); reseed(9); add(variantGeo('gate|0|1'), new THREE.Matrix4()); add(capture(() => buildLeaf(4.6)), b.clone().multiply(M(0, 0, 0, 0, 0, .42))); for (const k of [-1, 1]) add(capture(buildChain), b.clone().multiply(chainM(4.6, .42, k))); }
@@ -976,7 +1003,7 @@ function drawPics() {
     else if (t.cap) add(variantGeo(`${t.id}|${m}|round`), new THREE.Matrix4());
     else { tool = t; const list = t.preset ? real({ list: PRESET[t.id](0, 0, 0, m) }) : [{ id: 1e9, t: t.t || t.id, x: 0, z: 0, r: 0, m, w: t.id === 'banner' ? 1 : 0, ...(t.id === 'rock' && { s: .8 }) }]; const y0 = 2; for (const o of list) add(variantGeo(variant(o, list)), partM(o, list).premultiply(M(0, t.preset || FLOORS[o.t] || FOOT[o.t] ? -y0 : 0, 0))); }
     s.add(g); g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g); if (!t.free && !t.face) bb.min.y = Math.max(bb.min.y, t.cap ? -.5 : clip); else if (FOOT[t.id] !== undefined) bb.min.y = Math.max(bb.min.y, -.1); if (t.type === 20 || t.type === 22 || t.type === 29) bb.max.y = 1.75;   // long poles go out of the picture, so the man stays big enough
-    const c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2; const q = (t.men && !t.block) || t.engine !== undefined ? .74 : 1; cam.position.set(c.x + r * 2.2 * q, c.y + r * 1.7 * q, c.z + r * 3.9 * q); cam.lookAt(c); renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -bb.min.y + .02)]; renderer.render(s, cam); pics[t.id + (m ? '|' + m : '')] = canvas.toDataURL('image/jpeg', .85); s.remove(g);
+    const c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2; const q = (t.men && !t.block) || t.engine !== undefined ? .74 : 1; cam.position.set(c.x + r * 2.2 * q, c.y + r * 1.7 * q, c.z + r * 3.9 * q); cam.lookAt(c); renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -bb.min.y + .02)]; renderer.render(s, cam); pics[t.id + (m ? '|' + m : '') + (who ? '/1' : '')] = canvas.toDataURL('image/jpeg', .85); s.remove(g);
   }
   tool = oldT; renderer.clippingPlanes = []; renderer.shadowMap.enabled = sh;
 }
@@ -1008,4 +1035,4 @@ renderer.setAnimationLoop(now => {
   const k = calm.matches ? 0 : wreck.shake; if (k) { jolt.set(Math.sin(now * .09) * k, Math.sin(now * .13 + 1) * k, Math.sin(now * .11 + 2) * k); camera.position.add(jolt); camera.updateMatrixWorld(); }
   composer.render(); if (k) { camera.position.sub(jolt); camera.updateMatrixWorld(); }
 });
-window.castle = { scout, posts, footY, get fort() { return fort; }, set fort(v) { fort = v; }, wreck, army, get marks() { return marks; }, get objs() { return objs; }, grid, undo, camera, controls, get maps() { return maps; }, refresh() { index(); redraw(); } };
+window.castle = { spot, scout, posts, footY, get fort() { return fort; }, set fort(v) { fort = v; }, wreck, army, get marks() { return marks; }, get objs() { return objs; }, grid, undo, camera, controls, get maps() { return maps; }, refresh() { index(); redraw(); } };

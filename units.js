@@ -128,4 +128,8 @@ export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, to
    lost: and stay where they are when he would be there this much earlier, odds: how much stronger the enemy
    must be, group: this many together are worth running to, haste: how fast they run, calm: seconds before one runs again, rally: seconds he then stays with them.
    stray: after this many seconds with nobody to shoot at, men on the far side go into the castle. */
-export const GUARD = { dry: 4, bored: 40, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };
+/* The castle's men before the attack (ranks.js). roam: the part that walks its rounds, at least and at most how many; home: the part of those near the banner that stays there; gap: how far
+   behind a gate the front rank stands; few: how many go to a gate nobody is heading for;
+   pull: how many steps farther a strong man walks to stand in front; lanes: with so many men there are gaps between the files. */
+export const RANKS = { roam: [.12, 2, 8], home: .2, gap: 2.6, few: 3, pull: 4, lanes: 16 };
+export const GUARD = { key: .3, idle: [6, 15, 8],  dry: 4, bored: 40, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };

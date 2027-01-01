@@ -6,7 +6,7 @@ import { N, nav, WALK, cx, cz, field, sees, under } from './paths.js';
 const R = (a, b) => a + (b - a) * Math.random();
 /* What a man is worth hand to hand; a spearman is 1, a knight about 3. */
 const worth = k => k.hp / (1 - k.arm[0]) / (1 - .6 * k.block) * (k.hurt[0] + k.hurt[1]) / (k.cool[0] + k.cool[1]);
-export const WORTH = MEN.map(k => worth(k) / worth(MEN[0]));
+export const WORTH = MEN.map(() => 1), weigh = () => { const one = worth(MEN[0]); MEN.forEach((k, t) => { WORTH[t] = worth(k) / one; }); }; weigh();
 const sum = l => l.reduce((n, m) => n + WORTH[m.t], 0), apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createRides(A, war, h) {

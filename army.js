@@ -2,7 +2,7 @@
 // and line up in ranks where they arrive. In a battle (battle.js) each soldier decides for himself; the siege engines
 // are in engines.js. `w` is the live map as app.js hands it over.
 import * as THREE from 'three';
-import { HX, HZ, mats, capture, soldier, marker, reseed } from './parts.js';
+import { HX, HZ, mats, capture, soldier, marker, reseed, wallOf } from './parts.js';
 import { inside, heightAt, grid, cellAt } from './land.js';
 import { N, nav, GATE, cx, cz, yAt, buildNav, buildTall, field, step, sees, nearest, under } from './paths.js';
 import { MEN, RUSH, HORN } from './units.js';
@@ -34,7 +34,12 @@ export function createArmy(w) {
   let streak = null, frames = null;
   const flags = [0, 1].map(s => { const g = new THREE.Group(); for (const [k, q] of Object.entries(capture(() => marker(s)))) { const m = new THREE.Mesh(q, mats[k]); m.receiveShadow = true; g.add(m); } g.visible = false; w.scene.add(g); return g; });
   const dots = mesh(new THREE.CircleGeometry(.27, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf3dfa8, transparent: true, opacity: .75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 1500), mx = new THREE.Matrix4();
-  function preview(list = []) { dots.count = Math.min(1500, list.length); for (let i = 0; i < dots.count; i++) dots.setMatrixAt(i, mx.makeTranslation(list[i].x, list[i].y + .06, list[i].z)); dots.instanceMatrix.needsUpdate = true; w.wake(); }
+  // who would stand where you point: see-through men of that side (t: their kind), or dots for a mixed crowd
+  const shadeMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .72 }); let shade = null;
+  function preview(list = [], s = -1, t = -1, a = 0) {
+    const n = Math.min(1500, list.length), men = t >= 0 && n <= 300; if (shade) shade.count = 0; dots.count = n; dots.material.color.set([0xff8d74, 0x86b6ff][s] ?? 0xf3dfa8); for (let i = 0; i < n; i++) dots.setMatrixAt(i, mx.makeTranslation(list[i].x, list[i].y + .06, list[i].z)); dots.instanceMatrix.needsUpdate = true;
+    if (men && n) { const g = geo(s, t).paint; if (!shade || shade.geometry !== g || shade.instanceMatrix.count < n) { if (shade) { w.scene.remove(shade); shade.dispose(); } shade = mesh(g, shadeMat, Math.max(50, n)); } shade.count = n; for (let i = 0; i < n; i++) shade.setMatrixAt(i, mx.makeRotationY(list[i].a ?? a).setPosition(list[i].x, list[i].y, list[i].z)); shade.instanceMatrix.needsUpdate = true; } w.wake();
+  }
 
   let frameGeo = null; const lying = new THREE.Matrix4(), base = new THREE.Matrix4(), tilt = new THREE.Quaternion(), axis = new THREE.Vector3();
   function draw() {
@@ -127,6 +132,18 @@ export function createArmy(w) {
   function block(p, n, a) { ready(); const k = nearest(p.x, p.z, p.y, 1); if (k < 0) return []; const f = field(k, 60); return places(k, n, f, Math.sin(a), Math.cos(a), new Set()).sort((u, v) => v.b - u.b || u.a - v.a); }
   /* Rows filling a rectangle on the ground: from a corner, along two directions. */
   function area(p, ux, uz, lu, vx, vz, lv, t = 0) { ready(); const big = MEN[t].big || 0, [SX, SZ] = big ? [1.95, 2.1] : [GX, GZ], out = [], su = Math.sign(lu) || 1, sv = Math.sign(lv) || 1; for (let v = 0; v <= Math.abs(lv) + .01 && out.length < 1500; v += SZ) for (let u = 0; u <= Math.abs(lu) + .01; u += SX) { const x = p.x + ux * u * su + vx * v * sv, z = p.z + uz * u * su + vz * v * sv; if (!inside(x, z)) continue; const y = heightAt(x, z), k = under(x, z, y); if (k >= 0 && k < N && !grid.wat[cellAt(x, z)] && (!big || fits(x, z, y, big)) && !taken(x, z, y, .5 + big)) out.push({ x, z, y }); } return out; }
+
+  /* Where n men of one kind would stand around a place you point at: in ranks on the ground, in a row along a wall walk, close together on a tower, one at each window. a: the way they face. */
+  function group(p, n, t, a) {
+    ready(); const big = MEN[t].big || 0, flat = big || MEN[t].low, near = (u, v) => Math.hypot(u.x - p.x, u.z - p.z) - Math.hypot(v.x - p.x, v.z - p.z); if (flat && (p.on || p.top)) return [];
+    if (p.win) { const o = w.get(p.on); return w.posts(o).filter(q => !q.no && !men.some(m => m.on === o.id && Math.hypot(m.x - q.x, m.z - q.z) < .3 && Math.abs(m.y - q.y) < .5)).sort(near).slice(0, n).map(q => ({ x: q.x, y: q.y, z: q.z, a: q.a, on: o.id, dy: q.dy })); }
+    if (p.on) { const o = w.get(p.on), r = war.room(o) - .5, out = [], s = .56; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const x = (i + (j & 1) * .5) * s, z = j * s * .87; if (Math.hypot(x, z) <= r && !taken(o.x + x, o.z + z, p.y, .42)) out.push({ x: o.x + x, y: p.y, z: o.z + z, on: p.on, dy: p.dy }); } return out.sort(near).slice(0, n); }
+    const k = nearest(p.x, p.z, p.y, 1); if (k < 0) return []; if (!p.top) return places(k, n, field(k, 60), Math.sin(a), Math.cos(a), new Set(), big).map(q => ({ x: q.x, y: q.y, z: q.z }));
+    const f = field(k, 45), l = [], walls = w.objs.filter(o => o.t === 'wall'), out = []; for (let q = N; q < 2 * N; q++) if (f.dist[q] < 45 && nav.pace[q] > 0 && nav.kind[q - N] === nav.kind[k % N] && !nav.high[q - N]) l.push(q); l.sort((u, v) => f.dist[u] - f.dist[v]);
+    for (const q of l) { const y = nav.y[q]; let ax = 0, az = 0; for (const t of [0, .17, -.17, .33, -.33]) { if (out.length >= n) break; let x = cx(q), z = cz(q); if (t && !ax && !az) break; x += ax * t; z += az * t; for (const o of walls) { const S = wallOf(o), v = w.onWall(o, x, z), e = (x - v.x) * v.nx + (z - v.z) * v.nz; if (Math.hypot(x - v.x, z - v.z) < S.half) { const d = S.lanes.reduce((u, b) => Math.abs(b - e) < Math.abs(u - e) ? b : u); x = v.x + v.nx * d; z = v.z + v.nz * d; ax = v.nz; az = -v.nx; break; } } if (out.some(u => Math.hypot(u.x - x, u.z - z) < .62) || taken(x, z, y, .5)) continue; const g = under(x, z, y); if (g >= N) out.push({ x, y: yAt(g, x, z), z }); } }
+    return out;
+  }
+  const stands = (x, z, y) => { ready(); const k = under(x, z, y); return k >= 0 && k < N && nav.pace[k] > 0; };
 
   // ---------- orders ----------
   /* p without a height means a building was clicked: go next to it, preferably where this side can get to. */
@@ -295,5 +312,5 @@ export function createArmy(w) {
   function pick(o, d, max = 1e9) { let best = null, t1 = max; for (const m of men) { const x = m.x - o.x, y = m.y + (m.big ? 1.2 : .5) - o.y, z = m.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - .4 > t1) continue; const e = x * x + y * y + z * z - t * t; if (e < (m.big ? .9 : .15)) { t1 = t; best = m; } } return best?.e || (best ? best : eng.pick(o, d, max)); }
   /* Puts saved soldiers back on the table; whoever lost the wall or tower he stood on stands on the ground below. */
   function station(l) { ready(); load(l.map(q => { const e = q[1] >= 10 && q[1] < 20, on = e ? q[7] : q[6]; if (on && !w.get(on)) q = e ? q.slice(0, 7) : q.slice(0, 6); else if (on) return q; const k = under(q[2], q[4], q[3]); if (k < 0 || Math.abs(yAt(k, q[2], q[4]) - q[3]) < .6) return q; q = [...q]; q[3] = yAt(k, q[2], q[4]); return q; })); }
-  return { war, engines: eng, station, prepare() { ready(); rooms(); }, engine, add, block, area, march, halt, preview, drop, pick, load, save, clean, count, update, draw, geo, mapChanged() { stale = true; }, placed() { live = true; draw(); w.shadows(); }, get men() { return men; }, get orders() { return orders; }, stats };
+  return { war, engines: eng, station, prepare() { ready(); rooms(); }, engine, add, group, stands, block, area, march, halt, preview, drop, pick, load, save, clean, count, update, draw, geo, mapChanged() { stale = true; }, placed() { live = true; draw(); w.shadows(); }, get men() { return men; }, get orders() { return orders; }, stats };
 }

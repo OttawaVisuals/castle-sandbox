@@ -47,8 +47,9 @@
   @media (max-width: 1390px) { #tray .castle { gap: 4px 1px; } #tray .castle .card { width: 54px; font-size: 10.5px; } #tray .castle .card img { width: 48px; height: 34px; } }
   @media (max-width: 1260px) { #tray .castle .card { width: 50px; font-size: 10px; padding: 3px 1px 4px; } #tray .castle .card img { margin: 0 auto 3px; width: 46px; height: 32px; } }
   #troopcount i { font-style: normal; }
-  @media (max-width: 1240px) { #tray .trow:not(.many, .castle, .tight) button { padding: 7px 8px; } }
-  @media (max-width: 1060px) { #tray .trow:not(.many, .castle, .tight) button { padding: 7px 7px; } #troopcount i { display: none; } }
+  @media (max-width: 1310px) { #tray .trow:not(.many, .castle, .tight) button { padding: 7px 8px; } #troopcount i { display: none; } }
+  @media (max-width: 1190px) { #tray .trow:not(.many, .castle, .tight) { gap: 4px 3px; font-size: 14px; } #tray .trow:not(.many, .castle, .tight) button { padding: 7px 7px; } }
+  @media (max-width: 1060px) { #tray .trow:not(.many, .castle, .tight) { font-size: 13px; gap: 4px 1px; } #tray .trow:not(.many, .castle, .tight) button { padding: 7px 6px; } #tray .group > span { font-size: 11.5px; padding: 0 2px 0 4px; } #tray .go { margin-left: 3px; } }
   @media (max-width: 900px) { #tray .tight { gap: 4px 0; } #tray .tight .card { width: 53px; font-size: 10.5px; } #tray .tight .card img { width: 49px; height: 34px; } #tray .many .card { width: 47px; font-size: 10px; } #tray .many .card img { width: 41px; height: 30px; } }
   #tray .go { background: var(--gold); color: #1d1712; font-weight: 600; margin-left: 10px; }
   #tray .go:hover { background: #ecc67a; }
@@ -69,6 +70,9 @@
   dialog td { padding: 5px 4px; border-top: 1px solid var(--line); }
   dialog td:last-child { text-align: right; white-space: nowrap; }
   dialog input[type=text] { width: 100%; background: #1d1712; border: 1px solid var(--line); border-radius: 5px; padding: 6px 9px; }
+  #numbers { width: min(560px, 94vw); } #kind { width: 100%; background: #1d1712; border: 1px solid var(--line); border-radius: 5px; padding: 8px 9px; margin-bottom: 8px; } #kind option, #kind optgroup { background: #1d1712; }
+  #stats td:nth-child(2) { white-space: nowrap; width: 1%; } #stats input { width: 74px; text-align: center; background: #1d1712; border: 1px solid var(--line); border-radius: 5px; padding: 5px 4px; -moz-appearance: textfield; } #stats input::-webkit-inner-spin-button { display: none; }
+  #stats button { min-width: 34px; padding: 5px 0; } #stats td:last-child { color: var(--dim); font-size: 13px; padding-left: 12px; width: 1%; } #stats .new label, #stats .new input { color: var(--gold); }
   .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
   .row button { border: 1px solid var(--line); }
   dialog p { color: var(--dim); margin: 12px 0 0; font-size: 14px; }
@@ -131,6 +135,13 @@
   <div class="row"><span>New empty table:</span> <button id="new0"></button> <button id="new1"></button> <button id="new2"></button></div>
   <p>Changes save by themselves in this browser. Use "Save file" to keep a copy elsewhere.</p>
   <input type="file" id="file" accept=".json,application/json" hidden>
+</dialog>
+<dialog id="numbers" aria-labelledby="numbersh">
+  <h2 id="numbersh">Change a unit</h2>
+  <select id="kind" aria-label="Which unit"></select>
+  <table id="stats"></table>
+  <div class="row"><button id="onenormal">This unit back to normal</button><button id="allnormal">All units back to normal</button><button id="closenumbers">Close</button></div>
+  <p>Counts for red and blue, and is saved with this map.</p>
 </dialog>
 <script type="module" src="app.js" onerror="document.getElementById('msg').textContent='The page did not load fully. Check your connection and reload.'"></script>
 </body>
