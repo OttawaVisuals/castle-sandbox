@@ -7,7 +7,7 @@ import { NX, NZ, grid, heightAt, topAt } from './land.js';
 export const W = NX * 2, D = NZ * 2, N = W * D;
 const DX = [1, 0, -1, 0, 1, -1, -1, 1], DZ = [0, 1, 0, -1, 1, 1, -1, -1], DIR = [6, 3, 7, 2, -1, 0, 5, 1, 4], FLOORS = { round: 1, square: 1, keep: 1, gate: 1 };
 const DOOR = 1.15;   // how far in front of a gate's middle its doors are
-const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, pavilion: 1 };
+const HOUSE = { hall: 1, cottage: 1, townhouse: 1, elfhall: 1, elfhouse: 1, pavilion: 1, roundhall: 1, roundhouse: 1 };
 export const BRIDGE = 1, GATE = 2, STAIRS = 3, WALK = 4;
 /* y: height, pace: speed there (0 = closed), cost: what a route pays, link: which neighbours you can step to
    (bits 0-7 on the ground, 8-15 above), comp: squares with the same number can reach each other.
@@ -59,7 +59,7 @@ export function buildNav(w) {
     else if (HOUSE[o.t]) { const b = w.BOX[o.t]; stamp(o.x, o.z, o.r * w.TURN, b[0] + .15, b[2] + .15, close); }
     else if (o.t === 'rubble') disc(o.x, o.z, 1.1 * (o.s || 1), k => { if (pace[k]) { pace[k] = Math.min(pace[k], .5); like[k] = 1.2; } });
     else if (o.t === 'rock') { if (o.s > .3) disc(o.x, o.z, o.s * .85 + .15, close); }
-    else { const r = { pine: .36, oak: .36, tall: .5, well: .9, brazier: .5, campfire: .7 }[o.t] || .26; disc(o.x, o.z, r + .55, (k, d) => { if (d < r) close(k); else like[k] = Math.max(like[k], 1.3); }); }
+    else { const r = { pine: .36, oak: .36, tall: .5, oldoak: .8, menhir: .5, cross: .7, dolmen: 1.15, well: .9, brazier: .5, campfire: .7 }[o.t] || .26; disc(o.x, o.z, r + .55, (k, d) => { if (d < r) close(k); else like[k] = Math.max(like[k], 1.3); }); }
   }
   // towers standing in the way of a wall walk, and ground without headroom under a deck
   for (const p of w.shapes()) if (w.STACK[p.o.t]) { const f = k => { if (kind[k] > GATE && y[k + N] > p.y0 - .4 && y[k + N] < p.y1 - .2) pace[k + N] = 0; }; p.cyl ? disc(p.x, p.z, p.cyl + .1, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .1, f); }

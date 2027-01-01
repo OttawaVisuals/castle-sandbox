@@ -1,5 +1,5 @@
 // Castle sandbox: the ready-made starting maps (a cliff-top castle above a river, and on the Large table a hill castle
-// with two rings of walls, and an elven castle between two waterfalls), built only from the same cells and parts you place by hand.
+// with two rings of walls, an elven castle between two waterfalls, and an old-stone ring fort on a sea cliff), built only from the same cells and parts you place by hand.
 import * as THREE from 'three';
 import { HX, HZ, vn, fbm, rr, rnd, reseed } from './parts.js';
 import { NX, NZ } from './land.js';
@@ -173,5 +173,55 @@ export function elvenValley(presets) {
     spots.push([x, z, tall]); put(tall ? 'tall' : high && rnd() < .7 ? 'pine' : 'oak', +x.toFixed(2), +z.toFixed(2), { r: +(rnd() * 24).toFixed(1), s: +(tall ? rr(.7, 1.12) : rr(.72, 1.1)).toFixed(2) });
   }
   for (let i = 0; i < 900; i++) { const x = rr(-HX + 1, HX - 1), z = rr(-HZ + 1, HZ - 1), foot = z > front(x) + .8 && z < front(x) + 3 && x < 9; if (ring(x, z) < 3.4 || wet(x, z) < 2.7 || Math.hypot(x + 4.8, z - 11.4) < 4.6 || roadNear(x, z, road)[0] < 1.9 || rnd() > (foot ? .8 : .05)) continue; put('rock', +x.toFixed(2), +z.toFixed(2), { r: +(rnd() * 24).toFixed(1), s: +(foot ? rr(.15, .5) : rr(.1, .3)).toFixed(2) }); }
+  return { grid: g, objs };
+}
+
+// ---------- the ring fort ----------
+/* An old-stone fort on a sea cliff: two horseshoes of wall, one inside the other, both ending at the edge. Whoever comes from the
+   land has to take the outer gate, walk along the ward and climb to the inner one. A stream and a stone circle on the left. */
+export function ringFort(presets) {
+  reseed(11);
+  const C = [-6, -12], LOW = 3, SEA = 2, S = 3, RI = 8.4, RO = 18, deg = Math.PI / 180, on = (a, r) => [C[0] + Math.sin(a * deg) * r, C[1] + Math.cos(a * deg) * r];
+  const INNER = Array.from({ length: 8 }, (_, i) => on(-146 + i * 292 / 7, RI)), OUTER = Array.from({ length: 9 }, (_, i) => on(-112 + i * 28, RO)), ends = [INNER[0], INNER[7], OUTER[0], OUTER[8]];
+  const stream = path(120, [[-40, 0, 7], [-28, 0, 10.4], [-20, 0, 13], [-14.6, 0, 17.4], [-10.6, 0, 22.6], [-9, 0, 32]]), wet = (x, z) => roadNear(x, z, stream)[0], KNOLL = [-25, 20];
+  const road = path(130, [[-6, 11, -9], [-6, 11, -4], [-6, 11, -1.6], [-6, 9.6, .3], [-5, 8, 2.4], [-1, 8, 1.6], [3, 8, -1.6], [5.8, 8, 1.2], [9.6, 8, 5.4], [13, 6.6, 9], [13.6, 4.6, 13.4], [11, 3.2, 18], [8, 3, 23], [7, 3, 32]]), lane = path(50, [[9, 3, 21], [0, 3, 18], [-8, 3, 14.4], [-13.4, 3, 14.8], [-16.8, 3, 19], [-21, 4, 20]]);
+  const N = NX * NZ, g = { lev: new Uint8Array(N).fill(LOW), wat: new Uint8Array(N), ford: new Uint8Array(N), surf: new Uint8Array(N) }, objs = [];
+  let id = 1; const add = o => { o.id = id++; objs.push(o); return o; }, far = (x, z) => Math.hypot(x - C[0], z - C[1]);
+  const sea = (x, z) => -20.4 + (fbm(x * .2 + 8, 3) - .5) * 3.4 * Math.min(1, Math.max(0, Math.min(...ends.map(p => Math.abs(p[0] - x))) - 2.4) / 3) - z;     // above 0: out at sea
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+    const c = j * NX + i, x = i - HX + .5, z = j - HZ + .5, rough = (fbm(x * .3, z * .3) - .5) * 1.2, d = far(x, z) - rough, [rd, ry] = roadNear(x, z, road), b = sea(x, z), kn = Math.hypot(x - KNOLL[0], z - KNOLL[1]);
+    let y = d < RI + 3 ? 11 : d < RO + 3 ? 8 : Math.max(LOW, 8 - Math.ceil((d - RO - 3) / (x < -9 ? 1.2 : 1.7)));
+    if (y === LOW) { y += Math.floor(2.4 * Math.max(0, fbm(x * .1 + 2, z * .1 + 6) - .54) * 3); if (kn < 7.5) y = kn < 5.6 ? LOW + 2 : LOW + 1; }
+    if (rd < 1.8 && !(far(x, z) < RI - 1)) y = Math.round(ry); if (rd < 1.1 || (roadNear(x, z, lane)[0] < .85 && wet(x, z) > 1.7)) g.surf[c] = 1; if (far(x, z) < RI - 1.4) g.surf[c] = 4;
+    if (b > -2.2 && y <= LOW) g.surf[c] = 2; if (b > -.9 && y > LOW) g.surf[c] = 3;
+    if (b > 0) { g.wat[c] = SEA; y = SEA - 1; g.surf[c] = 0; } else if (wet(x, z) < 1.75) { g.wat[c] = LOW; y = LOW - 1; g.surf[c] = 0; }
+    g.lev[c] = y;
+  }
+  const put = (t, x, z, o = {}) => add({ t, x: +x.toFixed(2), z: +z.toFixed(2), r: 0, ...o }), walls = [];
+  const preset = (name, x, z, r = 0) => { const map = {}; presets[name](x, z, r, S).forEach((o, i) => { const on = o.on; o = { ...o }; if (on) o.on = map[on]; map[i + 1] = add(o).id; }); };
+  const spot = (t, a, r, o) => { const [x, z] = on(a, r); return put(t, x, z, { r: a / 15, ...o }); };
+  for (const [P, gate, gap] of [[INNER, 3, 1.9], [OUTER, 5, 3.2]]) for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, wall = (p, q) => walls.push(put('wall', p[0], p[1], { x2: +q[0].toFixed(2), z2: +q[1].toFixed(2), m: S }));
+    if (i !== gate) { wall(a, b); continue; } const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r = Math.atan2(-dz, dx) / (15 * deg); wall(a, [m[0] - dx * gap, m[1] - dz * gap]); wall([m[0] + dx * gap, m[1] + dz * gap], b);
+    if (P === OUTER) preset('gatehouse', ...m, r); else { const q = put('gate', ...m, { r, m: S }); put('battle', ...m, { r, m: S, on: q.id }); }
+  }
+  [0, 8].forEach(i => preset('roundtower', ...OUTER[i])); [2, 4, 7].forEach(i => preset('watchtower', ...OUTER[i])); [0, 7].forEach(i => preset('roundtower', ...INNER[i])); [2, 5].forEach(i => preset('watchtower', ...INNER[i]));
+  // inside: a tall lookout tower, the round hall and the cross in front of it
+  { let on; for (const t of ['round', 'round', 'round', 'round', 'battle', 'roof']) on = put(t, -10, -14.2, { m: S, ...(on && { on }) }).id; put('flag', -10, -14.2, { on, dy: 4 }); }
+  put('roundhall', -3.6, -14.6); put('cross', -6.4, -10.6); put('roundhouse', -1.4, -8.6, { r: -2 }); put('brazier', -8.4, -5.8); put('brazier', -3.6, -5.8);
+  // the ward between the walls
+  for (const a of [-92, -64, -40, 84, 101]) spot('roundhouse', a, 14.1, { r: a / 15 + 12 }); spot('well', 66, 13.8); spot('campfire', -52, 14.4); spot('cross', 27, 14.6); spot('menhir', -14, 12.9); spot('menhir', 14, 12.9); spot('lantern', -78, 14); spot('lantern', 92, 12.8);
+  // the stone circle, the bridge to it, and a few houses under the hill
+  preset('circle', ...KNOLL, 2); put('bridge', -13.3, 14.7, { x2: -16.9, z2: 19.1, m: S }); [[19.6, 19.4, -5], [24.6, 22.6, -8], [18.4, 24.4, -2]].forEach(([x, z, r]) => put('roundhouse', x, z, { r })); put('campfire', 21.4, 22); put('cross', 11, 24.4, { r: 1 });
+  [[9.9, 3.2], [7.2, 5.7], [-11.6, 14.8], [-18.4, 18.6], [10, 20.4]].forEach(([x, z]) => put('torch', x, z)); [[17, 21.6], [-21.4, 17]].forEach(([x, z]) => put('lantern', x, z));
+  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 5.4) put('torch', w.x + dx * .5 + nx * .7, w.z + dz * .5 + nz * .7, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (15 * deg) }); }
+  const level = (x, z) => { const q = (a, b) => g.lev[Math.min(NZ - 1, Math.max(0, Math.floor(z + HZ + b))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x + HX + a)))], l = q(0, 0); return q(.7, 0) === l && q(-.7, 0) === l && q(0, .7) === l && q(0, -.7) === l; };
+  const clear = (x, z) => far(x, z) > RO + 4.4 && sea(x, z) < -1.4 && wet(x, z) > 3 && Math.hypot(x - KNOLL[0], z - KNOLL[1]) > 5.6 && roadNear(x, z, road)[0] > 2.6 && roadNear(x, z, lane)[0] > 2 && !objs.some(o => o.t !== 'wall' && Math.hypot(o.x - x, o.z - z) < (o.t === 'oldoak' ? 3.4 : 2.6)), spots = [];
+  for (let i = 0; i < 5200 && spots.length < 150; i++) {
+    const x = rr(-HX + 1.8, HX - 1.8), z = rr(-HZ + 1.8, HZ - 1.8), army = x > 8 && z > -8 && z < 24, grove = x < -14 && z > 4, big = rnd() < (grove ? .28 : army ? .2 : .14) && !spots.some(p => Math.hypot(p[0] - x, p[1] - z) < 3.6);
+    if (rnd() > (army ? .05 : grove ? .7 : x > 24 || z > 22 ? .55 : .3) || spots.some(p => Math.hypot(p[0] - x, p[1] - z) < (p[2] ? 3.4 : 1.25)) || !clear(x, z) || !level(x, z)) continue;
+    spots.push([x, z, big]); put(big ? 'oldoak' : rnd() < .4 ? 'pine' : 'oak', x, z, { r: +(rnd() * 24).toFixed(1), s: +(big ? rr(.75, 1.1) : rr(.7, 1.1)).toFixed(2) });
+  }
+  for (let i = 0; i < 1300; i++) { const x = rr(-HX + 1, HX - 1), z = rr(-HZ + 1, HZ - 1), d = far(x, z), foot = (d > RI + 3.1 && d < RI + 4.6) || (sea(x, z) > .3 && sea(x, z) < 1.8), low = d < RO + 3; if (d < RI + 1.5 || (d > RO - 1.6 && d < RO + 2.6) || (wet(x, z) < 2.1 && wet(x, z) > 1.2) || roadNear(x, z, road)[0] < 1.9 || roadNear(x, z, lane)[0] < 1.4 || (sea(x, z) > 1.8 && rnd() > .04) || rnd() > (foot ? .75 : low ? .02 : .06) || objs.some(o => (o.t === 'roundhouse' || o.t === 'cross') && Math.hypot(o.x - x, o.z - z) < 1.9)) continue; put('rock', x, z, { r: +(rnd() * 24).toFixed(1), s: +(foot ? rr(.16, .5) : rr(.1, .34)).toFixed(2) }); }
   return { grid: g, objs };
 }

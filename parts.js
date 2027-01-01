@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as elf from './elven.js';
+import * as celt from './celt.js';
 
 // ---------- small helpers ----------
 let seed = 7;
@@ -159,6 +160,30 @@ const leafT = tex(512, (c, b, s) => {
   }
   speckle(c, 1500, s, .1);
 }, .5);
+// old stone: rough slabs stacked without mortar, and stone with a braid cut into it (one tile is one unit, a braid at a quarter and at three quarters)
+const ragT = tex(1024, (c, b, s) => {
+  c.fillStyle = '#575146'; c.fillRect(0, 0, s, s); b.fillStyle = '#000'; b.fillRect(0, 0, s, s); let y = 0;
+  while (y < s - 2) {
+    let h = rr(46, 98); if (s - y - h < 44) h = s - y; let x = 0; const off = rnd() * 80;
+    while (x < s - 1) {
+      let w = rr(60, 210); if (s - x - w < 58) w = s - x; const l = rr(50, 63), hue = rr(34, 66), j = [0, 0, 0, 0].map(() => rr(0, h * .13)), g = 120 + rnd() * 120 | 0;
+      for (const dx of [0, -s]) for (const [q, k] of [[c, 0], [b, 1]]) { const X = x + off + dx + 2.5; q.beginPath(); q.moveTo(X + 5, y + 2 + j[0]); q.lineTo(X + w - 8, y + 2 + j[1]); q.lineTo(X + w - 4, y + h * .5); q.lineTo(X + w - 9, y + h - 2 - j[2]); q.lineTo(X + 4, y + h - 2 - j[3]); q.lineTo(X, y + h * .45); q.closePath(); q.fillStyle = k ? `rgb(${g},${g},${g})` : `hsl(${hue} ${rr(5, 12)}% ${l}%)`; q.fill(); if (!k) { q.strokeStyle = 'rgba(255,250,230,.13)'; q.lineWidth = 3; q.stroke(); } }
+      x += w;
+    }
+    y += h;
+  }
+  for (let i = 0; i < 120; i++) { c.fillStyle = `hsla(${rr(48, 90)} 22% ${rr(55, 75)}% / .22)`; c.beginPath(); c.ellipse(rnd() * s, rnd() * s, rr(4, 18), rr(3, 12), rnd() * 3, 0, 7); c.fill(); }   // lichen
+  speckle(c, 9000, s, .16); speckle(b, 9000, s, .45);
+}, .25);
+const carveT = tex(512, (c, b, s) => {
+  c.fillStyle = '#a39c8c'; c.fillRect(0, 0, s, s); b.fillStyle = '#999'; b.fillRect(0, 0, s, s);
+  const strand = (q, x, k, w, col, a, z) => { q.strokeStyle = col; q.lineWidth = w; q.beginPath(); for (let y = a; y <= z; y += 4) q[y > a ? 'lineTo' : 'moveTo'](x + Math.sin(y / s * Math.PI * 8) * 42 * k, y); q.stroke(); };
+  for (const x of [s / 4, s * 3 / 4]) {
+    for (const [q, dark, light] of [[c, '#5d574b', '#c6beac'], [b, '#111', '#fff']]) { for (const e of [-78, 78]) { q.strokeStyle = dark; q.lineWidth = 7; q.beginPath(); q.moveTo(x + e, 0); q.lineTo(x + e, s); q.stroke(); }
+      const both = (k, a, z) => { strand(q, x, k, 38, dark, a, z); strand(q, x, k, 24, light, a - 4, z + 4); }; both(1, -8, s + 8); both(-1, -8, s + 8); for (let i = 0; i < 9; i += 2) both(1, i * s / 8 - 26, i * s / 8 + 26); }
+  }
+  speckle(c, 5000, s, .13); speckle(b, 3000, s, .25);
+}, 1);
 const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88, ...o });
 const mats = {
   stone: std({ ...stoneT, bumpScale: 3 }),
@@ -169,6 +194,9 @@ const mats = {
   plain: std({}),
   pale: std({ ...paleT, bumpScale: 1, roughness: .72 }),
   leaf: std({ ...leafT, bumpScale: 2.2, roughness: .68, side: THREE.DoubleSide }),
+  rag: std({ ...ragT, bumpScale: 2.6, roughness: .95 }),
+  bare: std({ ...plasterT, bumpScale: 1.1, roughness: .95 }),
+  carve: std({ ...carveT, bumpScale: 3, roughness: .9 }),
   gold: std({ roughness: .32, metalness: .5 }),
   iron: std({ roughness: .45, metalness: .7 }),
   cloth: std({ side: THREE.DoubleSide, roughness: .95 }),
@@ -178,7 +206,9 @@ const mats = {
 mats.vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, flatShading: true });
 mats.smoke = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, emissive: 0xffffff, emissiveIntensity: .035 });   // smooth, and never fully black
 mats.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62 });   // the painted toy soldiers
-for (const k in mats) enhance(mats[k], k === 'smoke' ? { clean: 1 } : undefined);
+// moss on the old stones: in patches, and mostly on what faces the sky
+const MOSS = { colour: `{ float a=n3(vW*.75), b=n3(vW*3.3), k=smoothstep(.5,.76,a*.6+b*.26+max(normalize(vWN).y,0.)*.26); float l=dot(diffuseColor.rgb,vec3(.333)); diffuseColor.rgb=mix(diffuseColor.rgb,S(150.,164.,84.)*l*2.6,k*.85); }` };
+for (const k in mats) enhance(mats[k], k === 'smoke' ? { clean: 1 } : k === 'rag' || k === 'bare' || k === 'carve' ? MOSS : undefined);
 mats.flame = new THREE.MeshBasicMaterial({ vertexColors: true });
 
 // ---------- geometry collector ----------
@@ -256,8 +286,8 @@ function rough(g, k) { const p = g.attributes.position; for (let i = 0; i < p.co
 
 // ---------- castle parts ----------
 const WALL_H = 4.2, DEEP = 14;
-/* What a part is made of (m): 0 stone, 1 timber, 2 elven. */
-const look = m => m === 2 ? { mt: 'pale', c: 0xffffff, base: 0xd9d3c1, trim: 0xf6eedb } : m ? { mt: 'timber', c: 0xf0e2cb, base: 0xc4b195, trim: DARKWOOD } : { mt: 'stone', c: 0xffffff, base: 0xd8d2c6, trim: 0xe8e2d6 };
+/* What a part is made of (m): 0 stone, 1 timber, 2 elven, 3 old stone. */
+const look = m => m === 3 ? { mt: 'rag', c: 0xffffff, base: 0xb9b2a2, trim: 0xece6d8 } : m === 2 ? { mt: 'pale', c: 0xffffff, base: 0xd9d3c1, trim: 0xf6eedb } : m ? { mt: 'timber', c: 0xf0e2cb, base: 0xc4b195, trim: DARKWOOD } : { mt: 'stone', c: 0xffffff, base: 0xd8d2c6, trim: 0xe8e2d6 };
 function crenel(l, len, y, z, along = 'x') {
   const n = Math.max(2, Math.round(len / .95)), s = len / n;
   for (let i = 0; i < n; i++) { const u = -len / 2 + s * (i + .5); put(l.mt, along === 'x' ? box(.55, .55, .3) : box(.3, .55, .55), along === 'x' ? u : z, y, along === 'x' ? z : u, { c: l.c }); }
@@ -268,7 +298,7 @@ const slit = (x, y, z, ry = 0) => put('plain', box(.1, .72, .06), x, y, z, { ry,
 function buildWall(len, chunks, m, broken = []) {
   const l = look(m), t = 1.25, h = WALL_H;
   for (const k of chunks) at((k.u0 + k.u1) / 2 - len / 2, k.y, 0, 0, () => {
-    const L = k.u1 - k.u0; if (m === 2) return elf.wall(L);
+    const L = k.u1 - k.u0; if (m === 2) return elf.wall(L); if (m === 3) return celt.wall(L);
     if (m) {
       const n = Math.max(1, Math.round(L / .33)), s = L / n;
       for (let i = 0; i < n; i++) { const u = -L / 2 + s * (i + .5), top = 3.7 + rr(-.12, .12); put('timber', cyl(.155, .165, top + 4, 6), u, top / 2 - 2, .3, { c: 0xe2d0b2, ry: rnd() * 3 }); put('timber', cyl(.01, .155, .4, 6), u, top + .2, .3, { c: 0xf5e8d0 }); }
@@ -304,14 +334,14 @@ function buildBridge(len, ya, yb, low, m) {
   const n = Math.max(1, Math.round((len - 1.2) / 3)), span = (len - 1.2) / n, r = Math.min(span / 2 - .22, 1.6), bot = low - 1.2, s = new THREE.Shape(); if (m === 2) return elf.bridge(len, top, X, low, W);
   s.moveTo(-len / 2, bot); for (let i = 0; i <= 20; i++) s.lineTo(X(i / 20), top(i / 20)); s.lineTo(len / 2, bot);
   for (let i = n - 1; i >= 0; i--) { const cx = -len / 2 + .6 + span * (i + .5), cy = Math.max(bot + .1, top(cx / len + .5) - r - .4); s.lineTo(cx + r, bot); s.lineTo(cx + r, cy); s.absarc(cx, cy, r, 0, Math.PI, false); s.lineTo(cx - r, bot); }
-  s.closePath(); put('stone', extrude(s, W), 0, 0, 0, { c: 0xe6dfd0 });
+  s.closePath(); if (m === 3) { put('rag', extrude(s, W), 0, 0, 0); return celt.rail(len, top, X, W); } put('stone', extrude(s, W), 0, 0, 0, { c: 0xe6dfd0 });
   const p = new THREE.Shape(); for (let i = 0; i <= 20; i++) p[i ? 'lineTo' : 'moveTo'](X(i / 20), top(i / 20) - .2); for (let i = 20; i >= 0; i--) p.lineTo(X(i / 20), top(i / 20) + .5); p.closePath();
   for (const k of [-1, 1]) put('stone', extrude(p, .26), 0, 0, k * (W / 2 - .05));
 }
 const SIZE = { round: [2, 2], square: [1.85, 1.85], keep: [3.3, 3.3], gate: [1.9, 1.7] };
 const FLOOR_H = { round: 3.2, square: 3.2, keep: 3.7, gate: 6 };
 function floor(kind, m, root) {
-  if (m === 2) return elf.floor(kind, root);
+  if (m === 2) return elf.floor(kind, root); if (m === 3) return celt.floor(kind, root);
   const l = look(m), h = FLOOR_H[kind], [a, b] = SIZE[kind];
   if (kind === 'round') {
     put(l.mt, cyl(2, 2, h), 0, h / 2, 0, { c: l.c });
@@ -341,7 +371,7 @@ function floor(kind, m, root) {
   });
 }
 function battlements(cls, m) {
-  if (m === 2) return elf.battlements(cls);
+  if (m === 2) return elf.battlements(cls); if (m === 3) return celt.battlements(cls);
   const l = look(m), [a, b] = SIZE[cls];
   if (cls === 'round') {
     put(l.mt, cyl(2.3, 2, .5), 0, -.15, 0, { c: l.trim });
@@ -356,7 +386,7 @@ function battlements(cls, m) {
 }
 const roofH = (cls, onB) => cls === 'round' ? 4 : cls === 'keep' ? (onB ? 2.7 : 4) : 3;
 function roof(cls, m, onB) {
-  if (m === 2) return elf.roof(cls, onB, roofH(cls, onB));
+  if (m === 2) return elf.roof(cls, onB, roofH(cls, onB)); if (m === 3) return celt.roof(cls, onB, roofH(cls, onB));
   const [a] = SIZE[cls], h = roofH(cls, onB), c = m ? 0xf0e0b8 : SLATE, mt = m ? 'thatch' : 'slate';
   if (cls === 'round') { for (let i = 0; i < 6; i++) { const q = i / 6 * Math.PI * 2; put('timber', box(.14, 1.3, .14), Math.sin(q) * 1.8, -.3, Math.cos(q) * 1.8, { c: DARKWOOD }); } put(mt, cyl(.02, 2.62, h), 0, h / 2 + .1, 0, { c }); }
   else if (cls === 'keep') put(mt, pyramid(onB ? 2.6 : 3.7, h), 0, h / 2 + (onB ? -.9 : 0), 0, { c });
@@ -375,7 +405,7 @@ function ruin(cls, m, root) {
 /* A toy soldier on a round base, about 1 high, looking along +z. side: 0 red, 1 blue. type: 0 spearman, 1 archer, 2 crew of a siege engine,
    3 knight, 4 crossbowman, 5 swordsman (the numbers are in units.js). */
 function soldier(side, type) {
-  if (type > 5) return folk(side, type);
+  if (type > 11) return celt.folk(side ? BLUE : RED, type); if (type > 5) return folk(side, type);
   const c = side ? BLUE : RED, met = 0xa9abad, g = THREE, P = (geo, col, x, y, z, ry, rx, rz) => put('paint', geo, x, y, z, { c: col, ry, rx, rz });
   P(new g.CylinderGeometry(.27, .3, .08, 10), 0x2f2a20, 0, .04, 0); for (const k of [-1, 1]) P(new g.BoxGeometry(.1, .32, .12), 0x4a3b2c, k * .08, .23, -k * .03);
   P(new g.CylinderGeometry(.14, .19, .4, 8), c, 0, .55, 0); P(new g.CylinderGeometry(.168, .168, .05, 8, 1, true), 0x3d2c1d, 0, .5, 0); P(new g.SphereGeometry(.095, 7, 5), 0xc79a77, 0, .84, 0);
@@ -493,7 +523,7 @@ const ENGINE = {
 };
 /* The doors of a shut gate, in the gate's own space. stage 1: battered. */
 function door(m, stage) {
-  const fair = m === 2, wood = fair ? 0xc3b592 : OAK, wood2 = fair ? 0xb3a684 : 0xa3835f, trim = fair ? 'gold' : 'iron', tc = fair ? 0xdcb55c : 0x3a3632, top = x => fair ? elf.doorTop(x) : m ? Math.min(2.72, 1.8 + (1 - Math.abs(x)) * 2.1) : 1.8 + Math.sqrt(Math.max(0, .97 - x * x)), n = 6, wd = 1.94 / n;
+  const fair = m === 2, old = m === 3, wood = fair ? 0xc3b592 : old ? 0x7d6248 : OAK, wood2 = fair ? 0xb3a684 : old ? 0x6e553d : 0xa3835f, trim = fair ? 'gold' : 'iron', tc = fair ? 0xdcb55c : 0x3a3632, top = x => fair ? elf.doorTop(x) : old ? celt.doorTop(x) : m ? Math.min(2.72, 1.8 + (1 - Math.abs(x)) * 2.1) : 1.8 + Math.sqrt(Math.max(0, .97 - x * x)), n = 6, wd = 1.94 / n;
   for (let i = 0; i < n; i++) { const x = -.97 + wd * (i + .5), h = top(Math.abs(x) + wd * .3), hole = stage && (i === 2 || i === 3); if (hole) { const lo = i === 2 ? .5 : .75; put('timber', box(wd * .94, lo, .13), x, lo / 2, 1.1, { c: wood, rz: i === 2 ? .05 : -.07 }); put('timber', box(wd * .9, h - 1.5, .13), x, h - (h - 1.5) / 2, 1.1, { c: wood, rz: i === 2 ? -.06 : .04 }); } else put('timber', box(wd * .96, h, .13), x, h / 2, 1.1 - (stage ? rr(0, .1) : 0), { c: i % 2 ? wood2 : wood, rx: stage ? rr(-.03, .03) : 0 }); }
   for (const y of [.45, 1.15, 1.85]) if (!stage || y > 1.5 || y < .5) put(trim, box(1.9, .1, .05), 0, y, 1.19, { c: tc, rz: stage ? rr(-.04, .04) : 0 }); else for (const k of [-1, 1]) put(trim, box(.62, .1, .05), k * .66, y, 1.2, { c: tc, rz: k * .2 });
   for (const k of [-1, 1]) put('iron', cyl(.07, .07, .05, 8), k * .16, 1.3, 1.22, { rx: Math.PI / 2, c: 0x57524b });
@@ -504,7 +534,7 @@ const cone = (r, h) => rough(new THREE.ConeGeometry(r, h, 9, 1), .28), blob = r 
 function flame(x, y, z, s = 1) { put('flame', cyl(.01, .1 * s, .36 * s, 7), x, y + .2 * s, z, { c: 0xff8a1c }); put('flame', new THREE.IcosahedronGeometry(.105 * s, 1), x, y + .04 * s, z, { c: 0xffa630 }); put('flame', cyl(.01, .055 * s, .2 * s, 6), x + .06 * s, y + .14 * s, z + .03 * s, { c: 0xffe08a }); }
 const BUILD = {
   stairs(m) { const l = look(m), n = 14; for (let i = 0; i < n; i++) put(l.mt, box(.4, WALL_H / n * (i + 1) + 3, 1.3), -2.6 + i * .4, WALL_H / n * (i + 1) / 2 - 1.5, 0, { c: m === 1 ? OAK : 0xe0dacd }); },
-  ...elf.HOUSES,
+  ...elf.HOUSES, ...celt.HOUSES,
   hall: () => house(0, 0, 0, 6.6, 3.2, 2.6, { stone: true, roof: 'slate', pitch: .75 }),
   cottage: () => house(0, 0, 0, 3.3, 2.3, 1.5),
   townhouse: () => house(0, 0, 0, 3.6, 2.5, 2.4, { roof: 'slate', rc: 0xb4694c, pitch: .8 }),
@@ -526,7 +556,7 @@ const BUILD = {
   oak() { put('vc', new THREE.CylinderGeometry(.1, .17, 1.2, 6), 0, .5, 0, { c: 0x5f4935 }); [[.75, 0, 1.65, 0, 0x5d6b34], [.55, .55, 1.4, .2, 0x68763a], [.55, -.5, 1.45, -.2, 0x566430], [.5, .1, 2.15, .1, 0x717f40], [.45, -.1, 1.4, .6, 0x5f6d35]].forEach(([r, x, y, z, c]) => put('vc', blob(r), x, y, z, { c })); },
   rock: () => put('vc', blob(1), 0, 0, 0, { c: 0xa39a8a }),
   rubble(m) {
-    for (let i = 0; i < 26; i++) { const q = rnd() * 6.3, d = Math.sqrt(rnd()) * 1.35, y = Math.max(0, .55 - d * .42) * rr(.4, 1.1); if (m === 1 || (!m && i % 6 === 0)) put('timber', box(rr(.7, 1.5), .1, .13), Math.sin(q) * d * .8, y + .08, Math.cos(q) * d * .8, { ry: rnd() * 3, rz: rr(-.35, .35), c: m ? 0x3a322b : 0xa08a6c }); else put(m ? 'pale' : 'stone', box(rr(.28, .6), rr(.22, .4), rr(.26, .5)), Math.sin(q) * d, y, Math.cos(q) * d, { ry: rnd() * 3, rx: rr(-.6, .6), rz: rr(-.5, .5), c: 0xe0dacd }); }
+    for (let i = 0; i < 26; i++) { const q = rnd() * 6.3, d = Math.sqrt(rnd()) * 1.35, y = Math.max(0, .55 - d * .42) * rr(.4, 1.1); if (m === 1 || (!m && i % 6 === 0)) put('timber', box(rr(.7, 1.5), .1, .13), Math.sin(q) * d * .8, y + .08, Math.cos(q) * d * .8, { ry: rnd() * 3, rz: rr(-.35, .35), c: m ? 0x3a322b : 0xa08a6c }); else put(m === 3 ? 'rag' : m ? 'pale' : 'stone', box(rr(.28, .6), rr(.22, .4), rr(.26, .5)), Math.sin(q) * d, y, Math.cos(q) * d, { ry: rnd() * 3, rx: rr(-.6, .6), rz: rr(-.5, .5), c: 0xe0dacd }); }
     if (m === 1) for (let i = 0; i < 6; i++) put('vc', blob(rr(.15, .3)), rr(-.8, .8), .02, rr(-.8, .8), { c: 0x2b2723 });
   },
   snag() { put('vc', new THREE.CylinderGeometry(.03, .12, 1.7, 6), 0, .75, 0, { c: 0x2b2420 }); for (const [y, a, l] of [[.8, .6, .5], [1.1, -2.2, .42], [1.35, 2.4, .3]]) put('vc', new THREE.CylinderGeometry(.015, .035, l, 5), Math.sin(a) * l * .4, y + l * .3, Math.cos(a) * l * .4, { ry: a, rx: .9, c: 0x2b2420 }); },
