@@ -15,19 +15,23 @@ function dice(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0;
    big: the same for those who need room, engines: kinds as in engines.js. */
 export function compose(n, style, level, has) {
   const size = Math.min(MOST, Math.round(FIRST[level] * (1 + GROW * (n - 1)))), hard = Math.min(1.4, (n - 1) / 8), late = n + level; let mix, big = [], k = 1;
-  if (style === 1) { if (n % 3 === 0) { mix = [[11, 35], [10, 29], [26, 1.6], [9, 34]]; k = .7; } else { mix = [[7, 13 + 23 * hard], [6, 60 - 23 * hard], [27, has.walls && n > 3 ? 4 : 0], [23, n > 1 ? 16 : 0], [24, 14]]; big = [[8, cap(late / 2, 8)], [25, n % 2 ? 0 : cap(late / 1.5, 10)]]; } }
+  const heroes = []; let who = '';   // from about the fifth wave on they bring a hero, later a second one
+  if (style === 1) { if (n % 3 === 0) {
+      const folk = n / 3 % 3; who = ['dwarves', 'elves and dwarves', "the king's men"][folk]; k = .7; if (folk === 1) { mix = [[11, 26], [33, 9], [36, 12], [10, 18], [34, 6], [26, 1.6], [9, 28]]; big = [[37, cap(late - 4, 8)]]; if (late > 4) heroes.push(n % 2 ? 42 : 44); if (late > 7) heroes.push(45); }
+      else if (folk === 2) { mix = [[39, 26], [38, 36], [26, 1.6], [40, 37]]; k = .8; big = [[41, cap(late - 2, 12)]]; if (late > 4) heroes.push(46); if (late > 7) heroes.push(47); } else { mix = [[33, 24], [11, 46], [34, 30]]; big = [[35, cap(late - 4, 10)]]; heroes.push(42, 43); }
+    } else { mix = [[7, 13 + 23 * hard], [6, 60 - 23 * hard], [27, has.walls && n > 3 ? 4 : 0], [23, n > 1 ? 16 : 0], [24, 14]]; big = [[8, cap(late / 2, 8)], [25, n % 2 ? 0 : cap(late / 1.5, 10)]]; who = n > 1 ? 'orcs and goblins' : 'orcs'; if (late > 4) heroes.push(48); if (late > 6) heroes.push(49); } }
   else if (style === 2) { mix = [[13, 31], [12, 34], [29, n > 1 ? 1.6 : 0], [14, 20], [28, 11], [15, 3]]; if (n % 2 === 0) mix.push([18, 16]); else if (n > 2) mix.unshift([30, 12]); big = [[17, cap((late - 1) / 3, 5)], [16, cap((late - 1) / 2, 5)]]; }
   else { mix = [[3, 5 + 15 * hard], [5, 18], [20, 6 + 4 * hard], [21, has.walls && n > 2 ? 6 : 0], [0, 28 - 12 * hard], [32, n > 2 ? 5 : 0], [22, n > 1 ? 1.4 : 0], [1, 27 - 6 * hard], [4, 11]]; big = [[19, n > 1 ? cap(late * .8, 12) : 0]]; }
-  const all = mix.reduce((a, [, v]) => a + v, 0), men = mix.map(([t, v]) => [t, Math.round(size * k * v / all)]).filter(q => q[1]), engines = [];
+  const all = mix.reduce((a, [, v]) => a + v, 0), men = mix.map(([t, v]) => [t, Math.round(size * k * v / all)]).filter(q => q[1]), engines = []; if (heroes.length) men.splice(1, 0, ...heroes.map(t => [t, 1]));
   if (has.gates) for (let i = 0; i < (n > 5 ? 2 : 1); i++) engines.push(1);
   if (has.walls) { for (let i = 0; i < Math.min(6, 1 + Math.floor(size / 45)); i++) engines.push(0); const c = cap(late / 2, 4); for (let i = 0; i < c; i++) engines.push(i === 1 && n > 2 && has.burns ? 3 : 2); if (style !== 2) for (let i = has.tall ? 3 : 5; i <= Math.min(n, 9); i += 3) engines.push(7); /* warbands have no siege towers */ if (style !== 2) for (let i = 3; i <= Math.min(n, 9); i += 3) engines.push(8); }
-  return { n, men, big: big.filter(q => q[1]), engines, who: style === 1 ? n % 3 ? n > 1 ? 'orcs and goblins' : 'orcs' : 'elves and dwarves' : style === 2 ? n % 2 ? n > 2 ? 'a warband with boars' : 'a warband' : 'a warband with wolves' : 'knights and foot soldiers' };
+  return { n, men, big: big.filter(q => q[1]), engines, who: style === 1 ? who : style === 2 ? n % 2 ? n > 2 ? 'a warband with boars' : 'a warband' : 'a warband with wolves' : 'knights and foot soldiers' };
 }
 export const many = n => n.replace(/f$/, 've').replace(/man$/, 'men').replace(/men$|$/, v => v || 's').toLowerCase();
 const CREW = { 0: 4, 1: 6, 2: 3, 3: 3, 7: 6, 8: 3 };   // who carries a ladder, pushes a ram, works a catapult, pushes a siege tower or a rolling shield
 /* "106 soldiers, 2 trolls, 3 ladders and a ram" */
 export function tell(v) {
-  const l = [[v.men.reduce((a, [, c]) => a + c, 0) + v.engines.reduce((a, e) => a + CREW[e], 0), 'Soldier'], ...v.big.map(([t, c]) => [c, MEN[t].n]), ...[0, 1, 7, 2, 3, 8].map(k => [v.engines.filter(e => e === k).length, ENAMES[k]])].filter(q => q[0]).map(([c, n]) => c > 1 ? `${c} ${many(n)}` : `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n.toLowerCase()}`);
+  const hero = v.men.filter(([t]) => MEN[t].hero), l = [[v.men.reduce((a, [t, c]) => a + (MEN[t].hero ? 0 : c), 0) + v.engines.reduce((a, e) => a + CREW[e], 0), 'Soldier'], ...[...hero, ...v.big].map(([t, c]) => [c, MEN[t].n]), ...[0, 1, 7, 2, 3, 8].map(k => [v.engines.filter(e => e === k).length, ENAMES[k]])].filter(q => q[0]).map(([c, n]) => c > 1 ? `${c} ${many(n)}` : `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n.toLowerCase()}`);
   return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
 }
 

@@ -2,13 +2,13 @@
 // behind the gates the attackers are heading for, a few walk their rounds along the walls and a few stay with the banner.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers.
 import { MEN, RANKS } from './units.js';
-import { N, nav, cx, cz, field, nearest, under, bar, sees, GATE } from './paths.js';
+import { N, nav, cx, cz, field, nearest, under, bar, sees, GATE, WALK } from './paths.js';
 import { WORTH } from './ride.js';
 
 export function createRanks(A, war, h) {
   const { w } = A; let check = 0, tidy = 0, turn = 0, list = [] /* the gates with men behind them: { id, x z: just inside, ix iz: inwards, k, comp, n: how many of the attackers looked at go there } */, groups = [] /* { k, f: the way there, id, old } */, beat = null /* the round of the patrol: [{ k, f }] */, lanes = [] /* places in front of the gates the attackers will come past */, jobs = [], shares = null, due = 0, planned = false, stirred = 0, full0 = 0 /* what the fighters of a careful side were worth when the gate broke */, keep = null /* a careful side that is outnumbered falls back to here: { x z k } */;
   /* m.rank: { x z k: his place, a: the way he faces, g: his group } or { beat: 1, i: the point he walks to, wait } */
-  const free = m => { const t = MEN[m.t]; return !m.e && !m.ord && !m.out && !m.up && !m.hop && !m.on && !m.task && !m.raid && !m.axe && !m.dead && m.k >= 0 && m.k < N && !m.big && !m.low && !t.charge && !t.shot && !t.boom && t.aid !== 'mason' && h.within(m.k); };
+  const free = m => { const t = MEN[m.t]; return !m.e && !m.ord && !m.out && !m.up && !m.hop && !m.on && !m.task && !m.raid && !m.axe && !m.haven && !m.dead && m.k >= 0 && m.k < N && !m.big && !m.low && !t.charge && !t.shot && !t.boom && t.aid !== 'mason' && h.within(m.k); };
   const strong = m => { const t = MEN[m.t]; return t.aid ? 0 : t.hp * (1 + t.block + t.arm[0]) + (t.brace ? 60 : 0) + (t.pavise ? 200 : 0); };
   /* Just inside a gate or back door. Between two yards of the castle, inside is the side nearer to the heart of it. */
   function inside(d) {
@@ -27,7 +27,7 @@ export function createRanks(A, war, h) {
     planned = true; stirred = 0; const doors = []; nav.doors.forEach((d, i) => { if (d.lift) return; const q = inside(d); if (q) doors.push({ ...q, id: d.id, n: hits.get(i + 1) || 0 }); }); if (doors.some(d => d.n) || !list.length) list = doors; if (!list.length) return;
     for (const m of h.live[s]) m.rank = null; groups = []; jobs = []; const all = h.live[s].filter(free), b = war.fort; if (b && !b.on) { const d = m => Math.hypot(m.x - b.x, m.z - b.z), near = all.filter(m => d(m) < 9).sort((u, v) => d(u) - d(v)); for (const m of near.slice(0, Math.max(3, Math.min(12, all.length * RANKS.home | 0)))) all.splice(all.indexOf(m), 1); }
     const yards = new Map(); for (const m of all) { const c = nav.comp[m.k], l = yards.get(c); l ? l.push(m) : yards.set(c, [m]); }
-    const big = [...yards.values()].sort((u, v) => v.length - u.length)[0]; if (big && big.length >= 8) { const n = Math.min(RANKS.roam[2], Math.max(RANKS.roam[1], Math.round(big.length * RANKS.roam[0]))), l = big.filter(m => !MEN[m.t].aid && !MEN[m.t].pavise).sort((u, v) => MEN[v.t].pace - MEN[u.t].pace || u.side - v.side).slice(0, n); beat = null; jobs.push(() => rounds(nav.comp[big[0].k], l)); for (const m of l) big.splice(big.indexOf(m), 1); }
+    const big = [...yards.values()].sort((u, v) => v.length - u.length)[0]; if (big && big.length >= 8) { const n = Math.min(RANKS.roam[2], Math.max(RANKS.roam[1], Math.round(big.length * RANKS.roam[0]))), l = big.filter(m => !MEN[m.t].aid && !MEN[m.t].pavise && !MEN[m.t].hero).sort((u, v) => MEN[v.t].pace - MEN[u.t].pace || u.side - v.side).slice(0, n); beat = null; jobs.push(() => rounds(nav.comp[big[0].k], l)); for (const m of l) big.splice(big.indexOf(m), 1); }
     for (const [c, l] of yards) {
       const own = list.filter(d => d.comp === c); if (!own.length || !l.length) continue; const sum = own.reduce((a, d) => a + d.n, 0), idle = sum ? own.filter(d => !d.n) : [], few = l.length >= 12 * own.length ? RANKS.few : 0; let left = l.length - idle.length * few;
       const want = own.map(d => sum ? d.n ? Math.round(left * d.n / sum) : few : Math.ceil(l.length / own.length)), pairs = l.flatMap(m => own.map((d, i) => [Math.hypot(m.x - d.x, m.z - d.z), m, i])).sort((u, v) => u[0] - v[0]), sets = own.map(() => []), got = new Set(); for (const [, m, i] of pairs) if (!got.has(m) && sets[i].length < want[i]) { got.add(m); sets[i].push(m); }
@@ -55,14 +55,14 @@ export function createRanks(A, war, h) {
   const take = (m, p, g) => { m.rank = { x: p.x, z: p.z, k: p.k, a: p.a, p, g, arc: 1, idle: 0, at: 0 }; m.stuck = 0; };
   /* In the half circle nobody runs after an enemy far from his own place. */
   const leash = (m, q) => { const r = m.rank; return !!r?.arc && Math.hypot(m.x - r.x, m.z - r.z) < 3.2 && Math.hypot(q.x - r.x, q.z - r.z) > RANKS.leash + MEN[m.t].reach && !!w.get(r.g.id)?.br; };
-  /* Outnumbered inside the walls, a careful side runs back to the heart of the castle and makes its stand there. */
+  /* Outnumbered inside the walls, they run into the keep and bar its door (keep.js); those who do not fit stand in front of it. Without a keep only a careful side runs back, to the heart of the castle. */
   function fallBack(s) {
-    const c = war.refuge(s), k = c ? nearest(c.x, c.z, c.y ?? 0, 1, k => k < N && h.within(k)) : -1; if (k < 0) return false; const d = list.find(d => d.arc) || list[0], X = d ? cx(k) - d.x : 0, Z = d ? cz(k) - d.z : 1, l = Math.hypot(X, Z) || 1; keep = { x: cx(k), z: cz(k), k };
-    const men = h.live[s].filter(m => free(m) && nav.comp[m.k] === nav.comp[k]); for (const m of men) m.rank = null; groups = []; jobs = []; if (men.length) { form({ x: cx(k) - X / l * 3, z: cz(k) - Z / l * 3, k, ix: X / l, iz: Z / l, comp: nav.comp[k], id: 0 }, men, new Set(men)); for (const g of groups) g.keep = 1; } h.tell(`${A.SIDES[s]} is outnumbered and falls back to the heart of the castle.`); return true;
+    const inn = war.keep.call(s), c = inn || war.refuge(s), k = c ? nearest(c.x, c.z, c.y ?? 0, 1, k => k < N && h.within(k)) : -1; if (k < 0) return false; const d = list.find(d => d.arc) || list[0], X = d ? cx(k) - d.x : 0, Z = d ? cz(k) - d.z : 1, l = Math.hypot(X, Z) || 1; keep = { x: cx(k), z: cz(k), k };
+    const men = h.live[s].filter(m => free(m) && nav.comp[m.k] === nav.comp[k]); for (const m of men) m.rank = null; groups = []; jobs = []; if (men.length) { form({ x: cx(k) - X / l * 3, z: cz(k) - Z / l * 3, k, ix: X / l, iz: Z / l, comp: nav.comp[k], id: 0 }, men, new Set(men)); for (const g of groups) g.keep = 1; } h.tell(`${A.SIDES[s]} ${inn ? 'falls back into the keep and bars the door' : 'is outnumbered and falls back to the heart of the castle'}.`); return true;
   }
   const worth = l => l.reduce((a, m) => a + WORTH[m.t], 0);
-  function outnumbered(s) { const inn = h.live[1 - s].filter(m => (m.k >= 0 && (h.within(m.k) || m.k >= N)) || m.on), own = h.live[s].filter(m => !MEN[m.t].shot && !MEN[m.t].aid && !m.e); if (inn.length > 5 && worth(inn) > worth(own) * RANKS.back) return true;
-    const W = worth(own), d = list.find(d => d.arc); full0 = Math.max(full0, W); return !!d && W < full0 * RANKS.lost && worth(h.live[1 - s].filter(m => !MEN[m.t].shot && !m.e && (inn.includes(m) || Math.hypot(m.x - d.x, m.z - d.z) < 11))) > W * RANKS.back; }
+  function outnumbered(s) { const plan = war.plans[s] ? 1 : 0, inn = h.live[1 - s].filter(m => (m.k >= 0 && (h.within(m.k) || (m.k >= N && nav.kind[m.k - N] === WALK))) || m.on), own = h.live[s].filter(m => !MEN[m.t].shot && !MEN[m.t].aid && !m.e); if (inn.length > 5 && worth(inn) > worth(own) * RANKS.back[plan]) return true;
+    const W = worth(own), d = list.find(d => d.arc); full0 = Math.max(full0, W); return !!d && W < full0 * RANKS.lost[plan] && worth(h.live[1 - s].filter(m => !MEN[m.t].shot && !m.e && (inn.includes(m) || Math.hypot(m.x - d.x, m.z - d.z) < 11))) > W * RANKS.back[plan]; }
   /* On his way back to the others he does not stop to fight, but hits whoever stands in his way. */
   function fall(m, i, dt) {
     const r = m.rank, f = r.g?.keep && !r.done && !m.ord && r.g.f; if (!f || !(f.dist[m.k] > 4.5) || !(f.dist[m.k] < Infinity) || m.stuck > 1.5) return false; if ((A.ticks + i) % 8 === 0) h.look(m); const q = m.foe; if (q && !q.dead && !q.up) { const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (l < MEN[m.t].reach + q.big && m.cool <= 0) h.strike(m, q, dx / l, dz / l); } h.follow(m, f, dt, i, 1.2); return true;
@@ -91,12 +91,14 @@ export function createRanks(A, war, h) {
   function think(now) {
     const s = war.holder; if (s < 0 || war.stay || !h.yard() || !h.live[1 - s].length) return false; if (jobs.length) { jobs.shift()(); return true; }
     const g0 = now > tidy && groups.filter(g => g.l)[turn++ % Math.max(1, groups.filter(g => g.l).length)]; if (g0) { tidy = now + 700; close(g0); return true; } const plan0 = war.plans[s]; if (plan0 < 2 && !keep) for (const d of list) { const o = w.get(d.id); if (!o || d.arc || !(o.br || o.dr > h.full(o) * RANKS.arc[0])) continue; d.arc = 1; arc(d); return true; }
-    if (plan0 === 0 && !keep && list.some(d => d.arc) && h.broken() > 5 && now > check) { check = now + 900; if (outnumbered(s)) return fallBack(s); } if (h.broken()) { stirred = war.t; return false; }
+    if (!keep && h.broken() > 5 && now > check && (war.keep.ready() ? plan0 < 2 : plan0 === 0 && list.some(d => d.arc))) { check = now + 900; if (outnumbered(s)) return fallBack(s); } if (h.broken()) { stirred = war.t; return false; }
     const g = groups.find(g => g.old); if (g) { g.old = false; if (nav.pace[g.k] > 0) g.f = field(g.k, 160); return true; } if (now < due || !h.route(1 - s)) return false; due = now + 2600;
     if (keep) return false; if (list.some(d => d.arc)) { if (stirred && war.t - stirred > 4) { stirred = 0; for (const d of list) if (d.arc) jobs.push(() => arc(d)); } return true; }   // those who broke in are dead: back into the half circle
     const hits = watch(s), all = [...hits.values()].reduce((a, b) => a + b, 0), part = new Map([...hits].map(([d, n]) => [nav.doors[d - 1].id, n / all])); let moved = 0; if (shares && all) for (const id of new Set([...part.keys(), ...shares.keys()])) moved += Math.abs((part.get(id) || 0) - (shares.get(id) || 0)); if (planned && !(stirred && war.t - stirred > 4) && moved < .7) return true; if (all) shares = part; else if (!planned) return false; plan(s, hits); return true;
   }
+  /* The danger is over: back to the gates. */
+  function release() { keep = null; groups = []; jobs = []; planned = false; full0 = due = stirred = 0; for (const d of list) d.arc = 0; for (const m of A.men) m.rank = null; }
   const clear = () => { list = []; groups = []; jobs = []; lanes = []; beat = shares = null; planned = false; keep = null; full0 = due = stirred = check = tidy = 0; for (const m of A.men) m.rank = null; };
   const mapped = () => { for (const g of groups) g.old = true; };
-  return { act, think, clear, mapped, reach, mouth, fall, leash, get keep() { return keep; }, get lanes() { return lanes; }, get groups() { return groups; }, get beat() { return beat; } };
+  return { act, think, clear, mapped, reach, mouth, fall, leash, release, get keep() { return keep; }, get lanes() { return lanes; }, get groups() { return groups; }, get beat() { return beat; } };
 }

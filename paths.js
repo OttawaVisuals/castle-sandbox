@@ -151,7 +151,7 @@ export function spread(list, out = new Float32Array(N)) {
 /* For battles: what arrows can hit, and how much room there is around each square on the ground. */
 export function buildTall(w) {
   for (let k = 0; k < N; k++) tall[k] = heightAt(cx(k), cz(k));
-  for (const p of w.shapes()) { const t = p.o.t; if (!w.STACK[t] && t !== 'wall' && !HOUSE[t]) continue; const S = t === 'wall' ? wallOf(p.o) : null, top = S && !p.o.g ? p.y1 + S.rail : p.y1, f = k => { if (top > tall[k]) tall[k] = top; }; p.cyl ? disc(p.x, p.z, p.cyl, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .05, f);
-    if (p.o.g && S) stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .2, (k, lx, lz) => { if (lz > S.half - .3 && p.y1 + S.rail > tall[k]) tall[k] = p.y1 + S.rail; }); } // a wide wall: only its outer edge has a parapet
+  for (const p of w.shapes()) { const t = p.o.t; if (!w.STACK[t] && t !== 'wall' && !HOUSE[t]) continue; const S = t === 'wall' ? wallOf(p.o) : null, top = p.y1, f = k => { if (top > tall[k]) tall[k] = top; }; p.cyl ? disc(p.x, p.z, p.cyl, f) : stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .05, f);
+    if (S?.rail) stamp(p.x, p.z, p.a, p.h[0] + .1, p.h[1] + .2, (k, lx, lz) => { if (lz > S.half - .3 && p.y1 + S.rail > tall[k]) tall[k] = p.y1 + S.rail; }); } // only the outer edge of a wall has a parapet
   const shutIn = []; for (let k = 0; k < N; k++) if (!pace[k] && !pace[k + N]) shutIn.push(k); spread(shutIn, room); for (let k = 0; k < N; k++) if (small[k]) room[k] = .35;
 }

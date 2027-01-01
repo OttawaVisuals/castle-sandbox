@@ -10,14 +10,14 @@ const R = (a, b) => a + (b - a) * Math.random(), apart = (a, b) => Math.hypot(a.
 export function createDruids(A, war, h) {
   const { w } = A, mists = [], free = [], mx = new THREE.Matrix4(), pos = new THREE.Vector3(), rot = new THREE.Quaternion(), siz = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); let slow = 0, told = [0, 0];
   /* mists: { m the druid (it drifts after him), s side, x y z, t age, fade, mesh, discs } */
-  const helpers = s => h.live[s].filter(m => MEN[m.t].aid === 1 && !m.dead && !m.up && !m.hop);
+  const helpers = s => h.live[s].filter(m => (MEN[m.t].aid === 1 || MEN[m.t].aid === 'healer') && !m.dead && !m.up && !m.hop);
   /* Is he hidden from the other side? */
   const hidden = q => mists.length > 0 && mists.some(f => f.s === q.s && f.t > 1 && f.t < DRUID.last && Math.abs(f.y - q.y) < 4 && apart(f, q) < DRUID.r);
 
   // ---------- each step ----------
   function heal(s, dt) {
     const l = helpers(s); if (!l.length) return; for (const m of h.live[s]) { const k = MEN[m.t]; if (m.dead || m.up || !(m.hp < k.hp) || !l.some(q => q !== m && Math.abs(q.y - m.y) < 3 && apart(q, m) < DRUID.near)) continue; m.hp = Math.min(k.hp, m.hp + DRUID.heal * dt * (m.big ? 4 : 1)); if (Math.random() < .3) w.fx().puff(m.x + R(-.2, .2), m.y + (k.tall || 1) * R(.5, 1), m.z + R(-.2, .2), R(.08, .15), w.fx().shade(0x9fd06a), [0, R(.5, 1), 0], R(.6, 1)); }
-    for (const m of l) if (war.t > (m.rest || 0) && !mists.some(f => f.s === s && f.t < DRUID.last && apart(f, m) < DRUID.r * 1.3) && h.live[1 - s].reduce((n, q) => n + (MEN[q.t].shot && !q.dead && !q.up && apart(q, m) < h.far(q, m) + 1 ? 1 : 0), 0) >= DRUID.foes && h.live[s].reduce((n, q) => n + (q !== m && apart(q, m) < DRUID.r ? 1 : 0), 0) >= DRUID.friends) call(m);
+    for (const m of l) if (MEN[m.t].aid === 1 && war.t > (m.rest || 0) && !mists.some(f => f.s === s && f.t < DRUID.last && apart(f, m) < DRUID.r * 1.3) && h.live[1 - s].reduce((n, q) => n + (MEN[q.t].shot && !q.dead && !q.up && apart(q, m) < h.far(q, m) + 1 ? 1 : 0), 0) >= DRUID.foes && h.live[s].reduce((n, q) => n + (q !== m && apart(q, m) < DRUID.r ? 1 : 0), 0) >= DRUID.friends) call(m);
   }
   function call(m) { m.rest = war.t + DRUID.last + DRUID.rest; m.lunge = 1; const discs = Array.from({ length: DISCS }, (_, i) => ({ a: i * 2.4 + R(-.4, .4), r: Math.sqrt((i + .4) / DISCS) * DRUID.r * .82, y: R(.2, 1.35), s: R(4.2, 7), v: R(.03, .1) * (i % 2 ? 1 : -1), turn: R(0, 6) })); mists.push({ m, s: m.s, x: m.x, y: m.y, z: m.z, t: 0, mesh: null, discs }); if (!told[m.s]) war.tell(`A druid of ${A.SIDES[m.s]} calls up mist: most arrows go wide.`); told[m.s] = 1; }
   function tick(dt) { slow += dt; if (slow < .5) return; heal(0, slow); heal(1, slow); slow = 0; }

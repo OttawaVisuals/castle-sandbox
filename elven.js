@@ -30,8 +30,8 @@ const lancet = (x, y, z, ry, w = .2, h = 1.3) => { put('glow', arch(w, h * .5, h
 
 // ---------- walls and bridges ----------
 /* One straight stretch of wall, standing on its own ground. L: how long. */
-export function wall(L) {
-  const h = WALL_H, t = 1.25, n = Math.max(1, Math.round(L / 2.1)), s = L / n;
+export function wall(L, t) {
+  const h = WALL_H, n = Math.max(1, Math.round(L / 2.1)), s = L / n;
   put('pale', box(L, h + DEEP, t), 0, (h - DEEP) / 2, 0); put('pale', box(L, DEEP + .5, t + .44), 0, (.5 - DEEP) / 2, 0, { c: BASE }); put('pale', box(L, .16, t + .2), 0, .58, 0, { c: IVORY });
   put('pale', box(L, .2, t + .3), 0, h - .1, 0, { c: IVORY }); put('gold', box(L, .05, t + .18), 0, h - .26, 0, { c: GOLD });
   for (let i = 0; i < n; i++) {

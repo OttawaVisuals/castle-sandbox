@@ -2,8 +2,8 @@
 // place (a wall walk, a tower, a window), men who are cut off run to the others, and men on the far side, where no enemy comes, go in.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers.
 import { MEN, GUARD } from './units.js';
-import { N, W, D, nav, WALK, HUT, GATE, cx, cz, field, nearest, inGate, follows, bar } from './paths.js';
-import { HX, HZ, SIZE } from './parts.js';
+import { N, W, D, nav, WALK, HUT, GATE, cx, cz, field, nearest, under, inGate, follows, bar } from './paths.js';
+import { HX, HZ, SIZE, wallOf } from './parts.js';
 import { WORTH } from './ride.js';
 
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), EYES = 9;
@@ -12,13 +12,14 @@ export function createGuard(A, war, h) {
   const { w } = A; let odd = false, spots = null, turn = 0, foes = [], nextSpots = 0, nextPosts = 0, nextLook = 0, nextIn = 0, nextWard = 0, slice = 0, run = null /* the way to the others: { f, flat, at } */, groups = null /* where the others are: { l, at } */, told = -99, heart = null /* the middle of the castle: { x z, k, comp } */, left = false; const doors = new Map() /* part id -> squares it is entered from */, danger = new Float32Array(2 * N), outer = new Float32Array(2 * N) /* extra cost of open ground outside the walls */, lastAsk = new Map();
   /* A man has m.task: { post: 1, k: the square to go to, s: the place, f: the route, t } (in: on his way into the castle, he stops that far from the middle of it) or { flee: 1, t }. m.hold: he stays where he is until then,
      m.calm: he does not run again until then, m.rally: he stays with the others until then. */
-  const mine = m => !m.e && !m.ord && !m.out && !m.up && !m.hop && !m.dead && !(m.fall > 0);
+  const mine = m => !m.e && !m.ord && !m.haven && !war.keep.stays(m) && !m.out && !m.up && !m.hop && !m.dead && !(m.fall > 0);
   const doorsOf = id => { let l = doors.get(id); if (!l) { const p = w.get(id); doors.set(id, l = p ? h.doorsteps(p) : []); } return l; };
 
   // ---------- places for archers ----------
   /* Every place in the castle an archer could stand: x y z, k: the squares from which he gets there, on dy a: on a tower, win: at a window, v: how good it is now. */
   function survey() {
-    spots = []; turn = 0; for (let k = 0; k < N; k++) outer[k] = nav.pace[k] > 0 && !h.within(k) ? 5 : 0; const mid = war.refuge(war.holder), c = mid ? nearest(mid.x, mid.z, mid.y ?? 0, 1, k => k < N && h.within(k)) : -1; heart = c < 0 ? null : { k: c, x: cx(c), z: cz(c), comp: nav.comp[c] }; const seen = new Set(); for (let g = 0; g < N; g++) { const k = g + N, kd = nav.kind[g]; if (!(nav.pace[k] > 0) || !((kd === WALK && !nav.high[g]) || (kd === HUT && h.within(k)))) continue; const key = Math.floor(cx(k) / 1.1) + ' ' + Math.floor(cz(k) / 1.1) + ' ' + Math.round(nav.y[k]); if (seen.has(key)) continue; seen.add(key); spots.push({ x: cx(k), y: nav.y[k], z: cz(k), k: [k], v: 0 }); }
+    spots = []; turn = 0; for (let k = 0; k < N; k++) outer[k] = nav.pace[k] > 0 && !h.within(k) ? 5 : 0; const mid = war.refuge(war.holder), c = mid ? nearest(mid.x, mid.z, mid.y ?? 0, 1, k => k < N && h.within(k)) : -1; heart = c < 0 ? null : { k: c, x: cx(c), z: cz(c), comp: nav.comp[c] }; const seen = new Set(); for (const o of w.objs) if (o.t === 'wall') { const S = wallOf(o), L = w.dragLen(o), X = (o.x2 - o.x) / L, Z = (o.z2 - o.z) / L, c = w.wallChunks(o); S.lanes.forEach((d, j) => { for (let u = .5 + (j & 1) * .55; u < L - .3; u += 1.1) { const x = o.x + X * u - Z * d, z = o.z + Z * u + X * d, y = (c.find(c => u <= c.u1 + .01) || c.at(-1)).y + S.top, k = under(x, z, y); if (k >= N && nav.kind[k - N] === WALK && !nav.high[k - N] && Math.abs(nav.y[k] - y) < .3 && !spots.some(p => Math.hypot(p.x - x, p.z - z) < .6 && Math.abs(p.y - y) < 1)) spots.push({ x, y, z, k: [k], v: 0 }); } }); }
+    for (let g = 0; g < N; g++) { const k = g + N, kd = nav.kind[g]; if (!(nav.pace[k] > 0) || kd !== HUT || !h.within(k)) continue; const key = Math.floor(cx(k) / 1.1) + ' ' + Math.floor(cz(k) / 1.1) + ' ' + Math.round(nav.y[k]); if (seen.has(key)) continue; seen.add(key); spots.push({ x: cx(k), y: nav.y[k], z: cz(k), k: [k], v: 0 }); }
     for (const p of w.objs) {
       const win = w.posts(p).filter(q => !q.no), top = w.STACK[p.t] && !w.covered(p) && p.t !== 'roof' && p.t !== 'ruin'; if (!win.length && !top) continue; const all = [...doorsOf(p.id), ...(top ? beside(p).flatMap(q => doorsOf(q.id).filter(k => k >= N && nav.kind[k - N] === WALK)) : [])].filter(k => h.within(k) || (k >= N && nav.kind[k - N] === WALK)); if (!all.length) continue;
       const by = new Map(); for (const k of all) { const c = nav.comp[k], b = by.get(c); if (b === undefined || Math.hypot(cx(k) - p.x, cz(k) - p.z) < Math.hypot(cx(b) - p.x, cz(b) - p.z)) by.set(c, k); } const k = [...by.values()], y = w.footY(p);
@@ -61,7 +62,7 @@ export function createGuard(A, war, h) {
   function wards(s) {
     if (!war.ranks.groups.some(g => g.arc) || !hot.length) return false; const now = war.t, by = new Map(); for (const p of spots) if (p.on && !p.win && key(p)) { const l = by.get(p.on); l ? l.push(p) : by.set(p.on, [p]); }
     for (const [id, l] of by) {
-      const n = GUARD.ward - h.live[s].filter(m => !MEN[m.t].shot && !m.e && (m.on === id || m.up?.to === id || (m.task?.post && m.task.s.on === id))).length; if (n < 2) continue; const c = l[0], men = h.live[s].filter(m => mine(m) && !m.task && !m.foe && !m.on && !m.big && !m.low && !MEN[m.t].shot && !MEN[m.t].aid && !MEN[m.t].pike && !MEN[m.t].pavise && m.k >= 0 && m.k < N && h.within(m.k) && now > m.hold && (!m.rank || (m.rank.arc && m.rank.p.j > 1))).sort((a, b) => apart(a, c) - apart(b, c)).slice(0, n); if (!men.length) continue;
+      const n = GUARD.ward - h.live[s].filter(m => !MEN[m.t].shot && !m.e && (m.on === id || m.up?.to === id || (m.task?.post && m.task.s.on === id))).length; if (n < 2) continue; const c = l[0], men = h.live[s].filter(m => mine(m) && !m.task && !m.foe && !m.on && !m.big && !m.low && !MEN[m.t].shot && !MEN[m.t].aid && !MEN[m.t].pike && !MEN[m.t].pavise && !MEN[m.t].hero && m.k >= 0 && m.k < N && h.within(m.k) && now > m.hold && (!m.rank || (m.rank.arc && m.rank.p.j > 1))).sort((a, b) => apart(a, c) - apart(b, c)).slice(0, n); if (!men.length) continue;
       const taken = h.live[s].filter(m => m.on === id), open = l.filter(p => !taken.some(m => Math.hypot(m.x - p.x, m.z - p.z) < .6)), f = field(c.k, 60, outer, { side: s, door: 4, need: men.map(m => m.k) }); let did = false; for (const m of men) { if (!(f.dist[m.k] < 60)) { m.hold = now + 5; continue; } let k = m.k; while (f.next[k] >= 0) k = f.next[k]; m.task = { post: 1, k, s: open.pop() || c, f, t: now }; m.ward2 = id; m.rank = null; m.stuck = 0; did = true; } if (did) return true;
     } return false;
   }

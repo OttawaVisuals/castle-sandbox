@@ -53,7 +53,7 @@ export function cliffCastle(presets) {
   [[12.6, -9.9], [12.6, -6.1], [21.8, 6.2], [18.2, 6.2], [18.2, 15.8], [21.8, 15.8]].forEach(([x, z]) => put('torch', x, z));
   [[4.5, -5.6], [4.5, -10.6], [-6.4, -7]].forEach(([x, z]) => put('brazier', x, z));
   put('campfire', 27.6, 18.2); put('campfire', -24, 19); [[24, 20.8], [30.6, 21.4], [-14.6, -3.6]].forEach(([x, z]) => put('lantern', x, z));
-  const wallTorch = (k, u, y) => { const w = objs[k], dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; put('torch', w.x + dx * u + nx * .64, w.z + dz * u + nz * .64, { on: w.id, dy: y, w: 1, r: Math.atan2(nx, nz) / (Math.PI / 12) }); };
+  const wallTorch = (k, u, y) => { const w = objs[k], dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; put('torch', w.x + dx * u + nx * .84, w.z + dz * u + nz * .84, { on: w.id, dy: y, w: 1, r: Math.atan2(nx, nz) / (Math.PI / 12) }); };
   [[0, .5], [1, .33], [1, .7], [2, .5], [4, .5], [5, .5]].forEach(([k, u]) => wallTorch(k, u, 2.6));
   const spots = [], clear = (x, z) => polyDist(x, z) > 5 && riverDist(x, z) > 3.6 && roadNear(x, z)[0] > 2.1 && !objs.some(o => o.t !== 'wall' && Math.hypot(o.x - x, o.z - z) < 2.8);
   const level = (x, z) => { const q = (a, b) => g.lev[Math.min(NZ - 1, Math.max(0, Math.floor(z + HZ + b))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x + HX + a)))], l = q(0, 0); return q(.6, 0) === l && q(-.6, 0) === l && q(0, .6) === l && q(0, -.6) === l; };
@@ -115,7 +115,7 @@ export function hillCastle(presets) {
   put('bridge', 36.5, 21.2, { x2: 36.5, z2: 30.4 });
   [[41.8, 32.4, 1], [47.4, 31.4, -2], [42.6, 38.2, 5], [49.4, 37.6, 3.4], [30.4, 34, -1], [27, 39.4, 2]].forEach(([x, z, r]) => put('cottage', x, z, { r })); put('townhouse', 45.8, 34.8, { r: .5 }); put('campfire', 39.4, 35.4);
   [[29.8, -1.7], [29.8, 3.7], [-8.4, 10.9], [-3.6, 10.9], [34.8, 20.8], [38.2, 20.8], [34.8, 30.8], [38.2, 30.8], [15.6, -21.2], [19, -19.2], [6, 14.2], [14.4, 8.4]].forEach(([x, z]) => put('torch', x, z)); [[39.2, 31.8], [33, 33.8], [18.2, 12.6], [-19.8, 11.8]].forEach(([x, z]) => put('lantern', x, z));
-  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 6) put('torch', w.x + dx * .5 + nx * .64, w.z + dz * .5 + nz * .64, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (Math.PI / 12) }); }
+  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 6) put('torch', w.x + dx * .5 + nx * .84, w.z + dz * .5 + nz * .84, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (Math.PI / 12) }); }
   // woods, thinner where an army has to stand
   const level = (x, z) => { const q = (a, b) => g.lev[Math.min(NZ - 1, Math.max(0, Math.floor(z + HZ + b))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x + HX + a)))], l = q(0, 0); return q(.6, 0) === l && q(-.6, 0) === l && q(0, .6) === l && q(0, -.6) === l; };
   const clear = (x, z) => { const b = outer(x, z); return (b > 6 || (b < -2.4 && inner(x, z) > 5)) && wet(x, z) > 3.6 && roadNear(x, z, ramp)[0] > 2.6 && roadNear(x, z, lane)[0] > 2.4 && !objs.some(o => o.t !== 'wall' && Math.hypot(o.x - x, o.z - z) < 2.8); }, spots = [];
@@ -164,7 +164,7 @@ export function elvenValley(presets) {
   put('elfhall', -20, -7.6, { r: .6 }); [[-13, -10.6, 3], [-27.4, -11, 1], [-29.6, -2.4, 6], [-14.6, 2.4, 11], [-23, 3, 13]].forEach(([x, z, r]) => put('elfhouse', x, z, { r })); put('pavilion', -9.6, 4.6);
   put('pavilion', -13.4, -22); put('elfhouse', 13, 20.6, { r: 11 }); put('elfhouse', 1.4, 20.4, { r: 15 }); preset('roundtower', 5.4, -22.4);
   [[28, -6.7], [28, -1.3], [-9.8, -6.9], [-9.8, -3.1], [22.6, 15.4], [12, 15.8]].forEach(([x, z]) => put('torch', x, z)); [[-16, -4.6], [-24.4, -4.6], [-11.6, 3.4], [15.4, 1.6], [7.4, -5], [3.4, 22.4], [-11.4, -21]].forEach(([x, z]) => put('lantern', x, z)); [[17.8, -4.6], [7.2, -10.4]].forEach(([x, z]) => put('brazier', x, z));
-  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 6) put('torch', w.x + dx * .5 + nx * .64, w.z + dz * .5 + nz * .64, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (Math.PI / 12) }); }
+  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 6) put('torch', w.x + dx * .5 + nx * .84, w.z + dz * .5 + nz * .84, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (Math.PI / 12) }); }
   const level = (x, z) => { const q = (a, b) => g.lev[Math.min(NZ - 1, Math.max(0, Math.floor(z + HZ + b))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x + HX + a)))], l = q(0, 0); return q(.7, 0) === l && q(-.7, 0) === l && q(0, .7) === l && q(0, -.7) === l; };
   const far = { elfhall: 4.6, bridge: 0 }, clear = (x, z) => ring(x, z) > 4.6 && wet(x, z) > 3.6 && Math.hypot(x + 4.8, z - 11.4) > 5.2 && !(x > -25.5 && x < -13.5 && z > -5 && z < 5.4) && roadNear(x, z, road)[0] > 2.6 && roadNear(x, z, lane)[0] > 1.8 && !objs.some(o => o.t === 'bridge' ? Math.abs(o.z - z) < 2.4 && x > o.x - 2.5 && x < o.x2 + 2.5 : o.t !== 'wall' && Math.hypot(o.x - x, o.z - z) < (far[o.t] || 2.9)), spots = [];
   for (let i = 0; i < 5200 && spots.length < 190; i++) {
@@ -214,7 +214,7 @@ export function ringFort(presets) {
   // the stone circle, the bridge to it, and a few houses under the hill
   preset('circle', ...KNOLL, 2); put('bridge', -13.3, 14.7, { x2: -16.9, z2: 19.1, m: S }); [[19.6, 19.4, -5], [24.6, 22.6, -8], [18.4, 24.4, -2]].forEach(([x, z, r]) => put('roundhouse', x, z, { r })); put('campfire', 21.4, 22); put('cross', 11, 24.4, { r: 1 });
   [[9.9, 3.2], [7.2, 5.7], [-11.6, 14.8], [-18.4, 18.6], [10, 20.4]].forEach(([x, z]) => put('torch', x, z)); [[17, 21.6], [-21.4, 17]].forEach(([x, z]) => put('lantern', x, z));
-  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 5.4) put('torch', w.x + dx * .5 + nx * .7, w.z + dz * .5 + nz * .7, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (15 * deg) }); }
+  for (const w of walls) { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.hypot(dx, dz), nx = -dz / L, nz = dx / L; if (L > 5.4) put('torch', w.x + dx * .5 + nx * .9, w.z + dz * .5 + nz * .9, { on: w.id, dy: 2.6, w: 1, r: Math.atan2(nx, nz) / (15 * deg) }); }
   const level = (x, z) => { const q = (a, b) => g.lev[Math.min(NZ - 1, Math.max(0, Math.floor(z + HZ + b))) * NX + Math.min(NX - 1, Math.max(0, Math.floor(x + HX + a)))], l = q(0, 0); return q(.7, 0) === l && q(-.7, 0) === l && q(0, .7) === l && q(0, -.7) === l; };
   const clear = (x, z) => far(x, z) > RO + 4.4 && sea(x, z) < -1.4 && wet(x, z) > 3 && Math.hypot(x - KNOLL[0], z - KNOLL[1]) > 5.6 && roadNear(x, z, road)[0] > 2.6 && roadNear(x, z, lane)[0] > 2 && !objs.some(o => o.t !== 'wall' && Math.hypot(o.x - x, o.z - z) < (o.t === 'oldoak' ? 3.4 : 2.6)), spots = [];
   for (let i = 0; i < 5200 && spots.length < 150; i++) {

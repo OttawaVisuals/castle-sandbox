@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as elf from './elven.js';
 import * as celt from './celt.js';
 import * as more from './more.js';
+import * as kin from './kin.js';
 
 // ---------- small helpers ----------
 let seed = 7;
@@ -291,8 +292,8 @@ const WALL_H = 4.2, DEEP = 14;
    top: where men stand, crest: how high it stops things, rail: what sticks up at its outer edge, half: half its thickness, walk: the strip they can walk on, mid: the middle of it,
    lanes: where you place them, solid: the ground it covers, end: how far that goes past its ends, strong: how much it takes, next to an ordinary wall. */
 const WALLS = [
-  { top: WALL_H, crest: WALL_H, rail: .75, half: .62, walk: [-.62, .3], mid: -.16, lanes: [-.16], solid: [-.85, .95], end: .7, strong: 1 },
-  { top: 2.6, crest: 3.6, rail: 0, half: .62, walk: [-.72, .1], mid: -.3, lanes: [-.3], solid: [-.9, .65], end: .2, strong: .5 },
+  { top: WALL_H, crest: WALL_H, rail: .75, half: .82, walk: [-.82, .5], mid: -.13, lanes: [.22, -.52], solid: [-.98, 1.02], end: .7, strong: 1 },
+  { top: 2.6, crest: 3.6, rail: 0, half: .82, walk: [-.95, .32], mid: -.31, lanes: [.05, -.67], solid: [-1.08, .85], end: .2, strong: .5 },
   { top: 6.4, crest: 6.4, rail: .8, half: 1.25, walk: [-1.2, .95], mid: -.1, lanes: [.58, -.55], solid: [-1.5, 1.6], end: 1.3, strong: 2 },
   { top: 4.2, crest: 4.2, rail: 1.1, half: 1.1, walk: [-1.1, .68], mid: -.2, lanes: [.36, -.66], solid: [-1.35, 1.35], end: .3, strong: 1 }];
 const wallOf = o => WALLS[(o.g ? 2 : 0) + (o.m === 1 ? 1 : 0)];
@@ -306,15 +307,15 @@ const slit = (x, y, z, ry = 0) => put('plain', box(.1, .72, .06), x, y, z, { ry,
 
 /* Local x runs along the wall, +z is the outside. chunks: [{u0,u1,y}] with y the ground under that stretch. cut: ends that stop flat against a gate. */
 function buildWall(len, chunks, m, broken = [], g = 0, cut = []) {
-  const l = look(m), W = wallOf({ m, g }), t = g ? W.half * 2 : 1.25, h = g ? W.top : WALL_H;
+  const l = look(m), W = wallOf({ m, g }), t = g ? W.half * 2 : W.half * 2 + .01, h = g ? W.top : WALL_H;
   for (const k of chunks) at((k.u0 + k.u1) / 2 - len / 2, k.y, 0, 0, () => {
-    const L = k.u1 - k.u0; if (g) return m === 2 ? elf.great(L, W) : m === 3 ? celt.great(L, W) : m ? greatTimber(L, W) : greatStone(l, L, W); if (m === 2) return elf.wall(L); if (m === 3) return celt.wall(L);
+    const L = k.u1 - k.u0; if (g) return m === 2 ? elf.great(L, W) : m === 3 ? celt.great(L, W) : m ? greatTimber(L, W) : greatStone(l, L, W); if (m === 2) return elf.wall(L, t); if (m === 3) return celt.wall(L, t);
     if (m) {
       const n = Math.max(1, Math.round(L / .33)), s = L / n;
-      for (let i = 0; i < n; i++) { const u = -L / 2 + s * (i + .5), top = 3.7 + rr(-.12, .12); put('timber', cyl(.155, .165, top + 4, 6), u, top / 2 - 2, .3, { c: 0xe2d0b2, ry: rnd() * 3 }); put('timber', cyl(.01, .155, .4, 6), u, top + .2, .3, { c: 0xf5e8d0 }); }
-      for (const y of [1.1, 2.9]) put('timber', box(L, .13, .12), 0, y, .1, { c: DARKWOOD });
-      put('timber', box(L, .1, .85), 0, 2.55, -.3, { c: OAK });
-      for (let i = 0, q = Math.max(1, Math.round(L / 2)); i < q; i++) put('timber', box(.14, 6.5, .14), -L / 2 + (i + .5) * L / q, -.75, -.62, { c: DARKWOOD });
+      for (let i = 0; i < n; i++) { const u = -L / 2 + s * (i + .5), top = 3.7 + rr(-.12, .12); put('timber', cyl(.155, .165, top + 4, 6), u, top / 2 - 2, .5, { c: 0xe2d0b2, ry: rnd() * 3 }); put('timber', cyl(.01, .155, .4, 6), u, top + .2, .5, { c: 0xf5e8d0 }); }
+      for (const y of [1.1, 2.9]) put('timber', box(L, .13, .12), 0, y, .3, { c: DARKWOOD });
+      put('timber', box(L, .1, 1.28), 0, 2.55, -.31, { c: OAK });
+      for (let i = 0, q = Math.max(1, Math.round(L / 2)); i < q; i++) put('timber', box(.14, 6.5, .14), -L / 2 + (i + .5) * L / q, -.75, -.82, { c: DARKWOOD });
       return;
     }
     put('stone', box(L, h + DEEP, t), 0, (h - DEEP) / 2, 0); put('stone', box(L, DEEP + .55, t + .4), 0, (.55 - DEEP) / 2, 0, { c: l.base });
@@ -323,11 +324,11 @@ function buildWall(len, chunks, m, broken = [], g = 0, cut = []) {
   });
   [[-len / 2, chunks[0], -1], [len / 2, chunks.at(-1), 1]].forEach(([u, k, sg], q) => {
     if (!broken[q]) return;
-    if (m === 1) { for (let i = 0; i < (g ? 8 : 3); i++) { const top = rr(.5, g ? 3 : 2.2); put('timber', cyl(.12, .165, top + 2, 6), u + sg * (.2 + i % 3 * .36), k.y + top / 2 - 1, g ? (i % 2 ? .92 : -.95) + rr(-.2, .2) : .3 + rr(-.15, .15), { rz: rr(-.3, .3), rx: rr(-.25, .25), c: 0xa08a6c }); } return; }
+    if (m === 1) { for (let i = 0; i < (g ? 8 : 3); i++) { const top = rr(.5, g ? 3 : 2.2); put('timber', cyl(.12, .165, top + 2, 6), u + sg * (.2 + i % 3 * .36), k.y + top / 2 - 1, g ? (i % 2 ? .92 : -.95) + rr(-.2, .2) : .5 + rr(-.15, .15), { rz: rr(-.3, .3), rx: rr(-.25, .25), c: 0xa08a6c }); } return; }
     [.76, .47, .2].forEach((f, i) => { const H = h * f * rr(.85, 1.12), W = rr(.46, .6); put(l.mt, box(W, H + 3, t * rr(.84, .98)), u + sg * (.24 + i * .5), k.y + H / 2 - 1.5, rr(-.05, .05), { c: 0xdcd6ca }); put(l.mt, box(rr(.3, .5), .3, rr(.35, .6)), u + sg * (.24 + i * .5), k.y + H + .1, rr(-.3, .3), { ry: rnd() * 3, rz: rr(-.3, .3) }); });
     for (let i = 0; i < 7; i++) put(l.mt, box(rr(.3, .55), rr(.2, .32), rr(.3, .5)), u + sg * rr(0, .16), k.y + rr(h * .6, h - .1), rr(-.45, .45), { ry: rr(-.15, .15) });
   });
-  const r = g ? W.half + .1 : .78; if (m !== 1) for (const [u, k] of [[-len / 2, chunks[0]], [len / 2, chunks.at(-1)]].filter((_, q) => !broken[q] && !cut[q])) { put(l.mt, cyl(r, r, h + DEEP + .02, 16), u, k.y + (h - DEEP) / 2 + .01, 0); put(l.mt, cyl(r + .12, r + .12, .2, 16), u, k.y + h - .1, 0, { c: l.trim }); }
+  const r = W.half + (g ? .1 : .16); if (m !== 1) for (const [u, k] of [[-len / 2, chunks[0]], [len / 2, chunks.at(-1)]].filter((_, q) => !broken[q] && !cut[q])) { put(l.mt, cyl(r, r, h + DEEP + .02, 16), u, k.y + (h - DEEP) / 2 + .01, 0); put(l.mt, cyl(r + .12, r + .12, .2, 16), u, k.y + h - .1, 0, { c: l.trim }); }
 }
 /* The tall wall in stone: a stepped foot, a parapet on brackets, and room for two rows of men behind it. */
 function greatStone(l, L, W) {
@@ -468,7 +469,7 @@ function ruin(cls, m, root) {
 /* A toy soldier on a round base, about 1 high, looking along +z. side: 0 red, 1 blue. type: 0 spearman, 1 archer, 2 crew of a siege engine,
    3 knight, 4 crossbowman, 5 swordsman (the numbers are in units.js). */
 function soldier(side, type) {
-  if (type > 18) return more.folk(side ? BLUE : RED, type); if (type > 11) return celt.folk(side ? BLUE : RED, type); if (type > 5) return folk(side, type);
+  if (type > 32) return kin.folk(side ? BLUE : RED, type, !!side); if (type > 18) return more.folk(side ? BLUE : RED, type); if (type > 11) return celt.folk(side ? BLUE : RED, type); if (type > 5) return folk(side, type);
   const c = side ? BLUE : RED, met = 0xa9abad, g = THREE, P = (geo, col, x, y, z, ry, rx, rz) => put('paint', geo, x, y, z, { c: col, ry, rx, rz });
   P(new g.CylinderGeometry(.27, .3, .08, 10), 0x2f2a20, 0, .04, 0); for (const k of [-1, 1]) P(new g.BoxGeometry(.1, .32, .12), 0x4a3b2c, k * .08, .23, -k * .03);
   P(new g.CylinderGeometry(.14, .19, .4, 8), c, 0, .55, 0); P(new g.CylinderGeometry(.168, .168, .05, 8, 1, true), 0x3d2c1d, 0, .5, 0); P(new g.SphereGeometry(.095, 7, 5), 0xc79a77, 0, .84, 0);
@@ -616,6 +617,8 @@ const ENGINE = {
   /* hangs on its axle */
   oilcup() { PT(C3(.035, .035, .92, 6), 0x3a3632, 0, 0, 0, { rz: Math.PI / 2 }); PT(C3(.31, .33, .24, 14), 0x45423d, 0, -.1, 0); PT(C3(.33, .2, .17, 14), 0x45423d, 0, -.3, 0); PT(new THREE.TorusGeometry(.31, .035, 6, 16), 0x57534c, 0, .03, 0, { rx: Math.PI / 2 }); PT(B3(.16, .06, .14), 0x57534c, 0, .02, .34); },
   oilfill() { PT(C3(.285, .285, .02, 14), 0xb87a1c, 0, .01, 0); for (const [x, z, r] of [[.1, .08, .05], [-.12, -.03, .07], [.02, -.14, .04]]) PT(new THREE.SphereGeometry(r, 7, 4), 0xe0a63a, x, .012, z); },
+  /* A powder keg with its fuse, as the dwarf engineer throws it. */
+  keg() { PT(C3(.15, .15, .36, 9), 0x8a5f38, 0, 0, 0); for (const y of [-.11, .11]) PT(C3(.16, .16, .04, 9), 0x55514c, 0, y, 0); PT(C3(.014, .014, .14, 4), 0xe0d6bd, 0, .25, 0); },
   rope() { const g = C3(.022, .022, 1, 4); PT(g, 0xcdb68c, 0, 0, .5, { rx: Math.PI / 2 }); },
   arrow() { PT(C3(.017, .017, .62, 4), 0x9a7448, 0, 0, 0, { rx: Math.PI / 2 }); PT(C3(0, .035, .12, 4), 0x8d9094, 0, 0, .36, { rx: Math.PI / 2 }); PT(B3(.09, .012, .14), 0xe9e4da, 0, 0, -.27); PT(B3(.012, .09, .14), 0xe9e4da, 0, 0, -.27); },
 };

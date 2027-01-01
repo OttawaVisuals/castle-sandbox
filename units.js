@@ -41,9 +41,45 @@ export const MEN = [
   { n: 'War boar', charge: 'boar', low: 1, hp: 150, reach: .95, hurt: [22, 38], cool: [1, 1.5], block: 0, arm: [.1, .1], pace: 1.75, door: 0, tall: .7, push: 3, gait: .05, jab: .1 },
   { n: 'Mason', aid: 'mason', hp: 85, reach: .95, hurt: [15, 25], cool: [1.3, 2], block: 0, arm: [0, .05], pace: 1.05, door: 0 },   // mends gates, walls and towers (mason.js)
   { n: 'Shield bearer', pavise: 1, hp: 130, reach: .95, hurt: [14, 24], cool: [1.5, 2.2], block: .55, arm: [.1, .3], pace: .95, door: 4, push: 2.5 },   // keeps arrows off those behind him (cover.js)
+  // the third lot, 33 to 41: more dwarves and elves, and the king's men (models in kin.js)
+  { n: 'Dwarf pikeman', brace: 2, pike: 1.8, hp: 150, reach: 1.9, hurt: [28, 46], cool: [1.8, 2.5], block: 0, arm: [.32, .42], pace: .78, door: 6, push: 3 },
+  { n: 'Dwarf crossbowman', hp: 120, reach: .9, hurt: [20, 34], cool: [1.4, 2], block: 0, arm: [.3, .5], pace: .76, door: 5, push: 2.5, shot: { range: 11.5, hurt: [44, 66], cool: [7, 9.2], fast: 24, slow: 13, off: [.1, .036], pierce: 1.6 } },
+  { n: 'Boar rider', charge: 'tusker', torch: 1, hp: 240, reach: 1.35, hurt: [32, 52], cool: [1.2, 1.7], block: .2, arm: [.28, .4], pace: 1.75, door: 0, big: .36, tall: 1.5, push: 8, gait: .03, jab: .07 },
+  { n: 'Elf spearman', brace: 1, hp: 108, reach: 1.45, hurt: [25, 40], cool: [1, 1.5], block: .38, arm: [.08, .18], pace: 1.15, door: 5 },
+  { n: 'Elk rider', charge: 'elk', torch: 1, hp: 195, reach: 1.5, hurt: [28, 44], cool: [.95, 1.4], block: .15, arm: [.12, .2], pace: 2.25, door: 0, big: .36, tall: 1.9, push: 7, gait: .02, jab: .05 },
+  { n: 'Royal guard', hp: 135, reach: 1.05, hurt: [26, 42], cool: [1, 1.5], block: .42, arm: [.2, .35], pace: .95, door: 8, push: 2 },
+  { n: 'Royal spearman', brace: 1, hp: 128, reach: 1.35, hurt: [26, 44], cool: [1.3, 1.9], block: .38, arm: [.18, .3], pace: .95, door: 6, push: 1.5 },
+  { n: 'Royal archer', hp: 82, reach: .95, hurt: [14, 24], cool: [1.1, 1.7], block: 0, arm: [.05, .15], pace: 1.05, door: 3, shot: { range: 15, hurt: [23, 37], cool: [2.9, 4.1], fast: 17, slow: 9, off: [.08, .032] } },
+  { n: 'Royal rider', charge: 'horse', torch: 1, hp: 205, reach: 1.5, hurt: [30, 48], cool: [1.1, 1.6], block: .28, arm: [.22, .32], pace: 2.05, door: 0, big: .34, tall: 1.7, push: 7, gait: .02, jab: .05 },
+  // heroes, 42 to 49. hero: the power he has (POWERS, heroes.js). The engineer also works as a mason; aid 'healer' heals like a druid, aid 'seer' only keeps him behind the others.
+  { n: 'Dwarf king', hero: 'hammer', hp: 950, reach: 1.25, hurt: [70, 110], cool: [1.3, 1.8], block: .3, arm: [.4, .6], pace: .86, door: 40, push: 10, sweep: 3, jab: .3 },
+  { n: 'Dwarf engineer', hero: 'keg', aid: 'mason', hp: 420, reach: 1, hurt: [34, 56], cool: [1.2, 1.7], block: .1, arm: [.3, .45], pace: .9, door: 12, push: 4 },
+  { n: 'Elf queen', hero: 'rain', hp: 480, reach: 1.1, hurt: [34, 52], cool: [.7, 1.1], block: .1, arm: [.15, .3], pace: 1.2, door: 5, push: 3, shot: { range: 20, hurt: [42, 62], cool: [1.4, 2], fast: 21, slow: 11, off: [.05, .018] } },
+  { n: 'Elf healer', hero: 'light', aid: 'healer', hp: 360, reach: 1.1, hurt: [18, 30], cool: [1.2, 1.8], block: 0, arm: [.05, .15], pace: 1.1, door: 0, push: 2 },
+  { n: 'King', hero: 'cry', hp: 860, reach: 1.25, hurt: [55, 85], cool: [.9, 1.3], block: .4, arm: [.35, .5], pace: 1, door: 20, push: 8, sweep: 2, jab: .3 },
+  { n: 'Marshal', hero: 'wall', hp: 860, reach: 1.15, hurt: [48, 76], cool: [1, 1.5], block: .6, arm: [.45, .65], pace: .9, door: 18, push: 10 },
+  { n: 'Orc warlord', hero: 'rage', hp: 1000, reach: 1.45, hurt: [65, 105], cool: [1.2, 1.7], block: .1, arm: [.3, .4], pace: 1.02, door: 35, push: 10, sweep: 3, jab: .3 },
+  { n: 'Orc shaman', hero: 'curse', aid: 'seer', hp: 330, reach: 1.1, hurt: [20, 34], cool: [1.2, 1.8], block: 0, arm: [0, .1], pace: 1, door: 0, push: 2 },
 ];
 /* "100 at once", from the front rank to the back: [kind, how many of a hundred]. */
-export const HOST = [[3, 10], [5, 16], [20, 12], [0, 16], [32, 6], [22, 2], [1, 24], [4, 14]], ORCS = [[7, 22], [6, 58], [24, 20]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [28, 12], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]];
+export const HOST = [[3, 10], [5, 16], [20, 12], [0, 16], [32, 6], [22, 2], [1, 24], [4, 14]], ORCS = [[7, 22], [6, 58], [24, 20]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [28, 12], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]],
+  DWARVES = [[33, 24], [11, 46], [34, 30]], ELVES = [[36, 30], [10, 32], [9, 38]], ROYALS = [[39, 28], [38, 36], [40, 36]];
+/* Heroes (heroes.js). Men of his side within r of a hero hit this much harder and lose this much of what a blow takes (two heroes do not add up). When he falls, those within fall.r hit only fall.hit
+   as hard for fall.last seconds. first: no power before this many seconds of a battle. */
+export const HERO = { r: 6.5, hit: 1.12, take: .9, first: 3, fall: { r: 9, hit: .75, last: 15 } };
+/* What each hero can do. rest: seconds until he can do it again. foes, friends: on his own he waits until there are this many around him, or where it lands (cry, wall, rage: until so many of the friends have somebody to fight). far: how far away it lands, r: how wide it works, last: for how long.
+   hammer: throws people down and cracks gates. keg: a powder keg. rain: n arrows on one spot. light: gives back `part` of everybody's health (big: of a troll's). cry: hit harder, run faster. wall: what is left of a blow.
+   rage: the same as cry, and they strike faster. curse: enemies hit this much less hard and walk this much slower. load: how much faster engines near an engineer are loaded. */
+export const POWERS = {
+  hammer: { n: 'Hammer blow', r: 3.1, hurt: [65, 110], gate: 240, down: 1.8, rest: 17, foes: 4 },
+  keg: { n: 'Powder keg', far: 10, r: 2, hurt: 82, wall: .35, tower: .2, gate: 260, rest: 20, foes: 4, load: 1.6, near: 7 },
+  rain: { n: 'Rain of arrows', far: 18, r: 2.6, lot: 48, last: 2.4, hurt: [26, 42], rest: 20, foes: 6 },
+  light: { n: 'Healing light', r: 7, part: .6, big: .25, rest: 24, friends: 5 },
+  cry: { n: 'Battle cry', r: 8, hit: 1.3, pace: 1.35, last: 9, rest: 22, foes: 3, friends: 5 },
+  wall: { n: 'Shield wall', r: 6.5, take: .45, last: 10, rest: 24, foes: 3, friends: 5 },
+  rage: { n: 'Rage', r: 8, hit: 1.2, pace: 1.3, cool: .7, last: 9, rest: 22, foes: 3, friends: 5 },
+  curse: { n: 'Curse', far: 12, r: 3.6, hit: .65, pace: .6, last: 10, rest: 22, foes: 5 },
+};
 /* Druids. near: how far his healing reaches, heal: health a second for each man there (four times that for a giant); two druids do not
    heal the same man twice as fast. Mist: he calls it up when at least `foes` enemy shooters can reach him and `friends` of his own stand
    close by. It lies `r` wide around him for `last` seconds, then he needs `rest`. An enemy shot at anyone in it goes wide by `wide`
@@ -57,6 +93,8 @@ export const RUSH = {
   chariot: { hurt: [32, 60], slow: 1.3, keep: .84, spear: [20, 34], out: [6, 9], stuck: 1.6, turn: 2.6, front: 1.75, side: .62, likes: 2.5 },
   horse: { hurt: [28, 48], slow: 1.5, keep: .66, spear: [42, 68], out: [5, 8], stuck: 1, turn: 3.6, front: 1.3, side: .42, likes: 2.5 },
   wolf: { hurt: [16, 30], slow: 1.4, keep: .72, spear: [27, 44], out: [4, 6], stuck: .8, turn: 5, front: 1.05, side: .36, likes: 7 },
+  tusker: { hurt: [34, 56], slow: 1.2, keep: .8, spear: [32, 54], out: [5, 8], stuck: 1.1, turn: 3, front: 1.25, side: .44, likes: 1 },
+  elk: { hurt: [28, 46], slow: 1.5, keep: .7, spear: [40, 64], out: [6, 9], stuck: .9, turn: 4.4, front: 1.35, side: .44, likes: 4 },
   boar: { hurt: [22, 38], slow: 1.2, keep: .9, spear: [26, 42], out: [5, 8], stuck: .8, turn: 3.4, front: .85, side: .36, likes: 0 },
 };
 /* Banners and horns. near: how far a banner works, hit: how much harder men hit there, hold: a side with a banner runs only when this share
@@ -89,6 +127,10 @@ export const SCREEN = { stop: .88, wide: 1.85, back: 3.4, high: 3 };
    blind: how often a rider only sees them when it is too late, snap: how often a piece breaks when somebody runs into it. */
 /* A tower outside the walls with a high bridge. door: blows before the door at its foot gives (a gate takes 900), raid: how many attackers go for it: so many, this many more for each man in it, and at most,
    part: never more than this share of those who fight hand to hand. cut: seconds of work for one man to cut the bridge, axes: how many do it, far: from how far away they come. */
+/* The keep. door: blows before its door gives (a gate takes 900), room: men inside a floor, next to those at its windows, top: on an open top, storm: attackers at once on a floor, help: how many more than the enemies there come down to fight,
+   hit: how much harder the castle's men hit while it stands, near: how close to the door one can hack at it, out: how long the reserve takes to come out, calm: weaker than this much of the castle's men, and those come out again, or after
+   this long without a fight (quiet), rest: seconds until they may go in once more, end: how long the battle goes on when the keep is lost, far: who is farther away does not come, gone: a side that runs is off the table after this long, dy: the floor. */
+export const KEEP = { door: 900, room: 25, top: 8, storm: 16, help: 4, hit: 1.1, near: 1.7, out: 2, calm: .45, quiet: 35, rest: 25, end: 12, far: 90, gone: 90, dy: .3 };
 export const OUTER = { door: 400, raid: [6, 2, 18], part: .35, cut: 14, axes: 3, far: 22 };
 /* A back door through a wall. hp: how much it takes (a gate takes 900), wide: half the way through, toll: how much longer the way through it counts, so that most attackers still go for the gate. */
 export const POSTERN = { hp: 330, wide: .62, toll: 12 };
@@ -138,5 +180,5 @@ export const RIDE = { first: 10, men: [5, 14], share: .6, far: 48, dare: 1.1, to
    wait: seconds without a fight before one of them goes looking for the enemy, when nobody is near and when they are at the gate;
    back: a careful side falls back when those inside are worth this much more than its own fighters, or those inside and at the gate once only this part of its fighters is left (lost);
    pull: how many steps farther a strong man walks to stand in front; lanes: with so many men there are gaps between the files. */
-export const RANKS = { roam: [.12, 2, 8], home: .2, gap: 2.6, few: 3, arc: [.5, 1.5, 2.8], leash: 1.5, wait: [6, 14], back: 1.1, lost: .7, pull: 4, lanes: 16 };
+export const RANKS = { roam: [.12, 2, 8], home: .2, gap: 2.6, few: 3, arc: [.5, 1.5, 2.8], leash: 1.5, wait: [6, 14], back: [1.1, 1.4], lost: [.7, .4], pull: 4, lanes: 16 };
 export const GUARD = { key: .3, idle: [6, 15, 8],  dry: 4, watch: [2, 2, 0], ward: 6, far: 70, pick: 26, scan: 90, see: [8, 13], few: [3, 16], late: 5, lost: 7, odds: [3.5, 2.2], group: 6, haste: 1.2, calm: 12, rally: 5, stray: 4 };

@@ -253,7 +253,7 @@ export function createEngines(A) {
     return best;
   }
   function catapult(e, dt) {
-    if (!e.crew.length) { e.work = 0; e.v = 0; return; } e.t += dt * (.4 + .6 * e.crew.length / 3);
+    if (!e.crew.length) { e.work = 0; e.v = 0; return; } e.t += dt * (.4 + .6 * e.crew.length / 3) * (e.st === 'load' ? e.quick || 1 : 1);
     if (e.st === 'fire') { e.arm = mix(LOADED, FIRED, Math.min(1, e.t / .15)); if (e.t >= .13 && e.ball) { e.ball = 0; toss(e, CATAPULT, { x: e.x + Math.sin(e.a) * .5, y: e.y + 2.2, z: e.z + Math.cos(e.a) * .5 }, e.aim, e.kind === HOT); } if (e.t > .5) { e.st = 'load'; e.t = 0; } return; }
     if (e.st === 'load') { e.v = 0; const u = e.t / CATAPULT.reload; e.work = u < .8 ? 1 : 0; e.arm = mix(FIRED, LOADED, Math.min(1, u / .7)); if (u > .8) e.ball = 1; if (u >= 1) { e.st = 'aim'; e.t = R(-.6, 0); e.aim = null; } return; }
     // idle, aiming or on the way
@@ -274,7 +274,7 @@ export function createEngines(A) {
   /* Turns the bow or the frame; returns how far off it still is. */
   function swing(e, a, dt) { const d = diff(e.b, a); e.b += Math.sign(d) * Math.min(Math.abs(d), 1.3 * dt); return Math.abs(diff(e.b, a)); }
   function scorpion(e, dt) {
-    if (!e.crew.length) { e.work = 0; return; } e.t += dt * (.3 + .35 * e.crew.length);
+    if (!e.crew.length) { e.work = 0; return; } e.t += dt * (.3 + .35 * e.crew.length) * (e.st === 'load' ? e.quick || 1 : 1);
     if (e.st === 'load') { e.work = e.t < SCORPION.reload * .8 ? 1 : 0; e.up += (0 - e.up) * Math.min(1, dt * 2); if (e.t > SCORPION.reload * .85) e.ball = 1; if (e.t >= SCORPION.reload) { e.st = 'aim'; e.t = 0; e.aim = null; } return; }
     e.work = 0; e.wait -= dt; if (e.aim && (e.aim.q.dead || e.aim.q.up || e.t > 3)) e.aim = null; if (!e.aim) { if (e.wait <= 0) { e.wait = R(.4, .8); e.aim = A.war.pickBolt(e); e.t = 0; } return; }
     const { q, T } = e.aim, d = Math.hypot(q.x - e.x, q.z - e.z), rise = Math.atan2((q.y + .5 - e.y - 1.1 + 7 * T * T) / T, d / T); e.up += (rise - e.up) * Math.min(1, dt * 5);
@@ -289,7 +289,7 @@ export function createEngines(A) {
     return best;
   }
   function smallcat(e, dt) {
-    if (!e.crew.length) { e.work = 0; return; } e.t += dt * (.3 + .35 * e.crew.length);
+    if (!e.crew.length) { e.work = 0; return; } e.t += dt * (.3 + .35 * e.crew.length) * (e.st === 'load' ? e.quick || 1 : 1);
     if (e.st === 'fire') {
       e.arm = mix(LOADED, FIRED, Math.min(1, e.t / .14)); if (e.t >= .12 && e.ball) { e.ball = 0; const { q, y } = e.aim, d = Math.hypot(q.x - e.x, q.z - e.z), T = Math.min(2.7, Math.max(1.1, d / 13)), l = q.v > .1 ? Math.min(3, q.v * T * .85) : 0; toss(e, SMALLCAT, { x: e.x + Math.sin(e.b) * .35, y: e.y + 1.4, z: e.z + Math.cos(e.b) * .35 }, { x: q.x + Math.sin(q.a) * l, y, z: q.z + Math.cos(q.a) * l }, false, 1); }
       if (e.t > .5) { e.st = 'load'; e.t = 0; e.aim = null; } return;
@@ -384,7 +384,7 @@ export function createEngines(A) {
     for (const e of list) if (e.kind === SCR && e.crew.length && !e.ord && e.st !== 'turn' && !(e.lost > now) && A.war.attacks(e.s)) { const g = A.war.cover.place(e); e.lost = now + 2200; if (!g) return true; const f = field(g.k, 1e9, wide()); if (!(f.dist[e.k] < Infinity)) return true; e.at = g; e.goal = g.k; e.f = f; e.st = 'go'; e.t = 0; return true; }
     for (const e of list) if (e.ord?.hit && e.far && rolls(e) && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now)) { const t = aimOf(e), k = t ? within(e, t) : -1; if (k < 0) { e.lost = now + 3000; if (t) A.war.tell(`${A.SIDES[e.s]}'s ${ENAMES[e.kind]} cannot get within reach of that.`); return true; } e.post = { k, idle: 0 }; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
     for (const e of list) if (rolls(e) && !e.ord && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now) && A.war.holder >= 0 && A.war.attacks(e.s) && !A.war.wayIn(e.s)) { const k = pickPost(e); if (k < 0) { e.lost = now + 5000; return true; } e.post = { k, idle: 0 }; e.late = 90; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
-    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.dry || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.ord && !m.up && !m.foe && !m.post && !m.deep).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming, far = e.kind === RAM || e.kind === TOW || e.far2 ? 45 : 20; if (n <= 0 || (e.crew.length > NEED[e.kind] / 2 && e.kind !== RAM && e.kind !== TOW)) continue; e.rf = field(e.k, far + 2); const arms = A.men.some(m => m.s === e.s && !m.dead && !m.e && !MEN[m.t].shot && !m.low && !MEN[m.t].aid); A.men.filter(m => m.s === e.s && (!MEN[m.t].shot || !arms) && !m.low && !MEN[m.t].aid && !MEN[m.t].boom && !m.job && !m.dead && !m.e && !m.ord && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < far).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
+    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.dry || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.ord && !m.up && !m.foe && !m.post && !m.deep).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming, far = e.kind === RAM || e.kind === TOW || e.far2 ? 45 : 20; if (n <= 0 || (e.crew.length > NEED[e.kind] / 2 && e.kind !== RAM && e.kind !== TOW)) continue; e.rf = field(e.k, far + 2); const arms = A.men.some(m => m.s === e.s && !m.dead && !m.e && !MEN[m.t].shot && !m.low && !MEN[m.t].aid && !MEN[m.t].hero); A.men.filter(m => m.s === e.s && (!MEN[m.t].shot || !arms) && !m.low && !MEN[m.t].aid && !MEN[m.t].hero && !MEN[m.t].boom && !m.job && !m.dead && !m.e && !m.ord && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < far).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
     return false;
   }
   /* A soldier who reached the engine he was sent to. */

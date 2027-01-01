@@ -36,8 +36,8 @@ function teeth(l, y, z, lo = .4, hi = .95, turn = 0) { let u = -l / 2; while (u 
 
 // ---------- walls and bridges ----------
 /* One straight stretch of wall, standing on its own ground. L: how long. */
-export function wall(L) {
-  const h = WALL_H, t = 1.25, f = t / 2;
+export function wall(L, t) {
+  const h = WALL_H, f = t / 2;
   put('rag', box(L, h + DEEP, t), 0, (h - DEEP) / 2, 0); put('rag', box(L, DEEP + .35, t + .5), 0, (.35 - DEEP) / 2, 0, { c: BASE });
   put('rag', ridge([[-f - .16, -DEEP], [-f, h - .2], [f, h - .2], [f + .3, .1], [f + .3, -DEEP]], L), 0, 0, 0, { ry: -H });   // both faces lean in
   for (const k of [-1, 1]) studs(Math.round(L * 1.15), .4, h - .7, (u, y, g) => put('bare', g, (u - .5) * (L - .7), y, k * (f + (k > 0 ? .3 : .16) * (1 - y / h) - .02), { c: LIGHT }));
