@@ -2,7 +2,7 @@
 // `A` is what army.js shares: the soldiers, how they walk, and the map `A.w`.
 import * as THREE from 'three';
 import { mats, capture, ENGINE, LADDER, M, reseed, WALL_H, HX, HZ } from './parts.js';
-import { MEN, CATAPULT, SMALLCAT, SCORPION, RIDE } from './units.js';
+import { MEN, CATAPULT, SMALLCAT, SCORPION, RIDE, MAKE } from './units.js';
 import { inside, heightAt, grid, cellAt } from './land.js';
 import { N, W, nav, WALK, cx, cz, yAt, field, step, under, nearest } from './paths.js';
 
@@ -33,7 +33,7 @@ export function createEngines(A) {
   const rod = (x, y, z, a, tip) => M(x, y, z, a, tip);
   function ladderAt(e) {
     if (e.foot && e.st !== 'go') { const u = e.st === 'raise' ? Math.min(1, e.t / 1.7) : 1, f = e.foot, q = u * u * (3 - 2 * u), s = e.from; return s && u < 1 ? rod(mix(s.x - Math.sin(s.a) * 2.6, f.x, q), mix(s.y + .8, f.y, q), mix(s.z - Math.cos(s.a) * 2.6, f.z, q), s.a + diff(s.a, f.a) * q, mix(Math.PI / 2, f.lean, q)) : rod(f.x, f.y + (e.st === 'left' ? .1 : 0), f.z, f.a, e.ang ?? f.lean); }
-    const h = e.crew.length ? .8 : .08; return rod(e.x - Math.sin(e.a) * 2.7 * Math.cos(e.rx), e.y + h + Math.sin(e.rx) * 2.7, e.z - Math.cos(e.a) * 2.7 * Math.cos(e.rx), e.a, Math.PI / 2 + e.rx);
+    const h = e.crew.length && e.st !== 'make' ? .8 : .08; return rod(e.x - Math.sin(e.a) * 2.7 * Math.cos(e.rx), e.y + h + Math.sin(e.rx) * 2.7, e.z - Math.cos(e.a) * 2.7 * Math.cos(e.rx), e.a, Math.PI / 2 + e.rx);
   }
   function draw(solid) {
     for (let s = 0; s < 2; s++) {
@@ -109,10 +109,11 @@ export function createEngines(A) {
 
   // ---------- ladders ----------
   function pickWall(e) {
-    const taken = list.filter(q => q !== e && q.kind === LAD && q.site && q.st !== 'left').map(q => q.site), d = field(e.k, 1e9, wide()).dist, foes = A.war.foes(e.s); let best = null, bs = 1e9;
+    const taken = list.filter(q => q !== e && q.kind === LAD && q.site && q.st !== 'left').map(q => q.site), d = field(e.k, 1e9, wide()).dist, foes = A.war.foes(e.s), F = A.war.routes[e.s]?.dist; let best = null, bs = 1e9;
     const at = e.ord?.wall; for (const p of sites()) {
       if (at && Math.hypot(p.px - at.x, p.pz - at.z) > 4.5) continue; if (!A.war.theirs(p.o, e.s) || !(d[p.foot.k] < Infinity) || taken.some(q => Math.hypot(q.px - p.px, q.pz - p.pz) < 1.9)) continue;
-      let v = d[p.foot.k] + (p.far ? nav.comp[p.far.k] === nav.comp[p.foot.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); for (const q of foes) if (Math.abs(q.x - p.px) < 3 && Math.abs(q.z - p.pz) < 3 && q.y > p.top - .5) v += .8; for (const q of taken) v += Math.max(0, 5 - Math.hypot(q.px - p.px, q.pz - p.pz)) * .4; if (v < bs) { bs = v; best = p; }
+      let v = d[p.foot.k] + (p.far ? nav.comp[p.far.k] === nav.comp[p.foot.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); if (F && F[p.kt] === Infinity && !(p.far && F[p.far.k] < Infinity)) v += 200;   // from up there you cannot get at anybody
+      for (const q of foes) if (Math.abs(q.x - p.px) < 3 && Math.abs(q.z - p.pz) < 3 && q.y > p.top - .5) v += .8; for (const q of taken) v += Math.max(0, 5 - Math.hypot(q.px - p.px, q.pz - p.pz)) * .4; if (v < bs) { bs = v; best = p; }
     }
     return best;
   }
@@ -253,7 +254,7 @@ export function createEngines(A) {
   function chosen(e, r) { const h = e.ord?.hit; if (!h) return null; const all = (h.e ? h.e.crew : h.prey || []).filter(q => !q.dead); if (!all.length && (!h.e || h.e.dead)) { e.ord = null; return null; } const l = all.filter(q => !q.up && Math.hypot(q.x - e.x, q.z - e.z) < r); return l.length ? l : null; }
   /* The nearest place from where it can throw at t. */
   function within(e, t) { const d = field(e.k, 1e9, wide()).dist; let best = -1, bs = 1e9; for (let k = 0; k < N; k++) { if (k % W & 1 || !(d[k] < bs) || nav.pace[k] < .55 || nav.room[k] < 1.1 || grid.wat[cellAt(cx(k), cz(k))]) continue; const r = Math.hypot(cx(k) - t.x, cz(k) - t.z); if (r < CATAPULT.near + 1 || r > reach(CATAPULT, { y: nav.y[k] }, t.y) - .6 || list.some(q => q !== e && Math.hypot((q.post ? cx(q.post.k) : q.x) - cx(k), (q.post ? cz(q.post.k) : q.z) - cz(k)) < 3.2)) continue; bs = d[k]; best = k; } return best; }
-  const UP = { up: 1, raise: 1, tip: 1, left: 1, done: 1 };
+  const UP = { make: 1, up: 1, raise: 1, tip: 1, left: 1, done: 1 };
   /* c: an order as in orders.js, with site: the part of a building that was clicked. Returns what is wrong, or nothing. */
   function order(e, c) {
     if (e.fire || e.dead || UP[e.st]) return 'busy'; const stop = () => { if (e.kind < CAT) { e.st = 'idle'; e.door = e.site = null; } else if (e.st === 'sent') e.st = 'aim'; e.ord = e.post = e.f = null; e.goal = -1; e.v = 0; e.lost = 0; e.fail = 0; e.wait = 0; if (e.st !== 'fire') e.aim = null; };
@@ -271,6 +272,10 @@ export function createEngines(A) {
   /* On the way to the place the player picked. There a catapult shoots at whatever it can reach; a ram or a ladder waits. */
   function sent(e, dt) { if (!e.crew.length) { e.v = 0; return; } if (rolls(e)) { e.work = 0; e.arm += (LOADED - e.arm) * Math.min(1, dt); } if (!e.f) return; if (Math.hypot(cx(e.goal) - e.x, cz(e.goal) - e.z) < .5 || (e.t += dt) > 150) { e.v = 0; e.f = null; e.st = e.kind < CAT ? 'wait' : e.ball ? 'aim' : 'load'; e.t = 0; return; } along(e, dt); }
 
+  /* A ladder that men without a way in make where m stands. Returns it, null if there is no room here, or 'none' if no wall can be climbed. */
+  function craft(m) { const e = add({ kind: LAD, s: m.s, x: m.x, y: m.y, z: m.z, a: m.a, crew: 0 }); if (!e) return null; Object.assign(e, { st: 'make', lost: 0, fail: 0, work: 0, site: null, foot: null, hurt: 0, ord: null, old: 0 }); if (!pickWall(e)) { list = list.filter(q => q !== e); return 'none'; } lastJoin = 0; return e; }
+  function make(e, dt) { e.v = 0; e.work = e.crew.length ? 1 : 0; e.old += dt; if (!e.crew.length) { if (e.old > 25) e.dead = 1; return; } e.t += dt * e.crew.length / NEED[LAD]; if (Math.random() < dt * 3) { const m = e.crew[Math.random() * e.crew.length | 0]; m.lunge = 1; w.fx().burst(m.x + Math.sin(m.a) * .3, m.y + .3, m.z + Math.cos(m.a) * .3, [.15, .1, .15, 0], 'wood', 2, [0, 0], .35); } if (e.t >= MAKE.time) { e.st = 'idle'; e.t = 0; e.work = 0; } }
+
   // ---------- set alight by a party from the castle ----------
   function light(e) { if (e.fire || e.dead) return; e.fire = .01; e.aim = e.post = null; e.work = e.v = 0; free(e); w.burn(e.x, e.y + .5, e.z, RIDE.burn); A.war.tell(`${A.SIDES[e.s]}'s ${ENAMES[e.kind]} is burning!`); }
   function flames(e, dt) { e.fire += dt; if (Math.random() < dt * 26) w.fx().lick(e.x + R(-.7, .7), e.y + R(.3, 1.7), e.z + R(-.7, .7), R(.4, .9)); if (e.fire > RIDE.burn) smash(e); }
@@ -281,7 +286,7 @@ export function createEngines(A) {
   const WORK = [ladder, ram, catapult, catapult, scorpion, smallcat];
   function tick(dt) {
     const fight = A.war.on; for (const e of list) {
-      if (e.fire) { flames(e, dt); continue; } const x = e.x, z = e.z; if (fight) e.st === 'sent' ? sent(e, dt) : e.st === 'wait' ? e.v = 0 : WORK[e.kind](e, dt); else if (e.st === 'march') { if (along(e, dt) !== undefined && Math.hypot(e.to.x - e.x, e.to.z - e.z) < .25 || (e.t += dt) > 240) { e.st = 'idle'; e.v = 0; } } else e.v *= .6;
+      if (e.fire) { flames(e, dt); continue; } const x = e.x, z = e.z; if (fight) e.st === 'sent' ? sent(e, dt) : e.st === 'wait' ? e.v = 0 : e.st === 'make' ? make(e, dt) : WORK[e.kind](e, dt); else if (e.st === 'march') { if (along(e, dt) !== undefined && Math.hypot(e.to.x - e.x, e.to.z - e.z) < .25 || (e.t += dt) > 240) { e.st = 'idle'; e.v = 0; } } else e.v *= .6;
       if (!fixed(e) && (x !== e.x || z !== e.z)) lie(e, Math.min(1, dt * 8)); if (e.st !== 'up' && e.st !== 'left') { seat(e, dt); if (e.kind !== LAD) shove(e, dt); }
     }
     if (list.some(e => e.dead)) list = list.filter(e => !e.dead);
@@ -295,13 +300,15 @@ export function createEngines(A) {
     }
     for (const e of list) if (e.ord?.hit && e.far && rolls(e) && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now)) { const t = aimOf(e), k = t ? within(e, t) : -1; if (k < 0) { e.lost = now + 3000; if (t) A.war.tell(`${A.SIDES[e.s]}'s ${ENAMES[e.kind]} cannot get within reach of that.`); return true; } e.post = { k, idle: 0 }; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
     for (const e of list) if (rolls(e) && !e.ord && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now) && A.war.holder >= 0 && A.war.attacks(e.s) && !A.war.wayIn(e.s)) { const k = pickPost(e); if (k < 0) { e.lost = now + 5000; return true; } e.post = { k, idle: 0 }; e.late = 90; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
-    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.ord && !m.up && !m.foe).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming; if (n <= 0 || e.crew.length > NEED[e.kind] / 2) continue; e.rf = field(e.k, 22); A.men.filter(m => m.s === e.s && !MEN[m.t].shot && !m.low && !MEN[m.t].aid && !m.dead && !m.e && !m.ord && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < 20).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
+    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.ord && !m.up && !m.foe).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming; if (n <= 0 || e.crew.length > NEED[e.kind] / 2) continue; e.rf = field(e.k, 22); const arms = A.men.some(m => m.s === e.s && !m.dead && !m.e && !MEN[m.t].shot && !m.low && !MEN[m.t].aid); A.men.filter(m => m.s === e.s && (!MEN[m.t].shot || !arms) && !m.low && !MEN[m.t].aid && !m.dead && !m.e && !m.ord && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < 20).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
     return false;
   }
   /* A soldier who reached the engine he was sent to. */
   function enlist(m) { const e = m.join; if (!e || e.dead || e.crew.length >= NEED[e.kind] || !list.includes(e)) { m.join = null; return; } if (Math.hypot(m.x - e.x, m.z - e.z) > 1.9) return; m.join = null; m.e = e; m.foe = m.shot = null; e.crew.push(m); }
   /* Is any engine of this side still trying to open a way in? */
-  const busy = s => list.some(e => e.s === s && (e.crew.length || A.men.some(m => m.join === e)) && (e.kind === LAD ? ['idle', 'go', 'raise', 'tip'].includes(e.st) : e.kind === RAM ? ['idle', 'go', 'line', 'ram'].includes(e.st) : e.break));
+  const opens = (e, s) => e.s === s && (e.crew.length || A.men.some(m => m.join === e)) && (e.kind === LAD ? ['make', 'idle', 'go', 'raise', 'tip'].includes(e.st) : e.kind === RAM ? ['idle', 'go', 'line', 'ram'].includes(e.st) : e.break), busy = s => list.some(e => opens(e, s));
+  /* The same for ladders and rams only: those are quick, so the others wait for them. */
+  const opening = s => list.some(e => e.kind < CAT && opens(e, s));
 
   /* The map changed: new footing, and ladders that lost their wall come down. */
   function mapped() {
@@ -332,5 +339,5 @@ export function createEngines(A) {
   const covers = (x, z, y) => list.some(e => { const dx = x - e.x, dz = z - e.z, s = Math.sin(e.a), c = Math.cos(e.a), h = HALF[e.kind]; return Math.abs(dx * c - dz * s) < h[0] + .45 && Math.abs(dx * s + dz * c) < h[1] + .35 && Math.abs(e.y - y) < 1.5; });
   function pick(o, d, max) { let best = null, t1 = max; for (const e of list) { const x = e.x - o.x, y = e.y + .8 - o.y, z = e.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - 1 > t1) continue; if (x * x + y * y + z * z - t * t < 1.1) { t1 = t; best = e; } } return best; }
   const r2 = v => Math.round(v * 100) / 100, save = () => list.filter(e => !e.foot && !e.fire).map(e => [e.s, 10 + e.kind, r2(e.x), r2(e.y), r2(e.z), r2(e.a), e.crew.length, ...(e.on ? [e.on, r2(e.dy)] : [])]);
-  return { get list() { return list; }, wide, fixed, order, aimOf, chosen, add, draw, tick, think, climb, open, mount, enlist, busy, mapped, hit, light, touch, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
+  return { get list() { return list; }, wide, fixed, order, aimOf, chosen, add, draw, tick, think, climb, open, mount, enlist, busy, opening, craft, mapped, hit, light, touch, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
 }

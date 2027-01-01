@@ -589,7 +589,7 @@ function startBattle() {
 }
 /* b: the table as it was. banner: the one they fight for, in fortress mode. */
 function fight(b, banner) {
-  fought = b; const no = army.war.begin(banner); if (no) { fought = null; return say(no, true); } $('all0').hidden = $('holding').hidden = !!wave; $('all1').textContent = wave ? 'Everyone' : 'All blue'; $('wavenow').hidden = !wave; $('wavenow').textContent = wave ? `Wave ${wave.n}` : '';
+  fought = b; const no = army.war.begin(banner); if (no) { fought = null; return say(no, true); } $('all0').hidden = !!wave; $('holding').hidden = true; heldShown = -1; $('all1').textContent = wave ? 'Everyone' : 'All blue'; $('wavenow').hidden = !wave; $('wavenow').textContent = wave ? `Wave ${wave.n}` : '';
   const news = $('hint').textContent; showTab('Look'); setTool(ORDER); say(news); lock(true); $('ended').hidden = true; $('running').hidden = false; speed(1); tally();
 }
 const RATES = [1, 2, 4];

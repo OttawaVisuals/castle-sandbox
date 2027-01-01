@@ -38,6 +38,8 @@ export const DRUID = { near: 4.5, heal: 3, foes: 3, friends: 4, r: 5.5, last: 15
    on before they turn, stuck: seconds they put up with standing still. turn: how fast they turn (a full circle is 6.3). */
 export const CHARIOT = { hurt: [32, 60], slow: 1.3, keep: .84, spear: [20, 34], out: [6, 9], stuck: 1.6, turn: 2.6 };
 /* The scorpion's bolt goes through up to `through` men; the small catapult throws light stones. */
+/* Ladders that attackers make when there is no way in: seconds of work for four men, and how many a side makes in one battle. */
+export const MAKE = { time: 13, most: 10 };
 export const SCORPION = { range: 22, hurt: [95, 140], reload: 6, through: 3, fast: 27, slow: 16 };
 /* Stone throwers. range: on the level; every step the target is higher takes one off, every step lower adds one, so a tower is a
    good place and a hill is hard to hit. miss: how far off the first stone lands [always, more per unit of distance], mostly too long

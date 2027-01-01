@@ -8,15 +8,16 @@ import { createRides } from './ride.js';
 import { createDruids } from './druid.js';
 import { createChariots } from './chariot.js';
 import { createOrders } from './orders.js';
+import { createSiege } from './siege.js';
 import { N, W, D, nav, WALK, GATE, cx, cz, yAt, field, sees, under, nearest, spread } from './paths.js';
 
 const LAG = 10 /* in fortress mode attackers would rather go to the banner than this much farther for a man */, HOLD = 20, G = 14, SHUT = 400, DOORHP = 900, TOPMEN = 8, AHEAD = 5;
 const R = (a, b) => a + (b - a) * Math.random(), shooter = m => !!MEN[m.t].shot, behind = m => shooter(m) || !!MEN[m.t].aid /* stays out of the fighting */, chest = q => q.big ? MEN[q.t].tall * .54 : .5, sq = (x, z) => Math.floor((z + HZ) * 2) * W + Math.floor((x + HX) * 2);
 
 export function createWar(A) {
-  const { w } = A, live = [[], []], F = [null, null], B = [null, null] /* the same for those who stay on the ground (m.low: trolls, chariots, wolves) */, O = [null, null] /* the way in on foot, once there is one: no ladders */, H = [null, null], way = [true, true], towers = [new Map(), new Map()], run = [false, false], start = [0, 0], front = [Infinity, Infinity] /* how far from the enemy most of a side is */, due = [0, 0], arrows = [], stuck = [], fallen = [], away = new Float32Array(N), inner = new Uint8Array(2 * N), jam = new Float32Array(2 * N), taken = new Set();
+  const { w } = A, live = [[], []], F = [null, null], B = [null, null] /* the same for those who stay on the ground (m.low: trolls, chariots, wolves) */, O = [null, null] /* the way in on foot, once there is one: no ladders */, H = [null, null], way = [true, true], gated = [false, false] /* is a shut gate all there is between them and the enemy */, towers = [new Map(), new Map()], run = [false, false], start = [0, 0], front = [Infinity, Infinity] /* how far from the enemy most of a side is */, due = [0, 0], arrows = [], stuck = [], fallen = [], away = new Float32Array(N), inner = new Uint8Array(2 * N), jam = new Float32Array(2 * N), taken = new Set();
   let fort = null /* fortress mode: { id of the banner, x y z, on: the tower part it stands on, k: its square, hold: seconds the attackers have held it, red, blue: men next to it } */;
-  let E = null, ring = [], turnOf = 0, lastPlan = 0, checked = 0, shutOut = -1, breach = false, arrowMesh = null, news = '';
+  let E = null, ring = [], turnOf = 0, lastPlan = 0, laid = false, yard = false /* do the walls close off any ground */, checked = 0, shutOut = -1, breach = false, arrowMesh = null, news = '';
   /* holder: the side in the castle (-1: nobody, a battle in the open). over: the result, once there is one. */
   const war = { on: false, paused: false, speed: 1, t: 0, last: 0, holder: -1, over: null, lost: [0, 0], stats: { plan: 0 } };
   const attacks = s => war.holder !== s, came = [null, null] /* where each side stood at the start */, keys = new Map(), tell = t => { if (t !== news) { news = t; w.say(t); } };
@@ -28,15 +29,18 @@ export function createWar(A) {
   // ---------- getting ready ----------
   /* Whose castle is it? Whoever has more men on top of it; if nobody has, whoever stands closest around it. */
   function whose() {
-    const p = w.objs.filter(o => o.t === 'wall' || (!o.on && SIZE[o.t])); if (p.length < 3) return -1; const up = [0, 0], d = [0, 0], n = [0, 0]; let X = 0, Z = 0; for (const o of p) { X += (o.x + (o.x2 ?? o.x)) / 2 / p.length; Z += (o.z + (o.z2 ?? o.z)) / 2 / p.length; }
+    const p = w.objs.filter(o => o.t === 'wall' || (!o.on && SIZE[o.t])), up = [0, 0], d = [0, 0], n = [0, 0]; if (!p.length) return -1; let X = 0, Z = 0; for (const o of p) { X += (o.x + (o.x2 ?? o.x)) / 2 / p.length; Z += (o.z + (o.z2 ?? o.z)) / 2 / p.length; }
     for (const m of A.men) { n[m.s]++; d[m.s] += Math.hypot(m.x - X, m.z - Z); if (m.on || (m.k >= N && nav.kind[m.k - N] === WALK)) up[m.s]++; }
+    if (p.length < 3) { const s = up[0] > up[1] ? 0 : 1; return up[s] >= n[s] * .4 ? s : -1; }
     if (up[0] !== up[1]) return up[0] > up[1] ? 0 : 1; const a = d[0] / n[0], b = d[1] / n[1]; return Math.min(a, b) > 22 ? -1 : a < b ? 0 : 1;
   }
+  /* In the open, but one side is up on walls where the other cannot follow: then those walls are what the battle is about. */
+  function claim(h) { war.holder = h; laid = false; for (const o of w.objs) if (o.t === 'gate' && !o.br) { o.sh = 1; o.dr = 0; } w.redraw(); A.fresh(); tell(`${A.SIDES[h]} holds the walls. ${A.SIDES[1 - h]} attacks.`); }
   function begin(banner) {
     const n = [A.count(0), A.count(1)]; if (!n[0] || !n[1]) return n[0] || n[1] ? `Only ${A.SIDES[n[0] ? 0 : 1]} is on the table. Add some ${n[0] ? 'blue' : 'red'} soldiers first.` : 'Place red and blue soldiers first.';
     A.halt(); A.ready(); fort = war.fort = banner ? { id: banner.id, x: 0, y: 0, z: 0, on: 0, k: -1, hold: 0, red: 0, blue: 0 } : null; war.holder = fort ? 1 : whose(); if (war.holder >= 0) for (const o of w.objs) if (o.t === 'gate' && !o.br) { o.sh = 1; o.dr = 0; }
-    Object.assign(war, { on: true, paused: false, speed: 1, t: 0, last: 0, over: null, lost: [0, 0] }); start[0] = n[0]; start[1] = n[1]; run[0] = run[1] = way[0] = way[1] = false; shutOut = -1; E = null; arrows.length = stuck.length = fallen.length = 0; news = '';
-    for (const m of A.men) Object.assign(m, { hp: MEN[m.t].hp, foe: null, shot: null, join: null, f: null, cool: R(0, 1.5), lunge: 0, stuck: 0, q: 0, go: false, up: null, round: false, ch: null, rest: R(0, 3), rolled: -9, ord: null, spot: null, came: false, side: R(-1, 1), hx: m.x, hz: m.z, ha: m.a, back: -1 });
+    Object.assign(war, { on: true, paused: false, speed: 1, t: 0, last: 0, over: null, lost: [0, 0] }); start[0] = n[0]; start[1] = n[1]; run[0] = run[1] = way[0] = way[1] = gated[0] = gated[1] = laid = false; shutOut = -1; siege.clear(); E = null; arrows.length = stuck.length = fallen.length = 0; news = '';
+    for (const m of A.men) Object.assign(m, { hp: MEN[m.t].hp, foe: null, shot: null, join: null, f: null, cool: R(0, 1.5), lunge: 0, stuck: 0, q: 0, go: false, up: null, round: false, ch: null, rest: R(0, 3), rolled: -9, ord: null, none: 0, shy: 0, dull: 0, spot: null, came: false, side: R(-1, 1), hx: m.x, hz: m.z, ha: m.a, back: -1 });
     for (const s of [0, 1]) { const l = A.men.filter(m => m.s === s), X = l.reduce((q, m) => q + m.x / l.length, 0), Z = l.reduce((q, m) => q + m.z / l.length, 0), m = l.reduce((a, b) => Math.hypot(a.x - X, a.z - Z) < Math.hypot(b.x - X, b.z - Z) ? a : b); came[s] = { x: m.x, y: m.y, z: m.z }; }
     keys.clear(); rides.begin(); orders.clear(); druids.clear(); A.eng.begin(); w.redraw(); fill(); A.fresh();
     const h = war.holder; tell(h < 0 ? 'Red and Blue go for each other.' : `${A.SIDES[h]} holds the castle and shuts the gates. ${A.SIDES[1 - h]} attacks.`); return '';
@@ -54,11 +58,11 @@ export function createWar(A) {
   function findBanner() { let o = w.get(fort.id); if (!o) { const k = nearest(fort.x, fort.z, 0, 0, k => k < N); o = w.raise(cx(k), cz(k)); fort.id = o.id; } const p = o.on && w.get(o.on); fort.x = o.x; fort.z = o.z; fort.y = w.footY(o); fort.on = p && w.STACK[p.t] ? p.id : 0; fort.k = fort.on ? -1 : nearest(o.x, o.z, fort.y, 1.5); }
   /* The walkable map was rebuilt. */
   function mapped() {
-    if (!war.on) return; if (fort) findBanner(); rides.mapped(); orders.mapped(); const s = war.holder >= 0 ? 1 - war.holder : 0; due[0] = due[1] = 0; dueBig[0] = dueBig[1] = 0; E = null;
+    if (!war.on) return; if (fort) findBanner(); rides.mapped(); orders.mapped(); siege.mapped(); const s = war.holder >= 0 ? 1 - war.holder : 0; due[0] = due[1] = 0; dueBig[0] = dueBig[1] = 0; E = null;
     const walls = []; for (const o of w.objs) if (o.t === 'wall') { const L = w.dragLen(o), n = Math.ceil(L); for (let i = 0; i <= n; i++) walls.push(sq(o.x + (o.x2 - o.x) * i / n, o.z + (o.z2 - o.z) * i / n)); } else if (!o.on && (SIZE[o.t] || o.t === 'ruin')) walls.push(sq(o.x, o.z)); spread(walls.filter(k => k >= 0 && k < N), away);
-    if (war.holder < 0) { inner.fill(0); H[0] = H[1] = null; stairways(); return; }
-    if (war.t === 0) { // which side of the walls is inside, and where the attackers wait
-      const out = new Set(); for (const m of live[s]) if (m.k >= 0) out.add(nav.comp[m.k]); for (let k = 0; k < 2 * N; k++) inner[k] = nav.pace[k] > 0 && !out.has(nav.comp[k]) && !(k >= N && nav.shut[k - N]) ? 1 : 0;
+    if (war.holder < 0) { inner.fill(0); yard = false; H[0] = H[1] = null; stairways(); return; }
+    if (!laid) { laid = true; // which side of the walls is inside, and where the attackers wait
+      const out = new Set(); for (const m of live[s]) if (m.k >= 0) out.add(nav.comp[m.k]); for (let k = 0; k < 2 * N; k++) inner[k] = nav.pace[k] > 0 && !out.has(nav.comp[k]) && !(k >= N && nav.shut[k - N]) ? 1 : 0; yard = false; for (let k = 0; k < N && !yard; k++) yard = !!inner[k];
       // the holder's men who stood in the gateway step inside before the doors shut
       const busy = new Set(live[1 - s].map(m => m.k)); for (const m of live[1 - s]) if (m.k >= 0 && !inner[m.k] && !m.e && nav.doors.some(o => Math.hypot(o.x - m.x, o.z - m.z) < 3.4)) { const k = nearest(m.x, m.z, m.y, 1, k => inner[k] && k < N && !busy.has(k) && !busy.has(k + 1) && !busy.has(k - 1)); if (k >= 0 && Math.hypot(cx(k) - m.x, cz(k) - m.z) < 9) { busy.add(k); m.k = k; m.x = m.hx = cx(k); m.z = m.hz = cz(k); m.y = yAt(k, m.x, m.z); } }
       for (const r of [16, 13, 10, 7, 4]) { ring = []; for (let k = 0; k < N; k++) if (away[k] >= r && away[k] < r + 4 && !inner[k] && nav.pace[k] > .55 && !grid.wat[cellAt(cx(k), cz(k))]) ring.push(k); if (ring.length > start[s] * 2.2 + 40) break; }
@@ -73,7 +77,7 @@ export function createWar(A) {
   function doorsteps(p) {
     const o = root(p), [a, b] = topSize(p), t = o.r * w.TURN, c = Math.cos(t), s = Math.sin(t), y0 = w.footY(o), y1 = w.footY(p), out = [], r = Math.hypot(a, b) + 1.6; for (let j = Math.max(1, Math.floor((o.z - r + HZ) * 2)); j < Math.min(D - 1, (o.z + r + HZ) * 2); j++) for (let i = Math.max(1, Math.floor((o.x - r + HX) * 2)); i < Math.min(W - 1, (o.x + r + HX) * 2); i++) {
       const g = j * W + i, dx = cx(g) - o.x, dz = cz(g) - o.z, e = o.t === 'round' || o.c === 'round' ? Math.hypot(dx, dz) - a : Math.max(Math.abs(dx * c - dz * s) - a, Math.abs(dx * s + dz * c) - b); if (e > 1.15) continue; for (const k of [g, g + N]) if (nav.pace[k] > 0 && !(k >= N && nav.shut[g]) && nav.y[k] > y0 - 1.2 && nav.y[k] < y1 + .6) out.push(k);
-    } const safe = out.filter(k => inner[k] || (k >= N && nav.kind[k - N] === WALK)); return safe.length ? safe : out;
+    } if (!yard) return out; const safe = out.filter(k => inner[k] || (k >= N && nav.kind[k - N] === WALK)); return safe.length ? safe : out;
   }
   function plan(s) {
     const t0 = performance.now(), foes = live[1 - s], att = attacks(s), goals = [], first = [], seen = new Set(), at = q => q.hop ? q.hop.to : q.k, lag = fort && att ? LAG : 0; towers[s] = new Map(); let list = foes;
@@ -83,8 +87,8 @@ export function createWar(A) {
     for (const q of list) { const k = at(q); if (k >= 0 && !q.up && !q.on && nav.pace[k] > 0 && !seen.has(k)) { seen.add(k); goals.push(k); first.push(lag); } }
     if (att) for (const id of new Set(foes.filter(q => q.on).map(q => q.on))) { const p = w.get(id); if (p) for (const k of doorsteps(p)) { if (!seen.has(k) || !fort) towers[s].set(k, id); if (!seen.has(k)) { seen.add(k); goals.push(k); first.push(6 + lag); } } }
     if (!goals.length) { F[s] = null; way[s] = false; return; } jam.fill(0); for (const m of live[s]) if (m.k >= 0 && !m.e) jam[m.k] += m.v < .5 ? 1.4 : .3;
-    F[s] = field(goals, att ? 1e9 : 80, jam, { door: att ? SHUT : 0, side: s, first, need: [...live[s].map(m => m.k), ...A.eng.list.map(e => e.s === s ? e.k : -1)] }); let c = 0, n = 0, near = 0; const crews = live[s].every(m => m.e); for (const m of live[s]) if (m.k >= 0 && !m.hop) { const d = (m.low ? B[s] : F[s])?.dist[m.k] ?? Infinity; if (d < (MEN[m.t].door ? Infinity : SHUT)) near++; if (!m.e || crews) { n++; if (d < SHUT) c++; } } way[s] = c > 0 && c > n * .15; if (att) share(s, goals, first);
-    if (att && !near && war.t > 1 && !A.eng.busy(s) && !A.eng.list.some(e => e.s === s && (e.kind === 2 || e.kind === 3) && e.crew.length && (e.aim || e.st === 'load'))) { if (shutOut < 0) { shutOut = war.t; tell(`${A.SIDES[s]} has no way ${war.holder < 0 ? 'across. Add a bridge' : 'in. Give them a ladder, a ram, a catapult or a bridge'}.`); } } else if (att) shutOut = -1; war.stats.plan = performance.now() - t0;
+    F[s] = field(goals, att ? 1e9 : 80, jam, { door: att ? SHUT : 0, side: s, first, need: [...live[s].map(m => m.k), ...A.eng.list.map(e => e.s === s ? e.k : -1)] }); let c = 0, n = 0, near = 0, shut = 0; const crews = live[s].every(m => m.e); for (const m of live[s]) if (m.k >= 0 && !m.hop) { const d = (m.low ? B[s] : F[s])?.dist[m.k] ?? Infinity; if (d < Infinity && MEN[m.t].door && !m.low) shut++; if (d < (MEN[m.t].door ? Infinity : SHUT)) near++; if (!m.e || crews) { n++; if (d < SHUT) c++; } } way[s] = c > 0 && c > n * .15; gated[s] = shut > n * .15; if (att) share(s, goals, first);
+    if (att && !near && war.t > 1 && !A.eng.busy(s) && !A.eng.list.some(e => e.s === s && (e.kind === 2 || e.kind === 3) && e.crew.length && (e.aim || e.st === 'load'))) { if (shutOut < 0) { shutOut = war.t; if (war.holder < 0) tell(`${A.SIDES[s]} has no way across. Add a bridge.`); } } else if (att) shutOut = -1; war.stats.plan = performance.now() - t0;
   }
   /* A ladder takes one man every half second. As soon as there is also a way in on foot (a broken gate, a hole in a wall), a man far
      back in the line goes there, if that is quicker than waiting his turn (m.round). TURN_COST: how far he could have walked in the time one man needs. */
@@ -104,7 +108,7 @@ export function createWar(A) {
     if (!goals.length && attacks(s)) for (const q of l) for (let i = 0; i < 8; i++) { const r = q.on ? 3.4 : 1.7, x = q.x + Math.sin(i * .7854) * r, z = q.z + Math.cos(i * .7854) * r; if (inside(x, z)) { const k = sq(x, z); if (inner[k]) goal(k); } }
     if (goals.length) B[s] = field(goals, attacks(s) ? 1e9 : 80, A.eng.wide(), { door: attacks(s) ? SHUT : 0, low: 1, first, need: mine.map(m => m.k) });
   }
-  function think(now) { if (rides.think(now) || orders.think(now) || now - lastPlan < 380) return; for (let s = 0; s < 2; s++) if (now >= dueBig[s] && live[s].some(m => m.low)) { lastPlan = now - 200; dueBig[s] = now + 1100; planBig(s); return; } for (let i = 0; i < 2; i++) { const s = turnOf++ % 2; if (now >= due[s]) { lastPlan = now; due[s] = now + 850; plan(s); return; } } }
+  function think(now) { if (rides.think(now) || orders.think(now) || siege.think(now) || now - lastPlan < 380) return; for (let s = 0; s < 2; s++) if (now >= dueBig[s] && live[s].some(m => m.low)) { lastPlan = now - 200; dueBig[s] = now + 1100; planBig(s); return; } for (let i = 0; i < 2; i++) { const s = turnOf++ % 2; if (now >= due[s]) { lastPlan = now; due[s] = now + 850; plan(s); return; } } }
   function edge() { if (!E) { const l = []; for (let k = 0; k < N; k++) { const i = k % W, j = k / W | 0; if ((i < 4 || j < 4 || i > W - 5 || j > D - 5) && nav.pace[k] > 0) l.push(k); } E = l.length ? field(l) : { dist: new Float32Array(2 * N).fill(Infinity), next: new Int32Array(2 * N).fill(-1) }; } return E; }
 
   // ---------- hitting and falling ----------
@@ -207,18 +211,12 @@ export function createWar(A) {
       if (my.aid && d < SHUT && d < front[s] + 2 && front[s] < SHUT) return stand(m, null, dt);   // right behind the others
       if (my.pace > 1.5 && d < front[s] - AHEAD && front[s] < SHUT) return stand(m, null, dt);   // wolves and chariots do not get there long before the rest
       if (d < SHUT) { const id = !m.low && towers[s].get(m.k); if (id && (fort ? id === fort.on || d > LAG + 5.9 : d <= 6.01) && enter(m, id)) return; if (fort && !fort.on && d < 1.2 + Math.min(1.8, fort.red * .07)) return stand(m, null, dt); return follow(m, f, dt, i); }
-      if (war.holder < 0 || !H[s]) return stand(m, null, dt);
-      if (my.door > 20 && d < Infinity && !A.eng.list.some(e => e.s === s && e.kind === 1 && (e.st === 'line' || e.st === 'ram'))) { // a troll needs no ram
-        if (!batter(m, f, dt, 4)) follow(m, f, dt, i); return;
-      }
-      if (d < Infinity && !m.low && my.door && !A.eng.busy(s)) { if (!batter(m, f, dt, 1)) follow(m, f, dt, i); return; }
-      if (shooter(m) && d < Infinity && away[m.k % N] > Math.min(8.5, my.shot.range - 3.5)) return follow(m, f, dt, i);
-      const h = H[s]; if (h.dist[m.k] > 0 && h.dist[m.k] < Infinity && m.stuck < 1.5) return follow(m, h, dt, i); return stand(m, null, dt);
+      return siege.act(m, f, dt, i);
     }
     if (!behind(m) && d < (breach ? m.k >= N && nav.kind[m.k - N] === WALK ? 26 : 70 : 9)) return follow(m, f, dt, i); stand(m, null, dt);
   }
   function archer(m, dt, list) {
-    if (m.cool <= 0) { m.shot = pickShot(m, list); if (m.shot) { loose(m, m.shot); m.cool = R(...MEN[m.t].shot.cool); } else m.cool = R(.4, .8); }
+    if (m.cool <= 0) { m.shot = pickShot(m, list); if (m.shot) { m.none = 0; loose(m, m.shot); m.cool = R(...MEN[m.t].shot.cool); } else m.cool = R(.4, .8); }
     if (m.shot && !m.shot.q.dead) { stand(m, Math.atan2(m.shot.q.x - m.x, m.shot.q.z - m.z), dt); return true; } return false;
   }
   /* The men working an engine hit back, but do not leave it. */
@@ -245,7 +243,9 @@ export function createWar(A) {
 
   // ---------- each step ----------
   function tick(dt) {
-    war.t += dt; fill(); flight(dt); rides.tick(dt); orders.tick(); druids.tick(dt); if (fort && guard(dt)) return; if (war.t - checked < .5 && war.t > checked) return; checked = war.t; const n = [live[0].length, live[1].length];
+    war.t += dt; fill(); flight(dt); rides.tick(dt); orders.tick(); druids.tick(dt); if (fort && guard(dt)) return; if (war.t - checked < .5 && war.t > checked) return; checked = war.t; const n = [live[0].length, live[1].length]; siege.tick();
+    if (war.holder < 0 && war.t > 2) for (const s of [0, 1]) if (n[s] && n[1 - s] && !way[1 - s] && live[s].filter(siege.high).length >= n[s] * .5) { claim(s); break; }
+    if (shutOut >= 0 && war.holder >= 0 && siege.stuck(1 - war.holder)) tell(`${A.SIDES[1 - war.holder]} has no way in and cannot use a ladder here. Give them a catapult, a ram or a bridge.`);
     for (let s = 0; s < 2; s++) { const l = live[s].filter(m => m.k >= 0 && !m.e && !MEN[m.t].aid).map(m => (m.low ? B[s] : F[s])?.dist[m.k] ?? Infinity).sort((a, b) => a - b); front[s] = l.length ? l[l.length >> 1] : Infinity; }
     const told = [0, 1].some(s => attacks(s) && orders.any(s)); if (told || A.eng.busy(0) || A.eng.busy(1)) war.last = Math.max(war.last, war.t - 45);
     for (let s = 0; s < 2; s++) { const k = n[s]; if (!run[s] && attacks(s) && start[s] >= 12 && k && k < Math.max(3, start[s] * .13) && n[1 - s] > k * 2.5) { run[s] = true; orders.clear(s); tell(`${A.SIDES[s]} breaks and runs.`); } }
@@ -273,6 +273,7 @@ export function createWar(A) {
   }
   const druids = createDruids(A, war, { live, far: farOf }), chariots = createChariots(A, war, { live, fallen, harm, strike });
   const rides = createRides(A, war, { live, stand, follow, look, strike, tell, gate, breach: () => breach });
+  const siege = createSiege(A, war, { live, stand, follow, batter, tell, within: k => inner[k], away: k => away[k], gate: s => gated[s] });
   const orders = createOrders(A, war, { live, stand, follow, look, strike, melee, batter, archer, shooter, behind, enter, full, doorsteps, gate, far: farOf, TORCH: RIDE.torch, charge: (m, i, dt) => chariots.act(m, i, dt) });
   /* Where men fall back to: the heart of the castle for its own men (a keep, else the highest yard), for the others where they came from. */
   function refuge(s) {
