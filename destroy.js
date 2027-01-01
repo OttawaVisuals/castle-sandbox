@@ -33,7 +33,7 @@ export function createDestroy(w) {
     if (STACK[o.t]) { const c = SIZE[w.cls(o)], h = w.partH(o), k = o.t === 'roof' ? .7 : 1; return { x: o.x, y: y + h / 2, z: o.z, h: [c[0] * k, h / 2, c[1] * k, o.r * w.TURN] }; }
     const b = w.BOX[o.t] || [.25, .8, .25], s = o.s || 1; return { x: o.x, y: y + b[1] * s / 2, z: o.z, h: [b[0] * s, b[1] * s / 2, b[2] * s, (o.r || 0) * w.TURN] };
   }
-  const stuff = (o, burnt) => burnt ? 'burnt' : TREE[o.t] ? 'leaf' : HUT[o.t] ? 'hut' : OLD[o.t] || o.m === 3 ? 'old' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag'].includes(o.t) ? 'wood' : 'stone';
+  const stuff = (o, burnt) => burnt ? 'burnt' : TREE[o.t] ? 'leaf' : HUT[o.t] ? 'hut' : OLD[o.t] || o.m === 3 ? 'old' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' || o.t === 'home' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag'].includes(o.t) ? 'wood' : 'stone';
   const BITS = { round: 34, square: 32, keep: 54, gate: 48, hall: 46, elfhall: 56, elfhouse: 34, pavilion: 22, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10, tall: 20, oldoak: 20, roundhall: 46, roundhouse: 28, cross: 9, menhir: 8, dolmen: 12 };
   function crumble(o, at, dir, burnt, force = 1) { const n = BITS[o.t] || 5; fx.burst(at.x, at.y, at.z, at.h, stuff(o, burnt), n, dir, force); if (n > 9 && !TREE[o.t]) fx.dust(at.x, at.y - at.h[1], at.z, at.h[0] + .4, Math.min(12, n / 3 | 0), burnt ? 0x55504a : 0xb8a88e); }
   function litter(x, z, m, s = 1) { if (!inside(x, z) || grid.wat[cellAt(x, z)]) return; if (w.objs.some(o => o.t === 'rubble' && Math.hypot(o.x - x, o.z - z) < 1)) return; w.add({ t: 'rubble', x, z, r: R(0, 24), s: s * R(1.05, 1.4), ...(m && { m: +m }) }); }
@@ -79,7 +79,7 @@ export function createDestroy(w) {
 
   /* Damage from a boulder (1), falling stone (less) or a blast (lots). at: {x, y, z, n} */
   function hurt(o, amount, at, dir) {
-    if (!alive(o)) return; w.stir?.(); const hp = (HP[o.t] || 1) * (o.m === 1 ? .5 : 1);
+    if (!alive(o) || o.t === 'home') return; w.stir?.(); const hp = (HP[o.t] || 1) * (o.m === 1 ? .5 : 1);
     if (o.t === 'wall') {
       const d = w.onWall(o, at.x, at.z), L = d.L; o.h = o.h || []; o.h.push([at.x, at.z, amount].map(v => Math.round(v * 100) / 100));
       const close = o.h.filter(q => { const e = w.onWall(o, q[0], q[1]); return Math.abs(e.u - d.u) * L < 1.9; });

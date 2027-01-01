@@ -272,7 +272,7 @@ export function createArmy(w) {
     const t0 = performance.now(); dt = Math.min(.15, dt * (war.on ? war.speed : 1)); const n = Math.max(1, Math.ceil(dt / (war.on ? .045 : .036))); for (let i = 0; i < n; i++) tick(dt / n); if (purge) { purge = false; men = men.filter(m => !m.dead); } war.after(dt); if (war.on && !eng.think(now)) war.think(now); stats.tick = performance.now() - t0;
     const busy = war.on || war.lively() || eng.moving() || men.some(m => m.go || m.amp > 0 || (!m.e && m.a !== m.ha)); setStill(!busy); if (!war.on && !war.over && (now - lastSay > 450 || !busy)) { lastSay = now; report(now); } draw(); if (live && !busy) w.changed(); return live = busy;
   }
-  const A = { w, SIDES, wider, halt() { halt(0); halt(1); flags[0].visible = flags[1].visible = false; }, get men() { return men; }, get ticks() { return ticks; }, make, settle, ahead, walk, foot, shift, around, mesh, turnTo, count, gone, ready, rooms, fresh() { stale = true; refresh(); }, wake() { live = true; } };
+  const A = { w, SIDES, wider, halt() { halt(0); halt(1); flags[0].visible = flags[1].visible = false; }, get men() { return men; }, get ticks() { return ticks; }, make, settle, ahead, walk, foot, shift, around, mesh, turnTo, count, gone, ready, rooms, places, fresh() { stale = true; refresh(); }, wake() { live = true; } };
   const eng = A.eng = createEngines(A), war = A.war = createWar(A);
 
   // ---------- the rest of the page ----------
@@ -286,5 +286,7 @@ export function createArmy(w) {
   function drop(list) { const gone = new Set(list); for (const q of list) { const e = q.crew ? q : q.e; if (e) { e.crew.forEach(m => gone.add(m)); eng.drop(e); } } men = men.filter(m => !gone.has(m)); for (const O of orders) if (O) { for (const o of O.routes) o.men = o.men.filter(m => !gone.has(m)); O.routes = O.routes.filter(o => o.men.length); } orders.forEach((O, s) => { if (O && !O.routes.length) { orders[s] = null; flags[s].visible = false; } }); draw(); w.shadows(); }
   /* The soldier under the mouse. */
   function pick(o, d, max = 1e9) { let best = null, t1 = max; for (const m of men) { const x = m.x - o.x, y = m.y + (m.big ? 1.2 : .5) - o.y, z = m.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - .4 > t1) continue; const e = x * x + y * y + z * z - t * t; if (e < (m.big ? .9 : .15)) { t1 = t; best = m; } } return best?.e || (best ? best : eng.pick(o, d, max)); }
-  return { war, engines: eng, engine, add, block, area, march, halt, preview, drop, pick, load, save, clean, count, update, draw, geo, mapChanged() { stale = true; }, placed() { live = true; draw(); w.shadows(); }, get men() { return men; }, get orders() { return orders; }, stats };
+  /* Puts saved soldiers back on the table; whoever lost the wall or tower he stood on stands on the ground below. */
+  function station(l) { ready(); load(l.map(q => { const e = q[1] >= 10 && q[1] < 20, on = e ? q[7] : q[6]; if (on && !w.get(on)) q = e ? q.slice(0, 7) : q.slice(0, 6); else if (on) return q; const k = under(q[2], q[4], q[3]); if (k < 0 || Math.abs(yAt(k, q[2], q[4]) - q[3]) < .6) return q; q = [...q]; q[3] = yAt(k, q[2], q[4]); return q; })); }
+  return { war, engines: eng, station, prepare() { ready(); rooms(); }, engine, add, block, area, march, halt, preview, drop, pick, load, save, clean, count, update, draw, geo, mapChanged() { stale = true; }, placed() { live = true; draw(); w.shadows(); }, get men() { return men; }, get orders() { return orders; }, stats };
 }

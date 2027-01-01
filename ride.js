@@ -1,5 +1,5 @@
 // Castle sandbox: ride-outs. Defenders open a gate, run out to burn siege engines that stand there shooting, and come back in.
-// `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers (stand, follow, look, strike, live, breach).
+// `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers (stand, follow, look, strike, live, gate, breach).
 import { MEN, RIDE } from './units.js';
 import { N, nav, WALK, cx, cz, field, sees, under } from './paths.js';
 
@@ -21,7 +21,7 @@ export function createRides(A, war, h) {
   function danger(s, e, T, k) { const path = [e]; for (let n = 0; k >= 0 && n < 400; k = T.next[k], n++) if (n % 6 === 0) path.push({ x: cx(k), z: cz(k) }); let v = 0; for (const m of h.live[1 - s]) { const d = apart(m, e), c = m.e === e || path.some(p => apart(m, p) < 3.5); v += WORTH[m.t] * (c || d < 6 ? 1 : d < 11 ? .35 : d < 18 ? .15 : 0); } return v; }
   function plan(s) {
     if (h.breach()) return false; const prey = A.eng.list.filter(e => e.s !== s && parked(e) && e.crew.length && e.v < .05 && (e.st === 'load' || e.aim)); if (!prey.length) return false;
-    const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && !m.low && !MEN[m.t].aid && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
+    const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && !m.low && !MEN[m.t].aid && !m.ord && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
     const e = prey[turn++ % prey.length], T = field(e.k, RIDE.far); let best = null, bs = 1e9;
     for (const d of nav.doors) { const o = w.get(d.id); if (!o || o.br || !o.sh) continue; for (const p of ends(d)) { const l = T.dist[p.out]; if (!(l < Infinity) || T.dist[p.in] < Infinity) continue; const v = l + sum(h.live[1 - s].filter(m => apart(m, d) < 5)) * 6; if (v < bs) { bs = v; best = { d, ...p }; } } }
     if (!best) return true; const home = field(best.in, 45, null, { side: s }), far = m => home.dist[m.k] + (m.k >= N && nav.kind[m.k - N] === WALK ? 10 : 0) - (WORTH[m.t] - 1) * 5;
@@ -33,7 +33,7 @@ export function createRides(A, war, h) {
   // ---------- the gate ----------
   const side = m => ((m.x - P.d.x) * P.d.nx + (m.z - P.d.z) * P.d.nz) * P.q, aside = m => Math.abs((m.x - P.d.x) * P.d.nz - (m.z - P.d.z) * P.d.nx);
   const inWay = m => aside(m) < 1.3 && Math.abs(side(m)) < 1.5, crowd = r => h.live[1 - P.s].filter(m => apart(m, P.d) < r && side(m) > 0);
-  function door(open) { const o = w.get(P.id); P.pass = open ? P.n : 0; if (!o || !!o.op === open) return; if (open) o.op = 1; else delete o.op; w.redraw(false); }
+  function door(open) { P.pass = open ? P.n : 0; h.gate(P.id, 'ride', open); }
   function number() { P.n = nav.doors.findIndex(d => d.id === P.id) + 1; if (P.pass) P.pass = P.n; }
   function routes() { P.redo = false; number(); const k = under(cx(P.in), cz(P.in), P.d.y + .3); if (k >= 0) P.in = k; P.home = field(P.in, RIDE.far + 30, null, { side: P.s, pass: P.n }); P.way = P.e ? field(P.e.k, RIDE.far + 30, null, { side: P.s, pass: P.n }) : null; }
 

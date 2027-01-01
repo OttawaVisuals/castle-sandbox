@@ -49,6 +49,10 @@
   #war > div[hidden] { display: none; }
   #war .count { font-size: 17px; padding: 0 10px 0 4px; font-variant-numeric: tabular-nums; } #war .count b { font-weight: 600; }
   #war .key { border: 1px solid var(--line); }
+  #wavenow { font-size: 17px; padding: 0 8px 0 4px; } #war > #holding { margin-top: 6px; font-size: 17px; font-weight: 600; color: #ffb59c; }
+  #fortinfo { margin: 0; padding: 4px 10px; max-width: 620px; align-self: center; font-size: 14.5px; }
+  #war #orders { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); } #picked { padding: 0 8px 0 4px; } #war .end { margin-left: 4px; }
+  #pickbox { position: fixed; border: 1.5px solid var(--gold); background: rgba(224, 180, 92, .14); border-radius: 2px; pointer-events: none; z-index: 2; }
   #result { font-size: 17px; font-weight: 600; padding: 0 12px 0 4px; }
   dialog { border: 1px solid var(--line); border-radius: 10px; background: #2a211a; color: var(--ink); width: min(760px, 94vw); max-height: 86vh; padding: 18px 20px; }
   dialog::backdrop { background: rgba(0, 0, 0, .5); }
@@ -83,11 +87,20 @@
 </div>
 <div id="war" class="panel" hidden>
   <div id="running">
+    <b id="wavenow" hidden></b>
     <span class="count"><i class="dot" style="background:#9a4238"></i>Red <b id="left0">0</b></span>
     <span class="count"><i class="dot" style="background:#4a6386"></i>Blue <b id="left1">0</b></span>
     <button id="pause" class="key" title="Space">Pause</button>
     <button id="x1" title="Key 1">1x</button><button id="x2" title="Key 2">2x</button><button id="x4" title="Key 4">4x</button>
     <button id="stopwar" class="key">Stop</button>
+  </div>
+  <div id="holding" role="alert" hidden></div>
+  <div id="orders" hidden>
+    <span id="picked" role="status"></span>
+    <button id="fallback" class="key" title="Key F">Fall back</button>
+    <button id="ownway" class="key">On their own</button>
+    <button id="letgo" class="key" title="Escape">Pick nobody</button>
+    <button id="all0">All red</button><button id="all1">All blue</button>
   </div>
   <div id="ended" hidden>
     <span id="result" role="status"></span>
@@ -95,6 +108,7 @@
     <button id="keepwar" class="key">Keep the ruins</button>
   </div>
 </div>
+<div id="pickbox" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgh">
   <h2 id="dlgh">Your maps</h2>
   <table id="maplist"></table>

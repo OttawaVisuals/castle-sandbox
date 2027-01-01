@@ -12,6 +12,8 @@ import { NX, NZ, MAXL, SURF, grid, cell, cellAt, inside, topAt, waterY, land, ed
 import { cliffCastle, hillCastle, elvenValley, ringFort } from './starter.js';
 import { createDestroy } from './destroy.js';
 import { createArmy, SIDES } from './army.js';
+import { ENAMES } from './engines.js';
+import { FIRST, compose, camps, muster, tell as roll, many } from './waves.js';
 import { MEN, HOST, ORCS, FAIR, WARBAND, PACK } from './units.js';
 
 const $ = id => document.getElementById(id), TURN = Math.PI / 12;
@@ -23,7 +25,7 @@ const $ = id => document.getElementById(id), TURN = Math.PI / 12;
 let objs = [], marks = [], nextId = 1, byId = new Map(), evening = false;
 const FLOORS = { round: 1, square: 1, keep: 1, gate: 1 }, STACK = { ...FLOORS, battle: 1, roof: 1, ruin: 1 }, DRAG = { wall: 1, bridge: 1 }, TREE = { pine: 1, oak: 1, tall: 1, oldoak: 1, rock: 1 };
 const FOOT = { roundhall: 2.7, roundhouse: 1.3, cross: .6, dolmen: 1, elfhall: 2.6, elfhouse: 1.6, pavilion: 1.7, hall: 2.4, cottage: 1.4, townhouse: 1.5, stairs: 1.2, well: .5 };
-const BOX = { roundhall: [2.65, 5.4, 2.65], roundhouse: [1.35, 3.3, 1.35], cross: [.7, 3.4, .4], menhir: [.45, 2.3, .32], dolmen: [1.2, 1.75, .95], oldoak: [.9, 4.6, .9], elfhall: [3.6, 6, 2], elfhouse: [1.6, 4.4, 1.6], pavilion: [1.7, 4.6, 1.7], tall: [.9, 8, .9], hall: [3.4, 5, 1.8], cottage: [1.8, 3, 1.3], townhouse: [1.9, 4.4, 1.4], well: [.7, 2, .7], stairs: [2.8, WALL_H, .65], flag: [.25, 2.6, .25], brazier: [.4, 1.3, .4], campfire: [.6, .8, .6], pine: [.5, 3, .5], oak: [.6, 2.3, .6], rock: [.8, .7, .8], rubble: [1.3, .6, 1.3], snag: [.2, 1.6, .2] };
+const BOX = { roundhall: [2.65, 5.4, 2.65], roundhouse: [1.35, 3.3, 1.35], cross: [.7, 3.4, .4], menhir: [.45, 2.3, .32], dolmen: [1.2, 1.75, .95], oldoak: [.9, 4.6, .9], elfhall: [3.6, 6, 2], elfhouse: [1.6, 4.4, 1.6], pavilion: [1.7, 4.6, 1.7], tall: [.9, 8, .9], hall: [3.4, 5, 1.8], cottage: [1.8, 3, 1.3], townhouse: [1.9, 4.4, 1.4], well: [.7, 2, .7], stairs: [2.8, WALL_H, .65], flag: [.25, 2.6, .25], home: [.45, 4, .45], brazier: [.4, 1.3, .4], campfire: [.6, .8, .6], pine: [.5, 3, .5], oak: [.6, 2.3, .6], rock: [.8, .7, .8], rubble: [1.3, .6, 1.3], snag: [.2, 1.6, .2] };
 const find = (id, extra) => byId.get(id) || (extra && extra.find(o => o.id === id));
 const cls = (o, ex) => FLOORS[o.t] ? o.t : o.t === 'ruin' ? o.c : o.on ? cls(find(o.on, ex), ex) : 'round';
 const partH = (o, ex) => FLOORS[o.t] ? FLOOR_H[o.t] : o.t === 'battle' ? 1.1 : o.t === 'ruin' ? .9 : roofH(cls(o, ex), find(o.on, ex)?.t === 'battle');
@@ -181,9 +183,12 @@ function cast(o, d, only) {
 
 // ---------- undo and saving ----------
 const undo = [], redo = [];
-const snap = () => ({ g: Object.fromEntries(Object.entries(grid).map(([k, v]) => [k, v.slice()])), o: JSON.stringify(objs, clean), k: JSON.stringify(marks), n: nextId, w: whole, m: army.save() });
+const snap = () => ({ g: Object.fromEntries(Object.entries(grid).map(([k, v]) => [k, v.slice()])), o: JSON.stringify(objs, clean), k: JSON.stringify(marks), n: nextId, w: whole, m: army.save(), f: fort });
+/* Fortress mode: the enemy's style, how big the first wave is, which wave is next, the last one that was beaten, and who fell in it (as saved soldiers). */
+const newFort = () => ({ style: 0, level: 0, n: 1, best: 0, seed: 1 + Math.floor(Math.random() * 1e6), gone: [] });
+let fort = newFort(), wave = null;
 const clean = (k, v) => k[0] === '_' ? undefined : typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
-function restore(s) { wreck.stop(); for (const k in grid) grid[k].set(s.g[k]); objs = JSON.parse(s.o); marks = JSON.parse(s.k); bakeSoot(marks); nextId = s.n; index(); updateLand(); redraw(); army.load(s.m); setWhole(s.w || null); }
+function restore(s) { wreck.stop(); for (const k in grid) grid[k].set(s.g[k]); objs = JSON.parse(s.o); marks = JSON.parse(s.k); bakeSoot(marks); nextId = s.n; index(); updateLand(); redraw(); army.load(s.m); setWhole(s.w || null); if (s.f) fort = { ...s.f, best: s.f.seed === fort.seed ? Math.max(s.f.best, fort.best) : s.f.best }; }
 /* `whole` is the map as it was before the first damage, for the Rebuild button. Building anything keeps the ruins. */
 let whole = null;
 const setWhole = v => { whole = v; const b = $('rebuild'); if (b) b.disabled = !v; };
@@ -192,19 +197,20 @@ function record(before, what) {
   if (what !== 'troops') setWhole(what === 'damage' ? whole || before : null); undo.push(before); if (undo.length > 120) undo.shift(); redo.length = 0; changed(); }
 function step(from, to) { if (!from.length || stroke || fought) return; to.push(snap()); restore(from.pop()); clearGhost(); changed(); say(tipOf(tool)); countTroops(); }
 let saveTimer = 0;
-function changed() { if (fought) return; $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
+function changed() { if (fought) return; $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); if (tab === 'Fortress') scoutSoon(); }
 const b64 = a => { let s = ''; for (const v of a) s += String.fromCharCode(v); return btoa(s); }, un64 = (s, a) => { const b = atob(s); if (b.length !== a.length) throw new Error('size'); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); };
 const packGrid = g => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, b64(v)]));
 /* `whole` goes along, so a wrecked castle can still be rebuilt after the page was closed. */
-const pack = () => ({ v: 1, name: cur.name, evening, grid: packGrid(grid), marks, men: army.save(), objs: JSON.parse(JSON.stringify(objs, clean)), ...(whole && { whole: { grid: packGrid(whole.g), marks: JSON.parse(whole.k), objs: JSON.parse(whole.o) } }) });
+const pack = () => ({ v: 1, name: cur.name, evening, fort, grid: packGrid(grid), marks, men: army.save(), objs: JSON.parse(JSON.stringify(objs, clean)), ...(whole && { whole: { grid: packGrid(whole.g), marks: JSON.parse(whole.k), objs: JSON.parse(whole.o) } }) });
 const KNOWN = new Set([...Object.keys(STACK), ...Object.keys(DRAG), ...Object.keys(BUILD)].filter(t => !['crater', 'chunk', 'plank', 'puff', 'lick'].includes(t)));
 /* Reads a saved map into the same shape as snap(). Throws on a bad file, before anything is changed. */
 function read(d) {
   const g = {}; for (const k in grid) { const top = k === 'surf' ? SURF.length - 1 : k === 'ford' ? 1 : MAXL; g[k] = new Uint8Array(NX * NZ); un64(d.grid[k], g[k]); for (let i = 0; i < g[k].length; i++) g[k][i] = Math.min(g[k][i], top); }
   const list = d.objs.filter(o => KNOWN.has(o.t) && (o.t !== 'ruin' || SIZE[o.c]) && Number.isFinite(o.x) && Number.isFinite(o.z) && (!DRAG[o.t] || (Number.isFinite(o.x2) && Number.isFinite(o.z2)))), ids = new Set(list.map(o => o.id)), ok = list.filter(o => !o.on || ids.has(o.on));
   const m = (Array.isArray(d.marks) ? d.marks : []).filter(m => Array.isArray(m) && m.length === 5 && m.every(Number.isFinite)).slice(-400);
-  return { g, o: JSON.stringify(ok, clean), k: JSON.stringify(m), n: Math.max(0, ...ok.map(o => o.id)) + 1, w: null, m: army.clean(d.men) };
+  return { g, o: JSON.stringify(ok, clean), k: JSON.stringify(m), n: Math.max(0, ...ok.map(o => o.id)) + 1, w: null, m: army.clean(d.men), f: cleanFort(d.fort) };
 }
+function cleanFort(f) { const o = newFort(), q = (v, a, b, e) => Number.isFinite(v) ? Math.min(b, Math.max(a, Math.round(v))) : e; return !f || typeof f !== 'object' ? o : { style: q(f.style, 0, 2, 0), level: q(f.level, 0, 2, 0), n: q(f.n, 1, 999, 1), best: q(f.best, 0, 999, 0), seed: q(f.seed, 1, 1e9, o.seed), gone: army.clean(f.gone) }; }
 function unpack(d) { const s = read(d); if (d.whole) s.w = read(d.whole); restore(s); setLight(!!d.evening); }
 let maps = [], cur = null;
 const KEY = 'castle.maps', mapKey = id => 'castle.map.' + id;
@@ -230,7 +236,7 @@ function widen(d, s) {
 function adopt(name, d, s) { if (saveTimer) save(); const m = entry(name, s); try { localStorage.setItem(mapKey(m.id), JSON.stringify(d)); } catch (e) { maps.shift(); throw e; } openMap(m); }
 function fresh() { undo.length = redo.length = 0; $('undo').disabled = $('redo').disabled = true; $('mapname').textContent = cur.name; clearGhost(); }
 function openMap(m) { if (saveTimer) save(); if ((m.s || 0) !== BIG) return reopen(m.id); const d = JSON.parse(localStorage.getItem(mapKey(m.id))); unpack(d); cur = m; fresh(); save(); }
-const setMap = d => { wreck.stop(); army.load([]); setWhole(null); marks = []; bakeSoot(marks); for (const k in grid) grid[k].set(d.grid[k]); objs = d.objs; nextId = Math.max(0, ...objs.map(o => o.id)) + 1; index(); updateLand(); redraw(); };
+const setMap = d => { wreck.stop(); fort = newFort(); army.load([]); setWhole(null); marks = []; bakeSoot(marks); for (const k in grid) grid[k].set(d.grid[k]); objs = d.objs; nextId = Math.max(0, ...objs.map(o => o.id)) + 1; index(); updateLand(); redraw(); };
 const newCliff = () => addMap('Cliff castle', () => { setMap(cliffCastle(PRESET)); setLight(false); });
 const newHill = () => addMap('Hill castle', () => { setMap(hillCastle(PRESET)); setLight(false); });
 const newElven = () => addMap('Elven valley', () => { setMap(elvenValley(PRESET)); setLight(false); });
@@ -281,6 +287,7 @@ const TABS = {
     { id: 'ladder', n: 'Ladder', engine: 0, tip: 'Click to place a ladder and 4 men. In a battle they put it against a wall, and everyone can climb it.' }, { id: 'ram', n: 'Ram', engine: 1, tip: 'Click to place a battering ram and 6 men. In a battle they break the gate.' }, { id: 'cat', n: 'Catapult', engine: 2, tip: 'Click to place a catapult and 3 men. It has to come within reach of the walls, and the first stones miss. Put soldiers next to it: defenders run out to burn one that is badly guarded.' }, { id: 'hotcat', n: 'Fire catapult', engine: 3, tip: 'Click to place a catapult that throws burning boulders. Good against timber and crowds.' }, '|',
     { id: 'scorpion', n: 'Scorpion', engine: 4, fix: 1, tip: 'Click a tower, a wall or the ground. Its heavy bolts go through several men in a row. It turns, but it stays where you put it.' }, { id: 'smallcat', n: 'Small catapult', engine: 5, fix: 1, tip: 'Click a tower, a wall or the ground. It throws light stones at siege engines and crowds. It turns, but it stays where you put it.' }, '|',
     { id: 'march', n: 'March', march: 1, tip: 'Click where this side should go. They find their own way.' }],
+  Fortress: [{ id: 'home', n: 'Your banner', free: 1, tip: 'Click where your banner stands: the ground, a wall or the top of an open tower. Put it where it is hard to reach.' }],
   Destroy: [
     { id: 'hammer', n: 'Hammer', wreck: 1, tip: 'Click a part to break it. Whatever it held up comes down.' }, { id: 'shot', n: 'Boulder', wreck: 1, tip: 'Click a target to throw a boulder at it. Strong stone needs a few hits.' }, { id: 'fireshot', n: 'Flaming boulder', wreck: 1, tip: 'Click a target. Timber, thatch and trees catch fire; stone only blackens.' }, { id: 'blast', n: 'Blast', wreck: 1, tip: 'Click to blow up everything inside the circle.' }],
   Remove: [],
@@ -292,7 +299,7 @@ function say(t, bad) { $('hint').textContent = t; $('hint').classList.toggle('ba
 const LOOK = 'Drag to turn, scroll to zoom, right-drag to move.', LOOK_TOUCH = 'One finger turns the view, two fingers move it. Pinch to zoom.';
 /* touch: the last thing used was a finger, so the hints talk about tapping instead of clicking. A pen counts as a mouse. */
 let touch = matchMedia('(hover: none) and (pointer: coarse)').matches, fill = false;
-const words = t => !touch ? t : t.replace(/\bClick\b/g, 'Tap').replace('Shift and drag to fill an area', 'press Fill area to cover an area').replace(/\bR (turns|swaps)\b/g, 'The Turn button $1').replace('Right-drag turns the view', 'Two fingers move the view');
+const words = t => !touch ? t : t.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap').replace('Shift and drag to fill an area', 'press Fill area to cover an area').replace(/\bR (turns|swaps)\b/g, 'The Turn button $1').replace('Right-drag turns the view', 'Two fingers move the view');
 const single = t => !!t?.men && !t.block, turns = t => !!t && (t.id === 'wall' || !!(t.stack || t.preset || t.free || t.men) || t.engine !== undefined);
 const tipOf = t => t ? words(`${fill && single(t) ? 'Drag to fill an area with soldiers. Press Fill area again to place them one by one.' : t.tip} ${(t.stack || t.preset || t.free) && !(touch && LIGHT[t.id]) ? 'R turns it. ' : ''}Right-drag turns the view.`) : tab === 'Look' ? touch ? LOOK_TOUCH : LOOK : 'Pick something below, then use it on the table.';
 addEventListener('pointerdown', ev => { const v = ev.pointerType === 'touch'; if (v === touch) return; const old = tipOf(tool); touch = v; controls.screenSpacePanning = !v; if ($('hint').textContent === old) say(tipOf(tool)); }, true); controls.screenSpacePanning = !touch;
@@ -323,9 +330,14 @@ function showTab(name) {
   const turner = () => { const b = document.createElement('button'); let t = 0; Object.assign(b, { id: 'turnit', textContent: 'Turn', title: 'Key R' }); const again = () => { if (b.isConnected && turnNow()) t = setTimeout(again, 140); };
     b.onpointerdown = ev => { if (!ev.button && turnNow()) t = setTimeout(again, 450); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => clearTimeout(t); b.onclick = ev => { if (!ev.detail) turnNow(); b.blur(); }; return b; };
   const styles = () => choice('Style', [['Medieval', 0], [name === 'Scenery' ? 'Elven' : 'Fantasy', 1], ['Celtic', 2]], () => style, v => { if (v !== style) { style = v; showTab(name); } });
+  campShow([]); if (name === 'Fortress') {
+    tray.append(Object.assign(document.createElement('p'), { id: 'fortinfo' })); brk(); const plain = (l, f, x) => { const b = btn(l, false, f, x); b.removeAttribute('aria-pressed'); return b; }, set = k => v => { if (fort[k] === v) return; fort = { ...fort, [k]: v }; changed(); };
+    tray.append(choice('Enemy', [['Medieval', 0], ['Fantasy', 1], ['Celtic', 2]], () => fort.style, set('style')), choice('First wave', FIRST.map((n, i) => [`${['Small', 'Medium', 'Large'][i]} (${n})`, i]), () => fort.level, set('level')), plain('Repair everything', repair, { id: 'repair', title: 'The castle as it was before the damage, and everybody who fell back at his post' }), plain('Back to wave 1', () => { const b = snap(); fort = { ...fort, n: 1 }; record(b, 'troops'); say('The next wave is the first one again.'); }, { id: 'again' }));
+    const go = plain('Let them come', startWave, { id: 'come' }); go.className = 'go'; tray.append(go); scout();
+  }
   if (name === 'Scenery') { brk(); tray.append(styles(), brush(), turner()); }
   if (name === 'Destroy') {
-    brk(); const rb = btn('Rebuild everything', false, () => { if (!whole) return; undo.push(snap()); redo.length = 0; restore({ ...whole, m: army.save() }); clearGhost(); changed(); say('Rebuilt. Undo brings the ruins back.'); }, { id: 'rebuild', disabled: !whole }); rb.removeAttribute('aria-pressed');
+    brk(); const rb = btn('Rebuild everything', false, () => { if (!whole) return; undo.push(snap()); redo.length = 0; restore({ ...whole, m: army.save(), f: fort }); clearGhost(); changed(); say('Rebuilt. Undo brings the ruins back.'); }, { id: 'rebuild', disabled: !whole }); rb.removeAttribute('aria-pressed');
     const dz = btn('Put out fires', false, () => wreck.douse()); dz.removeAttribute('aria-pressed'); tray.append(choice('Blast size', [['Small', 0], ['Medium', 1], ['Large', 2]], () => size, v => size = v), dz, rb);
   }
   if (name === 'Troops') {
@@ -354,7 +366,10 @@ const onWall = (w, x, z) => { const dx = w.x2 - w.x, dz = w.z2 - w.z, L = Math.h
 const middle = () => { let x = 0, z = 0, n = 0; for (const o of objs) if (o.t === 'wall' || (FLOORS[o.t] && !o.on)) { x += o.t === 'wall' ? (o.x + o.x2) / 2 : o.x; z += o.t === 'wall' ? (o.z + o.z2) / 2 : o.z; n++; } return n ? [x / n, z / n] : null; };
 function plan(ev) {
   const t = tool, type = t.t || t.id, m = t.mat ? timber : 0;
-  const hit = pick(ev, t.drag ? o => o.t === 'wall' || FLOORS[o.t] : o => !TREE[o.t] && o.t !== 'rubble' && o.t !== 'snag' && !(LIGHT[o.t] || o.t === 'banner' || o.t === 'flag')); if (!hit) return null;
+  if (type === 'home') { // it has to stand where a soldier could
+    const p = spot(ev); if (!p) return null; if (p.why) return { list: [], ok: false, why: 'Your banner has to stand where soldiers can walk.' }; const w = p.top && pick(ev, o => o.t === 'wall')?.o; return { list: [{ t: type, x: p.x, z: p.z, r: turn, ...(p.on ? { on: p.on, dy: p.dy } : w ? { on: w.id, dy: p.y - footY(w) } : {}) }], ok: !p.top || !!w };
+  }
+  const hit = pick(ev, t.drag ? o => o.t === 'wall' || FLOORS[o.t] : o => !TREE[o.t] && o.t !== 'rubble' && o.t !== 'snag' && !(LIGHT[o.t] || o.t === 'banner' || o.t === 'flag' || o.t === 'home')); if (!hit) return null;
   if (t.drag) {
     const p = snapPoint(hit.x, hit.z, type === 'wall' ? 2.1 : .01), a = stroke?.from || p; let o = { t: type, x: a[0], z: a[1], x2: p[0], z2: p[1], m };
     if (type === 'wall') { const c = middle(); let sw = flip; if (c) { const nx = -(o.z2 - o.z), nz = o.x2 - o.x; if (nx * ((o.x + o.x2) / 2 - c[0]) + nz * ((o.z + o.z2) / 2 - c[1]) < -1e-6) sw = !sw; } if (sw) o = { ...o, x: o.x2, z: o.z2, x2: o.x, z2: o.z }; }
@@ -394,7 +409,7 @@ function plan(ev) {
 /* Turns a plan's list (with `on` counted from 1 inside a ready-made piece) into real parts. */
 function real(p) { const base = nextId, pre = tool.preset; return p.list.map((o, i) => { const q = { ...o, id: base + i }; if (!q.m) delete q.m; if (pre && q.on) q.on = base + q.on - 1; else if (p.onto) q.on = p.onto; return q; }); }
 function place(p) {
-  const list = real(p); if (!list.length) return;
+  const list = real(p); if (!list.length) return; if (list[0].t === 'home') objs = objs.filter(o => o.t !== 'home');   // there is only one
   if (p.under) { const over = kids(byId.get(p.under)).filter(k => STACK[k.t]); for (const k of over) k.on = list[0].id; objs = objs.filter(k => !(k.t === 'ruin' && over.includes(k))); }
   // new building clears the rubble and ruins it stands on
   const size2 = o => (SIZE[o.t]?.[0] ?? FOOT[o.t] ?? 0) + .5, roots = list.filter(o => !o.on && !TREE[o.t] && !LIGHT[o.t] && (DRAG[o.t] || SIZE[o.t] || FOOT[o.t]));
@@ -454,6 +469,7 @@ function refreshGhost() { if (lastEv && tool && !stroke) hover(lastEv); }
 function hover(ev) {
   if (tool.land || tool.tree) { const g = pick(ev, () => false); g ? showRing(g.x, g.z) : (ring.visible = false, dirty = true); return; }
   if (tool.wreck) return aim(ev);
+  if (tool.order) { const t = overMan(ev), p = !t && army.war.orders.picked.size ? spot(ev) : null; if (t) showSpot(t.x, t.y, t.z, .45 + (t.big || 0) + (t.crew ? .9 : 0)); else if (p) showSpot(p.x, p.y, p.z, .6); else ring.visible = false; dirty = true; return; }
   if (tool.men || tool.march || tool.engine !== undefined) return troopHover(ev);
   if (tool.del) { const m = overMan(ev); if (!m) { ring.visible = false; return showDoomed(pick(ev)?.o); } showDoomed(null); return showSpot(m.x, m.y, m.z, .42); }
   showGhost(plan(ev));
@@ -464,7 +480,7 @@ function showSpot(x, y, z, r) { showAim({ x, y: y + .02, z, n: [0, 1, 0] }); con
 function overMan(ev) { const h = pick(ev), m = army.pick(caster.ray.origin, caster.ray.direction, h?.t); return m; }
 /* Where a click would put someone: the ground, a bridge, a wall walk or the top of a tower. */
 function spot(ev, ground) {
-  const h = pick(ev, ground ? o => o.t === 'bridge' : o => !TREE[o.t] && !LIGHT[o.t] && !['banner', 'flag', 'rubble', 'snag'].includes(o.t)); if (!h) return null; const o = h.o, at = { x: h.x, y: h.y, z: h.z };
+  const h = pick(ev, ground ? o => o.t === 'bridge' : o => !TREE[o.t] && !LIGHT[o.t] && !['banner', 'flag', 'home', 'rubble', 'snag'].includes(o.t)); if (!h) return null; const o = h.o, at = { x: h.x, y: h.y, z: h.z };
   if (!o || o.t === 'bridge' || o.t === 'stairs') return at;
   if (o.t === 'wall') { const w = onWall(o, h.x, h.z), d = o.m === 1 ? -.3 : -.16, c = wallChunks(o).find(c => w.u * w.L <= c.u1 + .01); return { x: w.x + w.nx * d, z: w.z + w.nz * d, y: c.y + (o.m === 1 ? 2.6 : WALL_H), top: 1, out: Math.atan2(w.nx, w.nz) }; }
   if (o.on ? STACK[o.t] : SIZE[o.t]?.[0] || FOOT[o.t]) { const r = rootOf(o); at.cx = r.x; at.cz = r.z; }
@@ -514,10 +530,10 @@ function troopDrag(ev) {
   for (let i = 1; i <= n; i++) { const X = x + (p.x - x) * i * S / d, Z = z + (p.z - z) * i * S / d; if (s.ground) y = i === n ? p.y : heightAt(X, Z); else y = p.y; if (army.add({ s: side, t: tool.type, a: facing(X, Z), x: X, y, z: Z, ...(p.on && { on: p.on, dy: p.dy }) })) s.did = true; s.at = [X, Z]; }
   army.placed(); countTroops();
 }
-const army = createArmy({
-  scene, sun, STACK, BOX, TURN, get objs() { return objs; }, get: id => byId.get(id), shapes, footY, wallChunks, dragLen, dragAng, partH, redraw, say, changed, fx: () => wreck.fx, jolt: k => wreck.jolt(k), throw: (...a) => wreck.throw(...a), burn: (...a) => wreck.burn(...a), over: battleOver, lost: () => { fought ? tally() : countTroops(); }, wake() { dirty = true; }, shadows() { shadowDirty = true; lastShadow = 0; },
-  calm: () => calm.matches, busy: () => !!stroke && !stroke.men, watching: () => tab === 'Troops' && !stroke && !fought,
-});
+const armyMap = {
+  scene, sun, STACK, BOX, TURN, get objs() { return objs; }, get: id => byId.get(id), shapes, footY, onWall, wallChunks, dragLen, dragAng, partH, redraw, say, changed, fx: () => wreck.fx, jolt: k => wreck.jolt(k), throw: (...a) => wreck.throw(...a), burn: (...a) => wreck.burn(...a), over: battleOver, raise(x, z) { const o = { id: nextId++, t: 'home', x, z, r: 0 }; objs.push(o); index(); redraw(); return o; }, lost: () => { fought ? tally() : countTroops(); }, wake() { dirty = true; }, shadows() { shadowDirty = true; lastShadow = 0; },
+  calm: () => calm.matches, busy: () => !!stroke && !stroke.men && !stroke.order, watching: () => tab === 'Troops' && !stroke && !fought,
+}, army = createArmy(armyMap);
 
 // ---------- brushes ----------
 function brushCells(x, z, fn) { const r = RAD[size]; for (let j = Math.floor(z - r + HZ); j <= Math.floor(z + r + HZ); j++) for (let i = Math.floor(x - r + HX); i <= Math.floor(x + r + HX); i++) { if (i < 0 || j < 0 || i >= NX || j >= NZ) continue; if (size ? Math.hypot(i + .5 - HX - x, j + .5 - HZ - z) <= r : i === Math.floor(x + HX) && j === Math.floor(z + HZ)) fn(j * NX + i, i, j); } }
@@ -569,25 +585,112 @@ const wreck = createDestroy({
 let fought = null;
 const lock = v => { $('dock').hidden = v; $('war').hidden = !v; $('maps').disabled = v; for (const [b, l] of [['undo', undo], ['redo', redo]]) $(b).disabled = v || !l.length; };
 function startBattle() {
-  if (stroke || fought) return; if (saveTimer) save(); const b = snap(); fought = b; const no = army.war.begin(); if (no) { fought = null; return say(no, true); }
-  const news = $('hint').textContent; showTab('Look'); say(news); lock(true); $('ended').hidden = true; $('running').hidden = false; speed(1); tally();
+  if (stroke || fought) return; if (saveTimer) save(); fight(snap());
+}
+/* b: the table as it was. banner: the one they fight for, in fortress mode. */
+function fight(b, banner) {
+  fought = b; const no = army.war.begin(banner); if (no) { fought = null; return say(no, true); } $('all0').hidden = $('holding').hidden = !!wave; $('all1').textContent = wave ? 'Everyone' : 'All blue'; $('wavenow').hidden = !wave; $('wavenow').textContent = wave ? `Wave ${wave.n}` : '';
+  const news = $('hint').textContent; showTab('Look'); setTool(ORDER); say(news); lock(true); $('ended').hidden = true; $('running').hidden = false; speed(1); tally();
 }
 const RATES = [1, 2, 4];
 function speed(v) { const w = army.war; if (!w.on) return; if (v) { w.speed = v; w.paused = false; } else w.paused = !w.paused; $('pause').textContent = w.paused ? 'Go on' : 'Pause'; RATES.forEach(r => $('x' + r).setAttribute('aria-pressed', !w.paused && w.speed === r)); }
-function tally() { [0, 1].forEach(s => { $('left' + s).textContent = army.men.reduce((n, m) => n + (m.s === s && !m.dead), 0); }); }
+function tally() { [0, 1].forEach(s => { $('left' + s).textContent = army.men.reduce((n, m) => n + (m.s === s && !m.dead), 0); }); showPicked(); }
 function battleOver(r) {
-  tally(); const [a, b] = r.start, line = `Red has ${r.left[0]} of ${a} left, Blue has ${r.left[1]} of ${b}.`; $('running').hidden = true; $('ended').hidden = false;
+  if (wave) return waveOver(r); $('resetwar').textContent = 'Reset the table'; $('keepwar').textContent = 'Keep the ruins'; if (stroke) endStroke(true); setTool(null); tally(); const [a, b] = r.start, line = `Red has ${r.left[0]} of ${a} left, Blue has ${r.left[1]} of ${b}.`; $('running').hidden = true; $('ended').hidden = false;
   $('result').textContent = r.winner >= 0 ? (r.winner === r.holder ? `${SIDES[r.winner]} holds the castle.` : r.holder >= 0 ? `${SIDES[r.winner]} takes the castle!` : `${SIDES[r.winner]} wins.`) : r.winner === -1 ? 'Nobody is left.' : r.winner === -2 ? (r.holder >= 0 ? `${SIDES[r.holder]} holds the castle. Nobody can reach the other side any more.` : 'Nobody can reach the other side any more.') : 'Stopped.'; say(line);
 }
 function endBattle(keep) {
-  const b = fought; if (!b || army.war.on) return; fought = null; lock(false);
+  const b = fought; if (!b || army.war.on) return; fought = null; lock(false); if (wave) return endWave(b, keep);
   if (keep) { army.war.close(); record(b, JSON.stringify(objs, clean) === b.o && JSON.stringify(marks) === b.k ? 'troops' : 'damage'); say('The ruins stay. Undo brings back the table from before the battle.'); } else { restore(b); clearGhost(); changed(); say('Back to how it was before the battle.'); }
 }
+
+// ---------- fortress mode (waves.js) ----------
+const home = () => objs.find(o => o.t === 'home'), campFlags = []; let scouting = 0;
+function campShow(l) { for (const c of l) if (!campFlags[l.indexOf(c)]) { const g = new THREE.Group(); for (const [k, q] of Object.entries(capture(() => marker(0)))) { const m = new THREE.Mesh(q, mats[k]); m.castShadow = true; g.add(m); } g.scale.setScalar(2); scene.add(g); campFlags.push(g); } campFlags.forEach((g, i) => { g.visible = i < l.length; if (g.visible) g.position.set(l[i].x, heightAt(l[i].x, l[i].z), l[i].z); }); shadowDirty = dirty = true; }
+const scoutSoon = () => { clearTimeout(scouting); scouting = setTimeout(scout, 120); };
+/* Works out the next wave, shows where it gathers and says what is coming. */
+function scout() {
+  clearTimeout(scouting); const e = $('fortinfo'); if (!e || fought || tab !== 'Fortress') return null; const h = home(), own = army.count(1), gone = fort.gone.length, v = compose(fort.n, fort.style, fort.level, { walls: objs.some(o => o.t === 'wall'), gates: objs.some(o => o.t === 'gate'), burns: objs.some(o => o.m === 1 || o.t === 'cottage' || o.t === 'townhouse' || o.t === 'roundhall' || o.t === 'roundhouse') });
+  $('come').textContent = fort.n > 1 ? `Let wave ${fort.n} come` : 'Let them come'; $('again').hidden = fort.n < 2; $('repair').disabled = !whole && !gone; const size = v.men.reduce((n, q) => n + q[1], 0), spots = h ? camps(army, armyMap, h, fort.n, fort.seed, size) : []; campShow(spots);
+  const red = army.count(0), best = fort.best ? ` Waves beaten so far: ${fort.best}.` : ''; e.textContent = words(!h ? 'You defend with Blue, the computer attacks with Red. Start with your banner: if they hold it for 20 seconds, the castle is lost.' : !own ? gone ? 'All your men fell. Repair everything brings them back, or place new ones under Troops.' : 'Now place your own men: Troops, side Blue. There is no limit.' : `Wave ${fort.n}, ${v.who}, gathers at the red flag${spots.length > 1 ? 's' : ''}: ${roll(v)}.${spots.cut ? ' No road leads to your banner, so they need a ladder or a hole in a wall.' : ''}${red ? ` The ${red} red soldiers on the table join them.` : ''}${best}${gone ? ` ${gone} of your men fell in the last wave.` : ''}`); return { h, v, spots };
+}
+function startWave() {
+  if (stroke || fought) return; const s = scout(); if (!s) return; if (!s.h) return say('Place your banner first: click Your banner, then a spot on the table.', true); if (!army.count(1)) return say('You have no soldiers yet. Place some under Troops, with the side set to Blue.', true);
+  if (saveTimer) save(); army.halt(0); army.halt(1); const b = snap(); let i = 0; for (const m of army.men) m.no = m.e ? -1 : i++; for (const e of army.engines.list) e.no = e.foot ? -1 : i++;
+  campShow([]); if (!s.spots.length || !muster(army, s.v, s.spots)) { restore(b); return say('There is no room for an army near the edge of the table. Leave some open ground there.', true); }
+  army.placed(); wave = { n: fort.n }; fight(b, s.h); if (!fought) { wave = null; restore(b); return; } say(`Wave ${fort.n} is coming: ${roll(s.v)}. Keep them away from your banner.`);
+}
+/* How long they have held the banner, next to the other numbers. */
+let heldShown = -1;
+function showHold() { const f = army.war.on && army.war.fort, v = f && f.hold > 0 ? Math.ceil(army.war.HOLD - f.hold) : -1; if (v === heldShown) return; heldShown = v; $('holding').hidden = v < 0; $('holding').textContent = `They hold your banner. ${v} s left`; }
+function waveOver(r) {
+  if (stroke) endStroke(true); setTool(null); tally(); showHold(); const n = wave.n, won = wave.won = r.winner === 1, t = Math.round(r.t), time = t < 60 ? `${t} seconds` : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} minutes`; if (won) fort = { ...fort, best: Math.max(fort.best, n) };
+  $('running').hidden = true; $('ended').hidden = false; $('result').textContent = won ? `Wave ${n} is beaten.` : r.winner === -3 ? 'Stopped.' : `Your castle fell to wave ${n}.`; $('resetwar').textContent = `Try wave ${n} again`; $('keepwar').textContent = won ? `On to wave ${n + 1}` : 'Keep the ruins';
+  say(won ? `${r.left[1]} of your ${r.start[1]} men are still standing after ${time}.` : r.winner === -3 ? 'Try again, or keep everything as it is now.' : r.taken ? `They held your banner for ${army.war.HOLD} seconds. You lasted ${time}.` : `None of your men are left. You lasted ${time}.`);
+}
+/* keep: whoever lived goes back to his post, and the attackers are gone. */
+function endWave(b, keep) {
+  const won = wave.won, n = wave.n; wave = null; if (!keep) { const best = fort.best; restore(b); fort = { ...fort, best: Math.max(best, fort.best) }; clearGhost(); changed(); showTab('Fortress'); return say(`Back to how it was before wave ${n}.`); }
+  const up = new Set([...army.men.filter(m => !m.dead).map(m => m.no), ...army.engines.list.filter(e => !e.dead && !e.fire).map(e => e.no)]), mine = b.m.map((r, i) => [r, up.has(i)]).filter(([r]) => r[0] === 1); army.war.close(); army.station(mine.filter(q => q[1]).map(q => q[0]));
+  fort = { ...fort, n: won ? n + 1 : n, gone: [...fort.gone, ...mine.filter(q => !q[1]).map(q => q[0])].slice(-1500) }; record(b, JSON.stringify(objs, clean) === b.o && JSON.stringify(marks) === b.k ? 'troops' : 'damage'); showTab('Fortress'); say(`${won ? `Your men are back at their posts.` : 'The ruins stay.'} Repair everything, or change what you like, then let wave ${fort.n} come.`);
+}
+/* The castle from before the damage, and the fallen back at their posts. Men and parts that came later stay. */
+function repair() { if (!whole && !fort.gone.length) return; const b = snap(); restore({ ...(whole || b), m: [...b.m, ...fort.gone], f: { ...fort, gone: [] } }); army.station(army.save()); undo.push(b); redo.length = 0; clearGhost(); changed(); scout(); say('Everything is repaired, and the fallen are back. Undo takes it back.'); }
+
 $('pause').onclick = () => speed(0); RATES.forEach(r => { $('x' + r).onclick = () => speed(r); }); $('stopwar').onclick = () => army.war.stop(); $('resetwar').onclick = () => endBattle(false); $('keepwar').onclick = () => endBattle(true);
+
+// ---------- orders in a battle (orders.js) ----------
+/* Works like any other tool: one finger or the left button picks and points, the right button or two fingers move the view. */
+const ORDER = { id: 'order', n: 'Orders', order: 1, tip: 'Drag a box round your men, or double-click one to take all of his kind nearby. Then click where they should go or what they should attack.' };
+const spotV = new THREE.Vector3(), picked = () => [...army.war.orders.picked].filter(m => !m.dead), theirSide = s => !!wave && s === 0;
+/* A crew is always picked as a whole. */
+function setPicked(l) { const all = new Set(l); for (const m of l) m.e?.crew.forEach(q => all.add(q)); army.war.orders.pick(all); showPicked(); army.draw(); }
+function showPicked() {
+  const l = picked(), n = new Map(), add = (k, v = 1) => n.set(k, (n.get(k) || 0) + v); $('orders').hidden = !army.war.on; for (const m of l) if (!m.e) add(MEN[m.t].n); for (const e of new Set(l.map(m => m.e).filter(Boolean))) add(ENAMES[e.kind]);
+  const names = [...n].sort((a, b) => b[1] - a[1]), text = names.slice(0, 3).map(([k, v]) => `${v} ${v > 1 ? many(k) : k.toLowerCase()}`).join(', ') + (names.length > 3 ? ` and ${names.slice(3).reduce((a, [, v]) => a + v, 0)} more` : '');
+  $('picked').textContent = l.length ? text : words('Nobody picked. Drag a box round your men, or double-click one.'); for (const b of ['fallback', 'ownway', 'letgo']) $(b).disabled = !l.length;
+}
+function orderDown(ev) { if (army.war.on) stroke = { order: 1, x: ev.clientX, y: ev.clientY, X: ev.clientX, Y: ev.clientY, ev, more: ev.shiftKey }; }
+function orderDrag(ev) {
+  const s = stroke; s.X = ev.clientX; s.Y = ev.clientY; if (!s.box && Math.hypot(s.X - s.x, s.Y - s.y) < 7) return; s.box = true; ring.visible = false; dirty = true;
+  Object.assign($('pickbox').style, { left: Math.min(s.x, s.X) + 'px', top: Math.min(s.y, s.Y) + 'px', width: Math.abs(s.X - s.x) + 'px', height: Math.abs(s.Y - s.y) + 'px' }); $('pickbox').hidden = false;
+}
+let lastTap = null;
+function orderUp(s) {
+  const W = army.war, sel = picked(), side0 = sel[0]?.s, more = l => s.more ? [...sel.filter(m => m.s === l[0].s), ...l] : l; if (!W.on) return;
+  if (s.box) {
+    const a = [Math.min(s.x, s.X), Math.min(s.y, s.Y), Math.max(s.x, s.X), Math.max(s.y, s.Y)], by = [[], []];
+    for (const m of army.men) { if (m.dead || theirSide(m.s)) continue; spotV.set(m.x, m.y + (m.big ? 1.1 : .45), m.z).project(camera); const x = (spotV.x + 1) / 2 * innerWidth, y = (1 - spotV.y) / 2 * innerHeight; if (spotV.z < 1 && x >= a[0] && x <= a[2] && y >= a[1] && y <= a[3]) by[m.s].push(m); }
+    const l = side0 !== undefined && by[side0].length ? by[side0] : by[by[0].length > by[1].length ? 0 : 1]; if (!l.length) return setPicked([]); setPicked(more(l)); return;
+  }
+  const t = overMan(s.ev); if (t) {
+    const crew = t.crew ? t.crew : [t];
+    if (!sel.length || t.s === side0) {
+      if (theirSide(t.s)) return say('Those are the enemy. Pick some of your own men first.', true); const now = performance.now(), again = lastTap && now - lastTap.at < 420 && lastTap.s === t.s && Math.hypot(lastTap.x - t.x, lastTap.z - t.z) < 1.5; lastTap = { at: now, s: t.s, x: t.x, z: t.z };
+      if (again) { const near = q => q.s === t.s && Math.hypot(q.x - t.x, q.z - t.z) < 15; setPicked(more(t.crew ? army.engines.list.filter(e => e.kind === t.kind && near(e)).flatMap(e => e.crew) : army.men.filter(m => !m.dead && !m.e && m.t === t.t && near(m)))); } else if (crew.length) setPicked(more(crew)); return;
+    }
+    // a ladder that stands against a wall: hold the top of it
+    if (t.crew && t.st === 'up') return command(sel, { kind: 'go', x: t.site.tx, z: t.site.tz, y: t.site.top });
+    return command(sel, { kind: 'hit', x: t.x, y: t.y, z: t.z, e: t.crew ? t : null, prey: t.crew ? [...t.crew] : army.men.filter(m => m.s === t.s && !m.dead && m.on === t.on && Math.hypot(m.x - t.x, m.z - t.z) < 3 && Math.abs(m.y - t.y) < 1.6) });
+  }
+  if (!sel.length) return; const p = spot(s.ev), h = pick(s.ev, o => !TREE[o.t] && !LIGHT[o.t] && !['banner', 'flag', 'home', 'rubble', 'snag'].includes(o.t)); if (!p) return;
+  const o = h?.o, r = o && STACK[o.t] ? rootOf(o) : null, site = o && o.t !== 'bridge' && o.t !== 'stairs' ? { o, x: h.x, y: h.y, z: h.z } : null;
+  if (r?.t === 'gate' && r.sh && !r.br && W.theirs(r, side0)) return command(sel, { kind: 'gate', id: r.id, gate: r.id, x: p.x, z: p.z, site });
+  command(sel, p.why ? { kind: 'go', x: p.cx ?? p.x, z: p.cz ?? p.z, site } : { kind: 'go', x: p.x, y: p.y, z: p.z, ...(p.on && { on: p.on }), ...(p.top && { out: p.out }), site });
+}
+const WHYNOT = { fixed: 'It stays where it stands. Click an enemy and it shoots there, if it can.', ground: 'Siege engines need open ground they can roll to.', men: 'A ram breaks gates, and a ladder goes against a wall. Click one of those.', busy: 'That one cannot be moved any more.' };
+function command(l, c) {
+  const r = army.war.orders.give(l, c); army.draw(); showPicked(); if (!r) return; const paused = army.war.paused ? ' Press Go on when you are ready.' : '';
+  if (!r.men && !r.works) return say(words(WHYNOT[r.no[0]] || ''), true); const all = r.short === r.men;
+  if (r.short && c.kind !== 'hit') say(`${all ? 'There is no way there yet' : `${r.short} of them have no way there yet`}, so they go as close as they can.${paused}`); else if (r.short && all) say(`They cannot reach that yet. Archers shoot if they can, the others go as soon as there is a way.${paused}`);
+  else say(({ go: 'They go there and hold that place.', back: 'They fall back and hold.', hit: 'They go for that.', gate: 'They go for the gate.', free: 'They decide for themselves again.' })[c.kind] + paused);
+}
+$('fallback').onclick = () => { const l = picked(); if (l.length) command(l, { kind: 'back', ...army.war.refuge(l[0].s) }); }; $('ownway').onclick = () => { const l = picked(); if (l.length) command(l, { kind: 'free' }); }; $('letgo').onclick = () => setPicked([]);
+[0, 1].forEach(s => { $('all' + s).onclick = () => setPicked(army.men.filter(m => m.s === s && !m.dead)); });
 
 // ---------- mouse and keys ----------
 function press(ev) {
-  if (ev.button !== 0 || !tool || stroke) return; lastEv = lastAt = ev; if (tool.wreck) return strike(ev);
+  if (ev.button !== 0 || !tool || stroke) return; lastEv = lastAt = ev; if (tool.order) { orderDown(ev); if (stroke) try { canvas.setPointerCapture(ev.pointerId); } catch {} return; } if (tool.wreck) return strike(ev);
   if (tool.men || tool.march || tool.engine !== undefined) { troopDown(ev); if (stroke) try { canvas.setPointerCapture(ev.pointerId); } catch {} return; }
   if (tool.land || tool.tree) { const g = pick(ev, () => false); if (!g) return; const c = cellAt(g.x, g.z); stroke = { before: snap(), y: g.y, seen: new Set(), level: grid.wat[c] || grid.lev[c], was: grid.lev.map((l, i) => grid.wat[i] || l) }; brushTo(ev); flush(performance.now(), true); }
   else if (tool.del) { const m = overMan(ev), o = m ? null : pick(ev)?.o; stroke = { before: snap(), man: !!m }; if (m) { army.drop([m]); stroke.did = true; } else if (o) { remove(o); stroke.did = true; } showDoomed(null); ring.visible = false; }
@@ -598,12 +701,14 @@ function press(ev) {
 function drag(ev) {
   lastEv = ev; if (!tool || (ev.buttons & 6)) return;
   if (!stroke) return hover(ev);
+  if (stroke.order) return orderDrag(ev);
   if (stroke.men) return troopDrag(ev);
   if (tool.del && (stroke.man || !stroke.did)) { const m = overMan(ev); if (m) { army.drop([m]); stroke.man = stroke.did = true; } if (stroke.man) return; }
   if (tool.land || tool.tree) brushTo(ev); else if (tool.del) { const o = pick(ev)?.o; if (o && TREE[o.t]) { remove(o); stroke.did = true; } else showDoomed(o); } else showGhost(plan(ev));
 }
 function endStroke(cancel) {
   const s = stroke; if (!s) return;
+  if (s.order) { stroke = null; $('pickbox').hidden = true; if (!cancel) orderUp(s); return; }
   if (s.men) { if (s.men === 'area' && !cancel && s.list.length) { for (const q of s.list) army.add({ s: side, t: tool.type, a: facing(q.x, q.z), ...q }); army.placed(); s.did = true; countTroops(); say(tipOf(tool)); } army.preview(); stroke = null; if (s.did) record(s.before, 'troops'); return; }
   if (s.man) { stroke = null; record(s.before, 'troops'); return; }
   if (tool.land || tool.tree) flush(performance.now(), true);
@@ -613,12 +718,12 @@ function endStroke(cancel) {
 
 /* Fingers. One uses the tool, two only move the view. So a finger that draws waits until it has moved a little or rested a moment, in case a second
    one follows; single things are placed when the finger lifts, so you can aim first. A second finger that comes too late takes back what was begun. */
-const SLIP = 9, REST = 150, LATE = 350, down = new Map(), draws = t => !!(t.land || t.tree || t.drag || t.del || single(t));
+const SLIP = 9, REST = 150, LATE = 350, down = new Map(), draws = t => !!(t.order || t.land || t.tree || t.drag || t.del || single(t));
 let finger = null, lastAt = null, bent = 0;
 function begin(f) { if (f.begun || finger !== f) return; clearTimeout(f.timer); f.begun = true; press(f.ev); if (stroke) stroke.t0 = performance.now(); if (stroke && tool.drag) showGhost(plan(f.ev)); }
 function dropFinger() {
   const f = finger; if (!f) return; finger = null; clearTimeout(f.timer); const s = stroke, later = redo.slice(); endStroke(true); lastEv = null; clearGhost();
-  if (s?.did && performance.now() - s.t0 < LATE) { restore(undo.pop()); redo.push(...later); changed(); countTroops(); } if (tool) say(tipOf(tool));
+  if (s?.did && performance.now() - s.t0 < LATE) { restore(undo.pop()); redo.push(...later); changed(); countTroops(); } if (tool && !tool.order) say(tipOf(tool));
 }
 /* Two fingers slide and pinch through OrbitControls; turning them turns the table along. */
 const between = () => { const [a, b] = [...down.values()]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
@@ -646,8 +751,9 @@ addEventListener('keydown', ev => {
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); k === 'y' || ev.shiftKey ? step(redo, undo) : step(undo, redo); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (fought && (k === ' ' || '124'.includes(k))) { if (ev.target.tagName !== 'BUTTON' || k !== ' ') { ev.preventDefault(); speed(k === ' ' ? 0 : +k); } return; }
+  if (fought) { if (k === 'escape') setPicked([]); else if (k === 'f') $('fallback').click(); }
   if (k === 'escape') { if (stroke && tool.drag) { stroke = null; clearGhost(); } else if (!stroke && !fought) tab === 'Remove' ? showTab('Look') : setTool(null); }
-  else if (k === 'r' && tool) { turnTool(ev.shiftKey, lastEv); if (lastEv) stroke?.from && tool.drag ? showGhost(plan(lastEv)) : refreshGhost(); }
+  else if (k === 'r' && tool && !tool.order) { turnTool(ev.shiftKey, lastEv); if (lastEv) stroke?.from && tool.drag ? showGhost(plan(lastEv)) : refreshGhost(); }
   else if ('wasd'.includes(k) || k.startsWith('arrow')) keys.add(k);
 });
 /* Turns what the tool places. at: where it would go, because on a wall a gate or stairs can only face one way or the other. Says whether it went all the way round. */
@@ -686,6 +792,8 @@ $('file').onchange = async () => { const f = $('file').files[0]; $('file').value
 // ---------- picture ----------
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
 const gtao = new GTAOPass(scene, camera, 4, 4); gtao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 16 }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+// see-through things (painted shadows, rings, smoke) have no corners to darken; without this they turn into black squares
+{ const hide = gtao.overrideVisibility; gtao.overrideVisibility = function () { hide.call(this); scene.traverse(o => { if (o.isMesh && o.material.transparent && !o.material.depthWrite) o.visible = false; }); }; }
 const dof = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, near: { value: camera.near }, far: { value: camera.far }, focus: { value: 80 }, amount: { value: 34 }, maxR: { value: 0 } },
   vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -718,7 +826,7 @@ function go(p, t, now) { p = new THREE.Vector3(...p); t = new THREE.Vector3(...t
 function drawPics() {
   const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 82 / 62, .1, 200), l = new THREE.DirectionalLight(0xfff0d8, 3); s.background = new THREE.Color(0x4b3f34); l.position.set(-3, 5, 4); s.add(l, new THREE.HemisphereLight(0xffffff, 0x8a7058, 1.4));
   renderer.setPixelRatio(1); renderer.setSize(164, 124); const oldT = tool, sh = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
-  for (const [t, m] of [...TABS.Castle, ...TABS.Scenery, ...TABS.Light, ...TABS.Troops].flatMap(t => t.mat ? [[t, 0], [t, 2], [t, 3]] : [[t, 0]])) { // m: 2 for the elven version, 3 for old stone
+  for (const [t, m] of [...TABS.Castle, ...TABS.Scenery, ...TABS.Light, ...TABS.Troops, ...TABS.Fortress].flatMap(t => t.mat ? [[t, 0], [t, 2], [t, 3]] : [[t, 0]])) { // m: 2 for the elven version, 3 for old stone
     if (t === '|') continue; const g = new THREE.Group(), add = (geo, mx) => { for (const k in geo) { const m = new THREE.Mesh(geo[k], mats[k]); m.applyMatrix4(mx); g.add(m); } };
     let clip = 0;
     if (t.march) add(capture(() => marker(0)), new THREE.Matrix4());
@@ -752,7 +860,7 @@ renderer.setAnimationLoop(now => {
   if (keys.size) { const f = new THREE.Vector3().subVectors(controls.target, camera.position); f.y = 0; f.normalize(); const v = new THREE.Vector3(), has = (a, b) => keys.has(a) || keys.has(b), sp = camera.position.distanceTo(controls.target) * .6 * dt; if (has('w', 'arrowup')) v.add(f); if (has('s', 'arrowdown')) v.sub(f); if (has('d', 'arrowright')) v.add(new THREE.Vector3(-f.z, 0, f.x)); if (has('a', 'arrowleft')) v.add(new THREE.Vector3(f.z, 0, -f.x)); v.multiplyScalar(sp); camera.position.add(v); controls.target.add(v); tween = null; dirty = true; }
   if (stroke && (tool.land || tool.tree)) { if ((tool.id === 'raise' || tool.id === 'lower') && now - stroke.still > 420) { stroke.seen.clear(); dab(...stroke.at); stroke.still = now - 180; } flush(now); }
   controls.update(); const rate = army.war.on ? army.war.paused ? 0 : army.war.speed : 1, steps = Math.ceil(Math.min(.15, dt * rate) / .05); let hot = false; for (let i = 0; i < steps; i++) hot = wreck.update(Math.min(.15, dt * rate) / steps, now) || hot; if (hot) { dirty = true; glowU.glowT.value = now / 1000 % 1000; }
-  if (army.update(dt, now)) dirty = true;
+  if (army.update(dt, now)) dirty = true; if (wave) showHold();
   if (shadowDirty && now - lastShadow > 200) { shadowDirty = false; lastShadow = now; renderer.shadowMap.needsUpdate = true; dirty = true; }
   const flick = evening && lights && !calm.matches && now - lastFlick > 125;
   if (dirty) { dirty = false; full = false; moved = now; } else if (!full && now - moved > (tool ? 600 : 160)) full = true; else if (!flick) return;
@@ -761,4 +869,4 @@ renderer.setAnimationLoop(now => {
   const k = calm.matches ? 0 : wreck.shake; if (k) { jolt.set(Math.sin(now * .09) * k, Math.sin(now * .13 + 1) * k, Math.sin(now * .11 + 2) * k); camera.position.add(jolt); camera.updateMatrixWorld(); }
   composer.render(); if (k) { camera.position.sub(jolt); camera.updateMatrixWorld(); }
 });
-window.castle = { wreck, army, get marks() { return marks; }, get objs() { return objs; }, grid, undo, camera, controls, get maps() { return maps; } };
+window.castle = { scout, get fort() { return fort; }, set fort(v) { fort = v; }, wreck, army, get marks() { return marks; }, get objs() { return objs; }, grid, undo, camera, controls, get maps() { return maps; } };

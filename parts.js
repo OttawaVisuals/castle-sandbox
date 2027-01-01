@@ -540,6 +540,8 @@ const BUILD = {
   townhouse: () => house(0, 0, 0, 3.6, 2.5, 2.4, { roof: 'slate', rc: 0xb4694c, pitch: .8 }),
   well() { put('stone', cyl(.6, .65, 1.2, 14), 0, 0, 0); put('plain', cyl(.45, .45, .02, 14), 0, .61, 0, { c: 0x1b2a30 }); for (const k of [-1, 1]) put('timber', box(.1, 1.5, .1), k * .55, .75, 0, { c: DARKWOOD }); put('slate', pyramid(.8, .6), 0, 1.75, 0, { c: 0xb4694c }); },
   flag: () => flag(0, 0, 0, 2.6, BLUE, 1.15),
+  /* your banner in fortress mode: one on the table, in a stone foot */
+  home() { put('stone', cyl(.34, .48, .34, 10), 0, .1, 0, { c: 0xe0dacd }); put('timber', cyl(.055, .075, 3.9, 8), 0, 2, 0, { c: DARKWOOD }); put('timber', box(1.5, .08, .08), 0, 3.62, .09, { c: DARKWOOD }); put('gold', cyl(.015, .11, .38, 8), 0, 4.12, 0, { c: 0xdcb55c }); for (const k of [-1, 1]) put('gold', cyl(.07, .07, .07, 8), k * .76, 3.62, .09, { rz: Math.PI / 2, c: 0xdcb55c }); put('cloth', box(1.28, 2.15, .05), 0, 2.52, .12, { c: BLUE }); for (const k of [-1, 1]) put('cloth', box(.1, 2.15, .056), k * .59, 2.52, .12, { c: 0xe0c070 }); for (const y of [1.49, 3.54]) put('cloth', box(1.28, .1, .056), 0, y, .12, { c: 0xe0c070 }); put('cloth', box(.22, 1.5, .062), 0, 2.5, .12, { c: 0xe0c070 }); put('cloth', box(.86, .22, .062), 0, 2.78, .12, { c: 0xe0c070 }); },
   banner() { put('timber', box(.95, .07, .07), 0, 1.1, .08, { c: DARKWOOD }); put('cloth', box(.75, 2.2, .04), 0, 0, .06, { c: BLUE }); put('cloth', box(.2, 1.4, .045), 0, .1, .08, { c: 0xe0c070 }); },
   torch(m, wall) {
     if (wall) { put('iron', box(.12, .3, .06), 0, 0, .03, { c: 0x3a3632 }); put('timber', cyl(.045, .03, .6, 7), 0, .16, .2, { rx: .45, c: DARKWOOD }); put('iron', cyl(.08, .06, .12, 8), 0, .4, .31, { rx: .45, c: 0x3a3632 }); flame(0, .48, .34); }

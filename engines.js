@@ -18,6 +18,7 @@ const sq = (x, z) => Math.floor((z + HZ) * 2) * W + Math.floor((x + HX) * 2), mi
 export function createEngines(A) {
   const { w } = A; let list = [], places = null, nextId = 1, lastJoin = 0;
   /* Engine: kind, s side, x y z a, k square, crew [soldiers], st: what it is doing, t: timer, f: route, goal: square,
+     ord: an order from the player ({ go } a place to stand, { hit } a target, { gate } or { wall } for rams and ladders),
      arm: angle of a catapult's arm, on + dy: the tower part it stands on, b + up: where a fixed one points, log: how far the ram's log is out, ball: is it loaded, ang: how far a ladder leans over */
 
   // ---------- drawing ----------
@@ -109,9 +110,9 @@ export function createEngines(A) {
   // ---------- ladders ----------
   function pickWall(e) {
     const taken = list.filter(q => q !== e && q.kind === LAD && q.site && q.st !== 'left').map(q => q.site), d = field(e.k, 1e9, wide()).dist, foes = A.war.foes(e.s); let best = null, bs = 1e9;
-    for (const p of sites()) {
-      if (!A.war.theirs(p.o, e.s) || !(d[p.foot.k] < Infinity) || taken.some(q => Math.hypot(q.px - p.px, q.pz - p.pz) < 1.9)) continue;
-      let v = d[p.foot.k] + (p.far ? nav.comp[p.far.k] === nav.comp[p.foot.k] ? 40 : 0 : 60) + R(0, 1.5); for (const q of foes) if (Math.abs(q.x - p.px) < 3 && Math.abs(q.z - p.pz) < 3 && q.y > p.top - .5) v += .8; for (const q of taken) v += Math.max(0, 5 - Math.hypot(q.px - p.px, q.pz - p.pz)) * .4; if (v < bs) { bs = v; best = p; }
+    const at = e.ord?.wall; for (const p of sites()) {
+      if (at && Math.hypot(p.px - at.x, p.pz - at.z) > 4.5) continue; if (!A.war.theirs(p.o, e.s) || !(d[p.foot.k] < Infinity) || taken.some(q => Math.hypot(q.px - p.px, q.pz - p.pz) < 1.9)) continue;
+      let v = d[p.foot.k] + (p.far ? nav.comp[p.far.k] === nav.comp[p.foot.k] ? 40 : 0 : 60) + R(0, 1.5) + (at ? Math.hypot(p.px - at.x, p.pz - at.z) * 20 : 0); for (const q of foes) if (Math.abs(q.x - p.px) < 3 && Math.abs(q.z - p.pz) < 3 && q.y > p.top - .5) v += .8; for (const q of taken) v += Math.max(0, 5 - Math.hypot(q.px - p.px, q.pz - p.pz)) * .4; if (v < bs) { bs = v; best = p; }
     }
     return best;
   }
@@ -143,7 +144,7 @@ export function createEngines(A) {
 
   // ---------- rams ----------
   function pickDoor(e) {
-    let best = null, bs = 1e9, wait = null; nav.doors.forEach((d, i) => { const o = w.get(d.id); if (!o || o.br || !A.war.theirs(o, e.s)) return; if (list.some(q => q !== e && q.door?.id === d.id && q.crew.length)) { wait = 'wait'; return; } for (const g of [1, -1]) { const r = 2.05 * g, x = d.x + d.nx * r, z = d.z + d.nz * r, k = under(x, z, d.y + .3), q = under(d.x - d.nx * 3.2 * g, d.z - d.nz * 3.2 * g, d.y + .3); if (k < 0 || nav.comp[k] !== nav.comp[e.k] || (q >= 0 && A.war.outside(q))) continue; /* what is behind it is ours already */ const v = Math.hypot(x - e.x, z - e.z); if (v < bs) { bs = v; best = { id: d.id, n: i + 1, x, z, k, a: Math.atan2(-d.nx * g, -d.nz * g) }; } } }); return best || wait; // one ram per gate; the next one waits its turn
+    let best = null, bs = 1e9, wait = null; nav.doors.forEach((d, i) => { const o = w.get(d.id); if (!o || o.br || !A.war.theirs(o, e.s) || (e.ord?.gate && e.ord.gate !== d.id)) return; if (list.some(q => q !== e && q.door?.id === d.id && q.crew.length)) { wait = 'wait'; return; } for (const g of [1, -1]) { const r = 2.05 * g, x = d.x + d.nx * r, z = d.z + d.nz * r, k = under(x, z, d.y + .3), q = under(d.x - d.nx * 3.2 * g, d.z - d.nz * 3.2 * g, d.y + .3); if (k < 0 || nav.comp[k] !== nav.comp[e.k] || (q >= 0 && A.war.outside(q))) continue; /* what is behind it is ours already */ const v = Math.hypot(x - e.x, z - e.z); if (v < bs) { bs = v; best = { id: d.id, n: i + 1, x, z, k, a: Math.atan2(-d.nx * g, -d.nz * g) }; } } }); return best || wait; // one ram per gate; the next one waits its turn
   }
   function ram(e, dt) {
     const d = e.door, o = d && w.get(d.id); if (e.st === 'go') { along(e, dt); if (Math.hypot(d.x - e.x, d.z - e.z) < 1.2) e.st = 'line'; }
@@ -200,10 +201,15 @@ export function createEngines(A) {
     if (e.st === 'fire') { e.arm = mix(LOADED, FIRED, Math.min(1, e.t / .15)); if (e.t >= .13 && e.ball) { e.ball = 0; toss(e, CATAPULT, { x: e.x + Math.sin(e.a) * .5, y: e.y + 2.2, z: e.z + Math.cos(e.a) * .5 }, e.aim, e.kind === HOT); } if (e.t > .5) { e.st = 'load'; e.t = 0; } return; }
     if (e.st === 'load') { e.v = 0; const u = e.t / CATAPULT.reload; e.work = u < .8 ? 1 : 0; e.arm = mix(FIRED, LOADED, Math.min(1, u / .7)); if (u > .8) e.ball = 1; if (u >= 1) { e.st = 'aim'; e.t = R(-.6, 0); e.aim = null; } return; }
     // idle, aiming or on the way
-    const war = A.war, siege = war.attacks(e.s) && war.holder >= 0 && !war.wayIn(e.s), post = siege && e.post; if (!siege) e.post = null; e.break = !!post;
+    if (e.ord?.hit) { // a target of the player's choice: within reach of it first, then stone after stone
+      const t = aimOf(e), d = t && Math.hypot(t.x - e.x, t.z - e.z); e.work = 0; e.break = false; e.idle = 0; if (!t) { e.ord = e.aim = e.post = null; return; }
+      e.far = !(d > CATAPULT.near && d < reach(CATAPULT, e, t.y)); if (e.far) { e.aim = null; if (e.post && e.f && Math.hypot(cx(e.post.k) - e.x, cz(e.post.k) - e.z) > .6) along(e, dt); else { e.post = null; e.v *= .6; } return; } e.post = null; if (!e.aim) { e.aim = t; e.t = Math.min(e.t, 0); }
+    }
+    const war = A.war, siege = !e.ord && war.attacks(e.s) && war.holder >= 0 && !war.wayIn(e.s), post = siege && e.post; if (!siege) e.post = null; e.break = !!post;
     if (post && Math.hypot(cx(post.k) - e.x, cz(post.k) - e.z) > .7 && (e.late -= dt) > 0) { e.aim = null; e.work = 0; along(e, dt); return; }
     e.work = 0; e.wait -= dt; if (!e.aim && e.wait <= 0) { e.wait = R(.7, 1.1); e.aim = pickTarget(e); if (post && !e.aim && ++post.idle > 3) e.post = null; else if (post && e.aim) post.idle = 0; }
     if (e.aim) { e.idle = 0; e.v *= .7; const a = Math.atan2(e.aim.x - e.x, e.aim.z - e.z), d = diff(e.a, a); e.a += Math.sign(d) * Math.min(Math.abs(d), .8 * dt); if (Math.abs(d) < .03 && e.t > .3) { if (e.aim.site && !stands(e.aim.site)) { e.aim = null; return; } e.st = 'fire'; e.t = 0; } return; }
+    if (e.ord) { e.v = 0; return; }
     // nothing in reach: wait with the others, and after a while roll closer, but not into the fight
     const F = war.routes[e.s], f = !war.attacks(e.s) || post ? null : war.field(e.s) && (e.idle += dt) < 8 ? war.field(e.s) : F && F.dist[e.k] > 14 ? F : null; if (f && f.next[e.k] >= 0 && !list.some(q => q !== e && rolls(q) && Math.hypot(q.x - e.x, q.z - e.z) < 3.2 && f.dist[q.k] <= f.dist[e.k])) { e.f = f; along(e, dt); } else e.v = 0;
   }
@@ -220,8 +226,9 @@ export function createEngines(A) {
   }
   /* The small catapult: enemy siege engines first, then crowds. */
   function pickSmall(e) {
-    const foes = A.war.foes(e.s), own = A.war.foes(1 - e.s), far = q => Math.hypot(q.x - e.x, q.z - e.z), good = (q, d) => d > SMALLCAT.near && d < reach(SMALLCAT, e, q.y) && !own.some(m => Math.abs(m.x - q.x) < 2.2 && Math.abs(m.z - q.z) < 2.2 && Math.abs(m.y - q.y) < 4); let best = null, bs = 1.4;
-    for (const q of list) if (q.s !== e.s && q.crew.length && !['up', 'raise', 'tip', 'left', 'done'].includes(q.st)) { const d = far(q), v = 6 - d * .1 + R(0, 2); if (v > bs && good(q, d)) { bs = v; best = { q, y: q.y + .6 }; } }
+    const meant = e.ord?.hit?.e; if (meant && !meant.dead && Math.hypot(meant.x - e.x, meant.z - e.z) > SMALLCAT.near && Math.hypot(meant.x - e.x, meant.z - e.z) < reach(SMALLCAT, e, meant.y)) return { q: meant, y: meant.y + .6 };
+    const foes = chosen(e, reach(SMALLCAT, e, e.y)) || A.war.foes(e.s), own = A.war.foes(1 - e.s), far = q => Math.hypot(q.x - e.x, q.z - e.z), good = (q, d) => d > SMALLCAT.near && d < reach(SMALLCAT, e, q.y) && !own.some(m => Math.abs(m.x - q.x) < 2.2 && Math.abs(m.z - q.z) < 2.2 && Math.abs(m.y - q.y) < 4); let best = null, bs = foes === A.war.foes(e.s) ? 1.4 : 0;
+    if (bs) for (const q of list) if (q.s !== e.s && q.crew.length && !['up', 'raise', 'tip', 'left', 'done'].includes(q.st)) { const d = far(q), v = 6 - d * .1 + R(0, 2); if (v > bs && good(q, d)) { bs = v; best = { q, y: q.y + .6 }; } }
     for (let i = 0; i < 20 && foes.length; i++) { const q = foes[Math.random() * foes.length | 0], d = far(q); if (q.up || q.hop || !good(q, d)) continue; let v = -d * .04; for (const m of foes) if (Math.abs(m.x - q.x) < 1.2 && Math.abs(m.z - q.z) < 1.2 && Math.abs(m.y - q.y) < 1.2) v += m.big ? 4 : 1; if (v > bs) { bs = v; best = { q, y: q.y + .2 }; } }
     return best;
   }
@@ -236,6 +243,34 @@ export function createEngines(A) {
     if (swing(e, Math.atan2(e.aim.q.x - e.x, e.aim.q.z - e.z), dt) < .04 && e.t > .3) { e.st = 'fire'; e.t = 0; }
   }
 
+  // ---------- orders from the player ----------
+  /* What an engine with a target aims at right now; nothing once it is done. */
+  function aimOf(e) {
+    const h = e.ord?.hit; if (!h) return null; if (h.e) return h.e.dead || h.e.fire ? null : { x: h.e.x, y: h.e.y + .6, z: h.e.z }; if (h.prey) { const q = h.prey.find(q => !q.dead && !q.up); return q ? { x: q.x, y: q.y + .2, z: q.z } : null; }
+    const o = h.wall ? w.objs.find(o => o.t === 'wall' && (p => Math.hypot(p.x - h.x, p.z - h.z) < .5)(w.onWall(o, h.x, h.z))) : w.get(h.id); if (!o || o.t === 'ruin' || o.br) return null; const dx = e.x - h.x, dz = e.z - h.z, l = Math.hypot(dx, dz) || 1, r = h.wall ? .6 : h.r; return { x: h.x + dx / l * r, y: h.y, z: h.z + dz / l * r };
+  }
+  /* The men a fixed engine was told to shoot, if any of them is within r. */
+  function chosen(e, r) { const h = e.ord?.hit; if (!h) return null; const all = (h.e ? h.e.crew : h.prey || []).filter(q => !q.dead); if (!all.length && (!h.e || h.e.dead)) { e.ord = null; return null; } const l = all.filter(q => !q.up && Math.hypot(q.x - e.x, q.z - e.z) < r); return l.length ? l : null; }
+  /* The nearest place from where it can throw at t. */
+  function within(e, t) { const d = field(e.k, 1e9, wide()).dist; let best = -1, bs = 1e9; for (let k = 0; k < N; k++) { if (k % W & 1 || !(d[k] < bs) || nav.pace[k] < .55 || nav.room[k] < 1.1 || grid.wat[cellAt(cx(k), cz(k))]) continue; const r = Math.hypot(cx(k) - t.x, cz(k) - t.z); if (r < CATAPULT.near + 1 || r > reach(CATAPULT, { y: nav.y[k] }, t.y) - .6 || list.some(q => q !== e && Math.hypot((q.post ? cx(q.post.k) : q.x) - cx(k), (q.post ? cz(q.post.k) : q.z) - cz(k)) < 3.2)) continue; bs = d[k]; best = k; } return best; }
+  const UP = { up: 1, raise: 1, tip: 1, left: 1, done: 1 };
+  /* c: an order as in orders.js, with site: the part of a building that was clicked. Returns what is wrong, or nothing. */
+  function order(e, c) {
+    if (e.fire || e.dead || UP[e.st]) return 'busy'; const stop = () => { if (e.kind < CAT) { e.st = 'idle'; e.door = e.site = null; } else if (e.st === 'sent') e.st = 'aim'; e.ord = e.post = e.f = null; e.goal = -1; e.v = 0; e.lost = 0; e.fail = 0; e.wait = 0; if (e.st !== 'fire') e.aim = null; };
+    if (c.kind === 'free') { stop(); return ''; }
+    if (c.kind === 'gate' || c.gate) { const id = c.gate || c.id; if (e.kind === RAM) { stop(); e.ord = { gate: id }; return ''; } }
+    if (c.site && A.war.theirs(c.site.o, e.s) && !(e.kind === RAM)) {
+      const { o, x, y, z } = c.site; if (e.kind === LAD) { if (o.t === 'wall') { stop(); e.ord = { wall: { x, z } }; return ''; } }
+      else if (rolls(e)) { stop(); const p = o.t === 'wall' ? w.onWall(o, x, z) : o, b = o.t === 'wall' ? 0 : w.BOX[o.t]; e.ord = { hit: { wall: o.t === 'wall', id: o.id, x: p.x, z: p.z, y, r: b ? Math.min(b[0], b[2]) * .8 : 1.6 } }; return ''; }
+    }
+    if (c.kind === 'hit') { if (e.kind === LAD || e.kind === RAM) return 'men'; stop(); e.ord = { hit: { prey: c.prey, e: c.e } }; return ''; }
+    if (fixed(e)) return 'fixed'; if (c.on || (c.kind === 'gate')) return 'ground';
+    const k = nearest(c.x, c.z, c.y ?? 0, c.y === undefined ? 0 : .6, k => k < N && nav.comp[k] === nav.comp[e.k] && nav.room[k] > .9 && !grid.wat[cellAt(cx(k), cz(k))] && !list.some(q => q !== e && !q.dead && Math.hypot((q.goal >= 0 ? cx(q.goal) : q.x) - cx(k), (q.goal >= 0 ? cz(q.goal) : q.z) - cz(k)) < 3.2)); if (k < 0) return 'ground';
+    stop(); e.ord = { go: 1 }; e.goal = k; if (rolls(e) && e.st === 'fire') e.ball = 0; e.st = 'sent'; e.redo = 1; e.t = 0; return '';
+  }
+  /* On the way to the place the player picked. There a catapult shoots at whatever it can reach; a ram or a ladder waits. */
+  function sent(e, dt) { if (!e.crew.length) { e.v = 0; return; } if (rolls(e)) { e.work = 0; e.arm += (LOADED - e.arm) * Math.min(1, dt); } if (!e.f) return; if (Math.hypot(cx(e.goal) - e.x, cz(e.goal) - e.z) < .5 || (e.t += dt) > 150) { e.v = 0; e.f = null; e.st = e.kind < CAT ? 'wait' : e.ball ? 'aim' : 'load'; e.t = 0; return; } along(e, dt); }
+
   // ---------- set alight by a party from the castle ----------
   function light(e) { if (e.fire || e.dead) return; e.fire = .01; e.aim = e.post = null; e.work = e.v = 0; free(e); w.burn(e.x, e.y + .5, e.z, RIDE.burn); A.war.tell(`${A.SIDES[e.s]}'s ${ENAMES[e.kind]} is burning!`); }
   function flames(e, dt) { e.fire += dt; if (Math.random() < dt * 26) w.fx().lick(e.x + R(-.7, .7), e.y + R(.3, 1.7), e.z + R(-.7, .7), R(.4, .9)); if (e.fire > RIDE.burn) smash(e); }
@@ -246,20 +281,21 @@ export function createEngines(A) {
   const WORK = [ladder, ram, catapult, catapult, scorpion, smallcat];
   function tick(dt) {
     const fight = A.war.on; for (const e of list) {
-      if (e.fire) { flames(e, dt); continue; } const x = e.x, z = e.z; if (fight) WORK[e.kind](e, dt); else if (e.st === 'march') { if (along(e, dt) !== undefined && Math.hypot(e.to.x - e.x, e.to.z - e.z) < .25 || (e.t += dt) > 240) { e.st = 'idle'; e.v = 0; } } else e.v *= .6;
+      if (e.fire) { flames(e, dt); continue; } const x = e.x, z = e.z; if (fight) e.st === 'sent' ? sent(e, dt) : e.st === 'wait' ? e.v = 0 : WORK[e.kind](e, dt); else if (e.st === 'march') { if (along(e, dt) !== undefined && Math.hypot(e.to.x - e.x, e.to.z - e.z) < .25 || (e.t += dt) > 240) { e.st = 'idle'; e.v = 0; } } else e.v *= .6;
       if (!fixed(e) && (x !== e.x || z !== e.z)) lie(e, Math.min(1, dt * 8)); if (e.st !== 'up' && e.st !== 'left') { seat(e, dt); if (e.kind !== LAD) shove(e, dt); }
     }
     if (list.some(e => e.dead)) list = list.filter(e => !e.dead);
   }
   /* Slow decisions, one per picture: which wall, which gate, who takes over from fallen crew. Returns true if it did work. */
   function think(now) {
-    for (const e of list) if (e.redo) { e.redo = 0; if (e.goal >= 0 && nav.pace[e.goal]) { e.f = field(e.goal, 1e9, wide()); if (e.f.dist[e.k] < Infinity) return true; } if (e.st === 'go') e.st = 'idle'; return true; }
+    for (const e of list) if (e.redo) { e.redo = 0; if (e.goal >= 0 && nav.pace[e.goal]) { e.f = field(e.goal, 1e9, wide()); if (e.f.dist[e.k] < Infinity) return true; } if (e.st === 'go') e.st = 'idle'; else if (e.st === 'sent') { e.f = null; e.goal = -1; e.st = e.kind < CAT ? 'wait' : 'aim'; } return true; }
     for (const e of list) if (e.st === 'idle' && e.crew.length && e.kind < CAT && !(e.lost > now)) {
-      const p = e.kind === LAD ? pickWall(e) : pickDoor(e); if (p === 'wait') { e.lost = now + 1500; return true; } if (!p) { e.lost = now + 4000; e.fail = (e.fail || 0) + 1; if (e.fail > 1) { e.st = e.kind === LAD ? 'left' : 'done'; free(e); } return true; }
+      const p = e.kind === LAD ? pickWall(e) : pickDoor(e); if (p === 'wait') { e.lost = now + 1500; return true; } if (!p && e.ord) { e.ord = null; A.war.tell(`There is no room for that ${ENAMES[e.kind]} there. Its crew looks for another place.`); return true; } if (!p) { e.lost = now + 4000; e.fail = (e.fail || 0) + 1; if (e.fail > 1) { e.st = e.kind === LAD ? 'left' : 'done'; free(e); } return true; }
       e.fail = 0; if (e.kind === LAD) { e.site = p; const f = p.foot, run = Math.hypot(p.px + p.nx * .7 - f.x, p.pz + p.nz * .7 - f.z); e.foot = { x: f.x, y: f.y, z: f.z, a: Math.atan2(-p.nx, -p.nz), lean: Math.atan2(run, p.top - f.y) }; e.goal = f.k; } else { e.door = p; e.goal = p.k; } e.ang = undefined; e.f = field(e.goal, 1e9, wide()); e.st = 'go'; e.t = 0; return true;
     }
-    for (const e of list) if (rolls(e) && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now) && A.war.holder >= 0 && A.war.attacks(e.s) && !A.war.wayIn(e.s)) { const k = pickPost(e); if (k < 0) { e.lost = now + 5000; return true; } e.post = { k, idle: 0 }; e.late = 90; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
-    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.up && !m.foe).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming; if (n <= 0 || e.crew.length > NEED[e.kind] / 2) continue; e.rf = field(e.k, 22); A.men.filter(m => m.s === e.s && !MEN[m.t].shot && !m.low && !MEN[m.t].aid && !m.dead && !m.e && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < 20).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
+    for (const e of list) if (e.ord?.hit && e.far && rolls(e) && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now)) { const t = aimOf(e), k = t ? within(e, t) : -1; if (k < 0) { e.lost = now + 3000; if (t) A.war.tell(`${A.SIDES[e.s]}'s ${ENAMES[e.kind]} cannot get within reach of that.`); return true; } e.post = { k, idle: 0 }; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
+    for (const e of list) if (rolls(e) && !e.ord && e.crew.length && !e.post && e.st !== 'fire' && !(e.lost > now) && A.war.holder >= 0 && A.war.attacks(e.s) && !A.war.wayIn(e.s)) { const k = pickPost(e); if (k < 0) { e.lost = now + 5000; return true; } e.post = { k, idle: 0 }; e.late = 90; e.goal = k; e.f = field(k, 1e9, wide()); return true; }
+    if (now - lastJoin > 900) { lastJoin = now; for (const e of list) { if (e.st === 'up' || e.st === 'tip' || e.st === 'left' || e.st === 'done' || e.fire || e.lost > now) continue; if (e.on) { if (!e.crew.length) for (const m of A.men.filter(m => m.on === e.on && m.s === e.s && !m.dead && !m.e && !m.ord && !m.up && !m.foe).slice(0, 2)) { m.e = e; m.shot = null; e.crew.push(m); } continue; } const coming = A.men.filter(m => m.join === e).length, n = NEED[e.kind] - e.crew.length - coming; if (n <= 0 || e.crew.length > NEED[e.kind] / 2) continue; e.rf = field(e.k, 22); A.men.filter(m => m.s === e.s && !MEN[m.t].shot && !m.low && !MEN[m.t].aid && !m.dead && !m.e && !m.ord && !m.join && !m.out && !m.foe && !m.hop && !m.up && m.k >= 0 && e.rf.dist[m.k] < 20).sort((p, q) => e.rf.dist[p.k] - e.rf.dist[q.k]).slice(0, n).forEach(m => { m.join = e; }); return true; } }
     return false;
   }
   /* A soldier who reached the engine he was sent to. */
@@ -289,12 +325,12 @@ export function createEngines(A) {
   }
   function halt(s) { for (const e of list) if (e.s === s) { e.st = 'idle'; e.v = 0; e.f = null; e.goal = -1; } }
   /* Ready for a new battle, or tidy after one. */
-  function begin() { for (const e of list) Object.assign(e, { st: 'idle', t: R(-3, 0), f: null, goal: -1, aim: null, wait: R(0, 1), arm: LOADED, ball: 1, log: 0, lost: 0, fail: 0, work: 0, site: null, foot: null, door: null, break: false, redo: 0, hurt: 0, post: null, zero: null, idle: 0, fire: 0, heat: 0, told: 0, up: 0, b: e.a }); }
+  function begin() { for (const e of list) Object.assign(e, { st: 'idle', t: R(-3, 0), f: null, goal: -1, aim: null, wait: R(0, 1), arm: LOADED, ball: 1, log: 0, lost: 0, fail: 0, work: 0, site: null, foot: null, door: null, break: false, redo: 0, hurt: 0, post: null, zero: null, idle: 0, fire: 0, heat: 0, told: 0, up: 0, b: e.a, ord: null, far: 0 }); }
   function finish() { for (const e of list) { if (e.hops) { for (const h of e.hops) for (const m of [...h.on]) { m.hop = null; m.fall = .01; m.top = -99; A.settle(m); } } e.work = 0; e.v = 0; if (e.kind === LAD && e.foot) continue; e.st = 'idle'; e.f = null; e.goal = -1; e.log = 0; } }
   /* After "keep the ruins", ladders against walls are taken down. */
   function tidy() { nav.hops.clear(); list = list.filter(e => !(e.kind === LAD && (e.foot || !e.crew.length))); }
   const covers = (x, z, y) => list.some(e => { const dx = x - e.x, dz = z - e.z, s = Math.sin(e.a), c = Math.cos(e.a), h = HALF[e.kind]; return Math.abs(dx * c - dz * s) < h[0] + .45 && Math.abs(dx * s + dz * c) < h[1] + .35 && Math.abs(e.y - y) < 1.5; });
   function pick(o, d, max) { let best = null, t1 = max; for (const e of list) { const x = e.x - o.x, y = e.y + .8 - o.y, z = e.z - o.z, t = x * d.x + y * d.y + z * d.z; if (t < 0 || t - 1 > t1) continue; if (x * x + y * y + z * z - t * t < 1.1) { t1 = t; best = e; } } return best; }
   const r2 = v => Math.round(v * 100) / 100, save = () => list.filter(e => !e.foot && !e.fire).map(e => [e.s, 10 + e.kind, r2(e.x), r2(e.y), r2(e.z), r2(e.a), e.crew.length, ...(e.on ? [e.on, r2(e.dy)] : [])]);
-  return { get list() { return list; }, wide, fixed, add, draw, tick, think, climb, open, mount, enlist, busy, mapped, hit, light, touch, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
+  return { get list() { return list; }, wide, fixed, order, aimOf, chosen, add, draw, tick, think, climb, open, mount, enlist, busy, mapped, hit, light, touch, send, halt, begin, finish, tidy, pick, save, free, spot, covers, clear() { list = []; places = null; nav.hops.clear(); }, drop(e) { list = list.filter(q => q !== e); }, moving: () => list.some(e => e.st === 'march' || e.v > .02 || e.fire), lose(m) { const e = m.e; if (e) { e.crew = e.crew.filter(q => q !== m); m.e = null; } if (m.hop) { m.hop.on = m.hop.on.filter(q => q !== m); m.hop = null; } } };
 }
