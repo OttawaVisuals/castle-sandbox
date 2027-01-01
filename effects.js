@@ -51,6 +51,9 @@ export function createEffects(scene) {
   function dust(x, y, z, r, n, hex = 0xb8a88e) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), d = Math.sqrt(Math.random()) * r; puff(x + Math.cos(a) * d, y + R(0, .5), z + Math.sin(a) * d, R(.3, .85), shade(hex, .1), [Math.cos(a) * R(.5, 3), R(.4, 2), Math.sin(a) * R(.5, 3)], R(.8, 1.8)); } }
   function splash(x, y, z, n = 14) { for (let i = 0; i < n; i++) { const a = R(0, 6.28); pools.puff.add({ solid: 1, wet: 1, x, y: y + .1, z, vx: Math.cos(a) * R(.3, 2.4), vy: R(2.5, 7), vz: Math.sin(a) * R(.3, 2.4), sx: .12, sy: .16, sz: .12, r: 0, k: 1, c: shade(0xd6e4e0, .06), life: 1.4, g: 16, w: 0 }); } }
 
+  /* A drop of something wet; gone when it meets the ground. */
+  function drip(x, y, z, v, s, hex) { pools.puff.add({ solid: 1, wet: 1, x, y, z, vx: v[0], vy: v[1], vz: v[2], sx: s, sy: s * 2.4, sz: s, r: 0, k: 1, c: shade(hex, .12), life: 1.6, g: 16, w: 0 }); }
+
   function step(dt) {
     let live = false;
     for (const name in pools) {
@@ -74,5 +77,5 @@ export function createEffects(scene) {
     }
     return live;
   }
-  return { pools, solid, puff, lick, burst, dust, splash, step, shade, WHITE, clear() { for (const k in pools) { pools[k].list = []; pools[k].draw(); } } };
+  return { pools, solid, puff, lick, burst, dust, splash, drip, step, shade, WHITE, clear() { for (const k in pools) { pools[k].list = []; pools[k].draw(); } } };
 }

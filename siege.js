@@ -11,10 +11,12 @@ export function createSiege(A, war, h) {
   /* per side: REST: the way to a safe place to wait, AIM: to where men with long and with short reach can shoot from */
   const rush = [false, false] /* going for a shut gate: no turning back */, REST = [null, null], AIM = [[null, null], [null, null]], due = [0, 0], part = [0, 0], made = [0, 0], tried = [0, 0], none = [false, false] /* no wall here can be climbed */, far = m => range(m) >= 11 ? 0 : 1;
   function clear() { for (const s of [0, 1]) { REST[s] = AIM[s][0] = AIM[s][1] = null; rush[s] = false; due[s] = part[s] = made[s] = 0; tried[s] = 4; idle[s] = -99; none[s] = false; } }
+  /* The drawbridge is down. If there is a ram, the others make room for it again. */
+  const down = s => { A.eng.dryLand(); if (A.eng.list.some(e => e.s === s && e.kind === 1 && !e.dead)) rush[s] = false; };
   const mapped = () => { due[0] = due[1] = 0; none[0] = none[1] = false; };
   const opening = s => A.eng.opening(s) || h.dig.busy(s), idle = [-99, -99] /* when somebody of the gate party last had to wait */, waits = s => war.attacks(s) && (!war.wayIn(s) || war.t - idle[s] < 6);
   /* May the gate party go? Not in front of a ram that is still on its way. */
-  const ready = s => !A.eng.list.some(e => e.s === s && e.kind === 1 && e.crew.length && !e.dead && (e.st === 'idle' || (e.st === 'go' && !(e.door && Math.hypot(e.door.x - e.x, e.door.z - e.z) < 6))));
+  const ready = s => !A.eng.list.some(e => e.s === s && e.kind === 1 && e.crew.length && !e.dead && !e.dry && (e.st === 'idle' || (e.st === 'go' && !(e.door && Math.hypot(e.door.x - e.x, e.door.z - e.z) < 6))));
 
   /* The open squares on the attackers' side, one in four. v: how far out of reach of the nearest archer, n: how far from the nearest enemy, a: the same as an archer down there feels it. */
   function squares(s) {
@@ -64,5 +66,5 @@ export function createSiege(A, war, h) {
   /* When do they all go for the gate? When nothing else opens a way in, when the ram is at the gate (they get there about when it breaks), or when it is badly damaged. */
   const storm = s => (!opening(s) && !(war.t < 25 && A.eng.busy(s))) || A.eng.list.some(e => e.s === s && e.kind === 1 && e.crew.length && (e.st === 'line' || e.st === 'ram' || (e.st === 'go' && e.door && Math.hypot(e.door.x - e.x, e.door.z - e.z) < 6))) || nav.doors.some(d => { const o = A.w.get(d.id); return o && !o.br && o.dr > 270 && A.war.theirs(o, s); });
   const tick = () => { for (const s of [0, 1]) { if (!rush[s] && war.attacks(s) && h.gate(s) && storm(s)) rush[s] = true; craft(s); } };
-  return { clear, mapped, think, act, smash, tick, high, stuck: s => none[s] || made[s] >= MAKE.most };
+  return { clear, mapped, down, think, act, smash, tick, high, stuck: s => none[s] || made[s] >= MAKE.most };
 }

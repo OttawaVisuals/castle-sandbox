@@ -13,7 +13,7 @@ export function createRides(A, war, h) {
   const { w } = A; let P = null, next = 0, turn = 0, chase = null;
   /* The party. s: side, id: the gate, d: where its doors are, q: 1 or -1 (which way is out), n: the gate's number in nav.doors while it
      stands, pass: the same number while it is open, men, all: how many set out, back: how many are in again, e: the engine they go
-     for, burnt, st: gather, out or back, t: seconds in that state, way + home: routes, redo: the routes are old. */
+     for, burnt, long + o: how far the drawbridge in front of the gate reaches and where it ends, st: gather, out or back, t: seconds in that state, way + home: routes, redo: the routes are old. */
 
   // ---------- is it worth it? ----------
   const parked = e => e.kind >= 2 && !e.on && e.k >= 0 && e.k < N && !e.fire && !e.dead;
@@ -23,17 +23,17 @@ export function createRides(A, war, h) {
   function plan(s) {
     if (h.breach()) return false; const prey = A.eng.list.filter(e => e.s !== s && parked(e) && e.crew.length && e.v < .05 && (e.st === 'load' || e.aim)); if (!prey.length) return false;
     const free = h.live[s].filter(m => !MEN[m.t].shot && m.t !== 2 && (!m.low || MEN[m.t].torch) && !MEN[m.t].aid && !m.ord && !m.e && !m.join && !m.foe && !m.hop && !m.up && !m.on && m.k >= 0); if (free.length < RIDE.men[0]) return false;
-    const e = prey[turn++ % prey.length], T = field(e.k, RIDE.far); let best = null, bs = 1e9;
-    for (const d of nav.doors) { const o = w.get(d.id); if (!o || o.br || !o.sh) continue; for (const p of ends(d)) { const l = T.dist[p.out]; if (!(l < Infinity) || T.dist[p.in] < Infinity) continue; const v = l + sum(h.live[1 - s].filter(m => apart(m, d) < 5)) * 6; if (v < bs) { bs = v; best = { d, ...p }; } } }
+    const e = prey[turn++ % prey.length], T = field(e.k, RIDE.far, null, { lifts: 1 }); let best = null, bs = 1e9;
+    for (const d of nav.doors) { const o = w.get(d.id); if (!o || o.br || !o.sh || d.lift) continue; for (const p of ends(d)) { const l = T.dist[p.out]; if (!(l < Infinity) || T.dist[p.in] < Infinity) continue; const v = l + sum(h.live[1 - s].filter(m => Math.hypot(m.x - d.ox, m.z - d.oz) < 5)) * 6; if (v < bs) { bs = v; best = { d, ...p }; } } }
     if (!best) return true; const home = field(best.in, 45, null, { side: s }), far = m => home.dist[m.k] + (m.k >= N && nav.kind[m.k - N] === WALK ? 10 : 0) - (WORTH[m.t] - 1) * 5;
     const men = free.filter(m => home.dist[m.k] < Infinity).sort((a, b) => far(a) - far(b)).slice(0, Math.max(RIDE.men[0], Math.min(RIDE.men[1], Math.round(free.length * RIDE.share)))), risk = danger(s, e, T, best.out);
     if (men.length < RIDE.men[0] || risk > sum(men) * RIDE.dare) return true;
-    P = { s, id: best.d.id, d: { ...best.d }, q: best.q, in: best.in, n: 0, pass: 0, men, all: 0, back: 0, e, burnt: 0, st: 'gather', t: 0, way: null, home, redo: true, risk, power: sum(men) }; men.forEach((m, i) => { m.out = 1; m.torch = i % 3 === 0; m.foe = m.shot = null; }); return true;
+    const long = best.d.q === best.q ? best.d.long : 0; P = { s, id: best.d.id, d: { ...best.d }, q: best.q, long, o: long ? { x: best.d.ox, z: best.d.oz } : { x: best.d.x, z: best.d.z }, in: best.in, n: 0, pass: 0, men, all: 0, back: 0, e, burnt: 0, st: 'gather', t: 0, way: null, home, redo: true, risk, power: sum(men) }; men.forEach((m, i) => { m.out = 1; m.torch = i % 3 === 0; m.foe = m.shot = null; }); return true;
   }
 
   // ---------- the gate ----------
   const side = m => ((m.x - P.d.x) * P.d.nx + (m.z - P.d.z) * P.d.nz) * P.q, aside = m => Math.abs((m.x - P.d.x) * P.d.nz - (m.z - P.d.z) * P.d.nx);
-  const inWay = m => aside(m) < 1.3 && Math.abs(side(m)) < 1.5, crowd = r => h.live[1 - P.s].filter(m => apart(m, P.d) < r && side(m) > 0);
+  const inWay = m => aside(m) < 1.3 && side(m) > -1.5 && side(m) < 1.5 + P.long, crowd = r => h.live[1 - P.s].filter(m => apart(m, P.o) < r && side(m) > 0);
   function door(open) { P.pass = open ? P.n : 0; h.gate(P.id, 'ride', open); }
   function number() { P.n = nav.doors.findIndex(d => d.id === P.id) + 1; if (P.pass) P.pass = P.n; }
   function routes() { P.redo = false; number(); const k = under(cx(P.in), cz(P.in), P.d.y + .3); if (k >= 0) P.in = k; P.home = field(P.in, RIDE.far + 30, null, { side: P.s, pass: P.n }); P.way = P.e ? field(P.e.k, RIDE.far + 30, null, { side: P.s, pass: P.n }) : null; }
@@ -50,12 +50,12 @@ export function createRides(A, war, h) {
       P.men.forEach(m => { if (!here.includes(m)) letGo(m); }); P.men = here; P.all = here.length; P.st = 'out'; P.t = 0; h.tell(`${name} opens a gate and runs out to burn the ${P.e.kind === 4 ? 'scorpion' : 'catapults'}!`); return;
     }
     if (P.st === 'out') {
-      const late = P.men.filter(m => side(m) < 1.6 && side(m) > -9); if (P.t > 14 && late.length && P.n) { late.forEach(m => { if (!inWay(m)) { letGo(m); P.all--; } }); } door(late.length > 0 && !!P.n);
+      const late = P.men.filter(m => side(m) < 1.6 + P.long && side(m) > -9); if (P.t > 14 && late.length && P.n) { late.forEach(m => { if (!inWay(m)) { letGo(m); P.all--; } }); } door(late.length > 0 && !!P.n);
       if (P.e?.dead || P.e?.fire) hunt(); const c = P.men.reduce((p, m) => ({ x: p.x + m.x / P.men.length, z: p.z + m.z / P.men.length }), { x: 0, z: 0 }), near = h.live[1 - P.s].filter(m => !m.e && apart(m, c) < 6);
       if (P.st === 'out' && (h.breach() || P.t > RIDE.stay || P.men.length < P.all * .4 || (P.t > 5 && sum(near) > sum(P.men) * 2.5))) turnBack(); return;
     }
     // coming home: the gate opens for them, unless too many enemies stand in front of it
-    const at = P.men.filter(m => apart(m, P.d) < 6.5 && side(m) > -2), wait = at.length > 0, held = sum(crowd(3.4)) > Math.max(1.5, sum(at) * RIDE.hold); door(!!P.n && (P.men.some(inWay) || (wait && !held)));
+    const at = P.men.filter(m => Math.min(apart(m, P.d), apart(m, P.o)) < 6.5 && side(m) > -2), wait = at.length > 0, held = sum(crowd(3.4)) > Math.max(1.5, sum(at) * RIDE.hold); door(!!P.n && (P.men.some(inWay) || (wait && !held)));
     for (const m of P.men) if (side(m) < -1.8 && P.home.dist[m.k] < (m.stuck > 1 ? 7 : 3.4)) { letGo(m); P.back++; } if (P.t > RIDE.wait) { P.men = P.men.filter(m => m.out); const n = P.men.length; end(n ? `The gate stays shut: ${n} of ${name}'s men are left outside.` : ''); }
   }
   /* The next engine close by, if they dare; else home. */
@@ -76,7 +76,7 @@ export function createRides(A, war, h) {
       const e = P.e; if (e && !e.fire && A.eng.touch(e, m.x, m.z, .85)) { h.stand(m, Math.atan2(e.x - m.x, e.z - m.z), dt); e.heat = (e.heat || 0) + dt; if (!m.lunge && Math.random() < dt * 2) m.lunge = 1; if (e.heat > RIDE.torch) A.eng.light(e); return; }
       return P.way && P.way.dist[m.k] < Infinity ? h.follow(m, P.way, dt, i) : h.stand(m, null, dt);
     }
-    if (P.n && !P.pass && side(m) > 0 && apart(m, P.d) < 2.4) return h.stand(m, Math.atan2(m.x - P.d.x, m.z - P.d.z), dt);
+    if (P.n && !P.pass && side(m) > 0 && apart(m, P.o) < 2.4) return h.stand(m, Math.atan2(m.x - P.d.x, m.z - P.d.z), dt);
     return P.home.dist[m.k] < Infinity ? h.follow(m, P.home, dt, i) : h.stand(m, null, dt);
   }
   /* A slow job, at most one per picture. Returns true if it did one. */

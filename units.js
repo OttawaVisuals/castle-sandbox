@@ -26,7 +26,7 @@ export const MEN = [
   { n: 'War chariot', charge: 'chariot', hp: 430, reach: 1.7, hurt: [32, 54], cool: [1, 1.5], block: 0, arm: [.1, .15], pace: 2, door: 0, big: .66, tall: 1.4, push: 12, gait: .02, jab: .04 },
   { n: 'Antlered giant', hp: 1400, reach: 2, hurt: [60, 105], cool: [2, 2.8], block: 0, arm: [.15, .2], pace: 1, door: 60, big: .6, tall: 2.6, sweep: 5, push: 13 },
   { n: 'Wolf', hp: 46, reach: .85, hurt: [15, 25], cool: [.65, 1.05], block: 0, arm: [0, 0], pace: 1.8, door: 0, low: 1, tall: .6, gait: .05 },
-  // the second lot, 19 to 30. torch: may go along on a ride-out though he cannot climb. sap: digs walls down, boom: carries powder, claws: climbs walls without a ladder (breach.js). aid: 'banner' and 'horn' in lead.js. fire: he throws fireballs (SPELL). blunt: armour counts this much more against his shots.
+  // the second lot, 19 to 30. torch: may go along on a ride-out though he cannot climb. sap: digs walls down, boom: carries powder, claws: climbs walls without a ladder (breach.js). aid: 'banner' and 'horn' in lead.js, 'mason' in mason.js. fire: he throws fireballs (SPELL). blunt: armour counts this much more against his shots.
   { n: 'Horseman', charge: 'horse', torch: 1, hp: 175, reach: 1.4, hurt: [26, 44], cool: [1.1, 1.6], block: .25, arm: [.15, .25], pace: 2.1, door: 0, big: .34, tall: 1.6, push: 6, gait: .02, jab: .05 },
   { n: 'Pikeman', brace: 2, pike: 1.8, hp: 98, reach: 2.1, hurt: [27, 45], cool: [1.7, 2.4], block: 0, arm: [.1, 0], pace: .95, door: 4 },
   { n: 'Sapper', sap: 1, hp: 90, reach: .95, hurt: [16, 27], cool: [1.3, 2], block: 0, arm: [0, .5], pace: 1.05, door: 14 },
@@ -39,6 +39,7 @@ export const MEN = [
   { n: 'Slinger', hp: 62, reach: .9, hurt: [10, 17], cool: [1.2, 1.8], block: 0, arm: [0, 0], pace: 1.2, door: 2, shot: { blunt: 1.5, range: 12, hurt: [17, 27], cool: [1.9, 2.7], fast: 18, slow: 10, off: [.12, .045], size: .22 } },
   { n: 'Horn blower', aid: 'horn', hp: 95, reach: 1, hurt: [14, 24], cool: [1.3, 2], block: .1, arm: [0, 0], pace: 1.05, door: 0 },
   { n: 'War boar', charge: 'boar', low: 1, hp: 150, reach: .95, hurt: [22, 38], cool: [1, 1.5], block: 0, arm: [.1, .1], pace: 1.75, door: 0, tall: .7, push: 3, gait: .05, jab: .1 },
+  { n: 'Mason', aid: 'mason', hp: 85, reach: .95, hurt: [15, 25], cool: [1.3, 2], block: 0, arm: [0, .05], pace: 1.05, door: 0 },   // mends gates, walls and towers (mason.js)
 ];
 /* "100 at once", from the front rank to the back: [kind, how many of a hundred]. */
 export const HOST = [[3, 10], [5, 18], [20, 12], [0, 20], [22, 2], [1, 24], [4, 14]], ORCS = [[7, 22], [6, 58], [24, 20]], FAIR = [[11, 35], [10, 29], [26, 1], [9, 35]], WARBAND = [[13, 30], [12, 32], [29, 2], [14, 21], [28, 12], [15, 3]], PACK = [[18, 100]], SWARM = [[23, 100]];
@@ -66,7 +67,25 @@ export const SPELL = { r: 1.35, hurt: 64, wall: .12 };
    Powder: how far it reaches, what it does to a man next to it, to a wall (a section stands 2) and to a gate (900). fuse: how far before the end he lights it; from then on he blows up when he is hit as well. */
 export const SAP = { time: 75, men: 6 }, POWDER = { r: 2.3, hurt: 190, wall: .7, tower: .4, gate: 320, fuse: 8 };
 /* The scorpion's bolt goes through up to `through` men; the small catapult throws light stones. */
+/* Hot oil on a gate, wall or tower. heat: seconds of fire for two men before it can be poured, reach: how far from the cauldron it lands, drop: how much lower the men must be,
+   r: how wide it spreads, hurt: what one gush does to a man in the middle (there are three), least: it waits for this many, or for `bored` seconds. */
+export const OIL = { heat: 15, reach: 3.9, drop: 1.8, r: 1.3, hurt: [30, 52], least: 3, bored: 5 };
+/* A drawbridge that is up. hp: how much pulling with hooks and ropes it stands (men pull as hard as they hit a gate), ropes: from how many steps away they pull. */
+export const LIFT = { hp: 1400, ropes: 3 };
+/* A siege tower. hp: how much it takes (a boulder does about 130, a small stone about 75), cover: how many of the arrows and how much of the oil its walls
+   keep off the men who push it, off: how far from the face of a wall its middle stops, out: how fast men climb inside it, next to a ladder,
+   most: how uneven the ground under it may be (the crew evens it out with logs), logs: seconds of work per unit of height, far: waves bring one only if a wall is this close, slam: what the gangway does to those on the wall where it lands, and how close they have to be,
+   rush: for how long those who step off it come on behind their shields, and how much of a hit gets through then.
+   torch: how long defenders need at the gangway, with no enemy there, to set it on fire (seconds for one man, twice as fast with two or more). */
+export const TOWER = { rush: [2.5, .45], slam: [60, 120, 1.15], torch: [20, 9], hp: 320, cover: .8, off: 1.95, out: 1.35, most: 1.05, logs: 1.8, far: 70 };
+
+/* Sharpened stakes. hurt: what they do to somebody who rides or runs into them (everyone in RUSH), pace: how fast men get through, detour: how much cost those who run people down and siege engines put on each square of them.
+   blind: how often a rider only sees them when it is too late, snap: how often a piece breaks when somebody runs into it. */
+export const STAKES = { hurt: [75, 125], pace: .4, detour: 60, blind: .45, snap: .3 };
 /* A ram: damage to a gate per blow, and how much of the arrows its roof keeps off the crew. A gate takes 900, a timber one 540. */
+/* Masons. brace: how much of every blow on a gate each of them takes away while he works behind it, gate: how much of it he mends in a second (it has 900), wall: the same for a wall or a tower (a boulder does 0.16 to 0.42),
+   men: how many work at one place, least: damage to a gate and to a wall worth walking to, shy: how near an enemy inside the walls may be. */
+export const MASON = { brace: .18, gate: 5, wall: .014, men: 3, least: [30, .12], shy: 5 };
 export const RAMS = { blow: 150, roof: .6 };
 /* Attackers at a gate. party: share of the men on foot who go for the gate and leave the ladders alone (without, with a troll or a ram), least: smaller sides do not split up.
    guess: damage a second that a crowd does to a gate (a troll does 26 more), to guess when it gives. stick: seconds a man keeps to what he chose, ladder or gate.

@@ -1,8 +1,8 @@
 // Castle sandbox: how chariots, horsemen, wolf riders and war boars fight. They pick somebody, drive straight through, go on for a bit, turn round and come again.
 // Men with spears who see them coming stop them. `h`: helpers from battle.js. The numbers are in units.js (RUSH).
-import { MEN, RUSH } from './units.js';
+import { MEN, RUSH, STAKES } from './units.js';
 import { inside } from './land.js';
-import { sees } from './paths.js';
+import { N, nav, sees, under } from './paths.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), bend = d => { d %= 6.28319; return d > 3.14159 ? d - 6.28319 : d < -3.14159 ? d + 6.28319 : d; };
 
@@ -10,11 +10,15 @@ export function createChariots(A, war, h) {
   const { w } = A, SIGHT = 11, of = m => RUSH[MEN[m.t].charge];
   /* m.ch: { st: '' looking, 'run' at somebody (q), 'out' driving on to x z; t: seconds of it, still: seconds without getting anywhere } */
   const target = q => !(q.dead || q.up || q.on || q.hop || q.k < 0);
+  /* Are there sharpened stakes between him and that point? */
+  function spikes(m, X, Z) { const dx = X - m.x, dz = Z - m.z, n = Math.ceil(Math.hypot(dx, dz) / .4); for (let i = 1; i <= n; i++) { const k = under(m.x + dx * i / n, m.z + dz * i / n, m.y); if (k >= 0 && k < N && nav.spike[k]) return true; } return false; }
+  /* He is in them: that hurts, and it stops him. */
+  function caught(m, c) { const k = m.k; if (!(k >= 0 && k < N && nav.spike[k])) { c.cut = 0; return; } if (c.cut) return; c.cut = 1; if (m.v < 1) return; w.fx().burst(m.x + Math.sin(m.a) * .5, m.y + .5, m.z + Math.cos(m.a) * .5, [.3, .2, .3, 0], 'wood', 4, [-Math.sin(m.a), -Math.cos(m.a)], .6); m.v *= .12; if (Math.random() < STAKES.snap) w.crush(m.x, m.z, .75); h.harm(m, R(...STAKES.hurt), -Math.sin(m.a) * 2, -Math.cos(m.a) * 2); }
   /* How far he can drive that way in a straight line. */
-  function room(m, a, max) { let d = 0; for (let r = 1.5; r <= max; r += 1.5) { const x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r; if (!inside(x, z) || !sees(m.k, m.x, m.z, x, z)) break; d = r; } return d; }
+  function room(m, a, max) { let d = 0; for (let r = 1.5; r <= max; r += 1.5) { const x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r; if (!inside(x, z) || !sees(m.k, m.x, m.z, x, z) || (nav.spiked && spikes(m, x, z))) break; d = r; } return d; }
   function prey(m) {
     const l = []; for (const q of h.live[1 - m.s]) { if (!target(q) || Math.abs(q.y - m.y) > 2.5) continue; const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz); if (d < SIGHT) l.push([d + Math.abs(bend(Math.atan2(dx, dz) - m.a)) * 1.8 + (d < 3 ? 4 : 0) + (MEN[q.t].brace || 0) * 3 - (MEN[q.t].shot || q.e ? of(m).likes : 0) + R(0, 1.5), q]); }
-    l.sort((a, b) => a[0] - b[0]); for (const [, q] of l.slice(0, 4)) if (sees(m.k, m.x, m.z, q.x, q.z)) return q; return null;
+    const wary = nav.spiked && Math.random() > STAKES.blind; l.sort((a, b) => a[0] - b[0]); for (const [, q] of l.slice(0, 4)) if (sees(m.k, m.x, m.z, q.x, q.z) && !(wary && spikes(m, q.x, q.z))) return q; return null;
   }
   /* On past them, roughly straight ahead; `any`: whichever way is open, the emptier the better. */
   function onward(m, any) {
@@ -36,7 +40,7 @@ export function createChariots(A, war, h) {
   function drive(m, x, z, dt, haste) { m.ax = x; m.az = z; m.go = true; m.f = null; A.walk(m, dt, false, haste); A.foot(m, dt); }
   /* Returns false if there is nobody to charge: then he follows the others. */
   function act(m, i, dt) {
-    const c = m.ch ||= { st: '', t: 0, x: 0, z: 0, q: null, still: 0, dust: 0 }; c.t += dt; stab(m); trample(m); if (m.dead) return true;
+    const c = m.ch ||= { st: '', t: 0, x: 0, z: 0, q: null, still: 0, dust: 0 }; c.t += dt; if (nav.spiked) { caught(m, c); if (m.dead) return true; } stab(m); trample(m); if (m.dead) return true;
     if (m.v > 2.2 && (c.dust += dt) > .3) { c.dust = 0; w.fx().dust(m.x - Math.sin(m.a) * .9, m.y, m.z - Math.cos(m.a) * .9, .3, 1); }
     c.still = c.st && m.v < .7 ? c.still + dt : Math.max(0, c.still - dt * 2); if (c.still > of(m).stuck) onward(m, true);
     if (c.st === 'run') { const q = c.q, dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz) || .01; if (!target(q) || c.t > 7 || d < 1.1 || (d < 3 && Math.sin(m.a) * dx + Math.cos(m.a) * dz < 0)) onward(m); else { drive(m, q.x + dx / d, q.z + dz / d, dt, 1.35); return true; } }

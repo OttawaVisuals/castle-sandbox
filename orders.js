@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mats, capture, marker } from './parts.js';
 import { MEN } from './units.js';
-import { N, nav, GATE, cx, cz, field, sees, nearest } from './paths.js';
+import { N, nav, GATE, cx, cz, field, sees, nearest, inGate, follows } from './paths.js';
 
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), low = k => k >= 0 && (k < N || nav.kind[k - N] <= GATE);
 
@@ -27,7 +27,7 @@ export function createOrders(A, war, h) {
   function aims(O, flat) {
     const goals = [], doors = new Map(), seen = new Set(), add = k => { if (k >= 0 && nav.pace[k] > 0 && !seen.has(k) && (!flat || low(k))) { seen.add(k); goals.push(k); } };
     const tower = id => { const p = w.get(id); if (!p) return; if (flat) add(nearest(p.x, p.z, 0, 0, k => k < N)); else for (const k of h.doorsteps(p)) { add(k); if (seen.has(k)) doors.set(k, id); } };
-    if (O.kind === 'gate') { const n = gateNo(O.id); if (n) for (let k = 0; k < N; k++) if (nav.shut[k] === n) add(k + N); }
+    if (O.kind === 'gate') { let n = gateNo(O.id); n = n && nav.doors[n - 1].bridge || n; /* the drawbridge in front of it first */ if (n) for (let k = 0; k < N; k++) if (nav.shut[k] === n) add(k + N); }
     else if (O.kind === 'hit') { for (const q of O.prey) if (!q.dead) { const t = towerOf(q); t ? tower(t) : add(squareOf(q)); } if (O.e && !O.e.on && !O.e.dead) add(O.e.k); }
     else if (O.on) tower(O.on);
     else if (O.y === undefined) { const c = new Set([...O.men].map(m => nav.comp[squareOf(m)])), k = nearest(O.x, O.z, 0, 0, k => k < N && c.has(nav.comp[k])); add(k >= 0 && Math.hypot(cx(k) - O.x, cz(k) - O.z) < 6 ? k : nearest(O.x, O.z, 0, 0, k => k < N)); }
@@ -75,8 +75,8 @@ export function createOrders(A, war, h) {
   /* The number of the gate that is open for him right now; asks for one that is in his way. */
   function pass(m, P) {
     if (m.s !== war.holder) return 0; for (let n = 0; n < nav.doors.length; n++) {
-      const d = nav.doors[n], x = m.x - d.x, z = m.z - d.z; if (Math.abs(x) > 3 || Math.abs(z) > 3 || Math.abs(m.y - d.y) > 2) continue; let on = Math.abs(x * d.nz - z * d.nx) < 1.2 && Math.abs(x * d.nx + z * d.nz) < 1.4;
-      for (let k = m.k, i = 0; !on && !m.came && k >= 0 && i < 14; i++, k = P.f.next[k]) on = k >= N && nav.shut[k - N] === n + 1; if (!on) continue; ask.set(d.id, war.t); return w.get(d.id)?.op ? n + 1 : 0;
+      const d = nav.doors[n], x = m.x - d.x, z = m.z - d.z; if (follows(n) || Math.abs(x) > 3 + d.long || Math.abs(z) > 3 + d.long || Math.abs(m.y - d.y) > 2) continue; let on = inGate(d, m.x, m.z);
+      for (let k = m.k, i = 0; !on && !m.came && k >= 0 && i < 14; i++, k = P.f.next[k]) on = k >= N && nav.key[nav.shut[k - N]] === n + 1; if (!on) continue; ask.set(d.id, war.t); return w.get(d.id)?.op ? n + 1 : 0;
     } return 0;
   }
   function claim(m, P) { for (const r of P.rows) { let b = null, d = 1e9; for (const p of r) if (!p.by || p.by.dead) { const e = (p.x - m.x) ** 2 + (p.z - m.z) ** 2; if (e < d) { d = e; b = p; } } if (b) { b.by = m; m.spot = b; return true; } } return false; }

@@ -8,9 +8,9 @@ import { createEffects } from './effects.js';
 const R = (a, b) => a + (b - a) * Math.random(), FLOORS = { round: 1, square: 1, keep: 1, gate: 1 }, STACK = { ...FLOORS, battle: 1, roof: 1, ruin: 1 };
 const HP = { round: 3, square: 3, keep: 4, gate: 3, stairs: 2, hall: 3, elfhall: 3, elfhouse: 2, roundhall: 3, roundhouse: 2, dolmen: 2, townhouse: 2, bridge: 2, wall: 2 };           // boulder hits; anything else falls at the first
 /* seconds; in a battle fire is slower, so there is time to fight */
-const BURN = { pine: 6, oak: 7, tall: 11, oldoak: 13, roundhall: 17, roundhouse: 13, cottage: 13, townhouse: 15, flag: 2.5, banner: 2.5, bridge: 13, wall: 9, stairs: 8, battle: 8, roof: 8, round: 14, square: 14, keep: 16, gate: 15 };   // seconds
-const ALWAYS = { pine: 1, oak: 1, tall: 1, oldoak: 1, roundhall: 1, roundhouse: 1, cottage: 1, townhouse: 1, flag: 1, banner: 1 }, LITTER = { rubble: 1, snag: 1, rock: 1, ruin: 1 }, TREE = { pine: 1, oak: 1, tall: 1, oldoak: 1 }, HUT = { roundhall: 3, roundhouse: 2 }, OLD = { cross: 1, menhir: 1, dolmen: 1 }, ELF = { elfhall: 3, elfhouse: 1, pavilion: 1 };
-const burns = o => !!BURN[o.t] && (ALWAYS[o.t] || o.m === 1);
+const BURN = { pine: 6, oak: 7, tall: 11, oldoak: 13, roundhall: 17, roundhouse: 13, cottage: 13, townhouse: 15, stakes: 7, flag: 2.5, banner: 2.5, bridge: 13, wall: 9, stairs: 8, battle: 8, roof: 8, round: 14, square: 14, keep: 16, gate: 15 };   // seconds
+const ALWAYS = { pine: 1, oak: 1, tall: 1, oldoak: 1, roundhall: 1, roundhouse: 1, cottage: 1, townhouse: 1, flag: 1, banner: 1, stakes: 1 }, LITTER = { rubble: 1, snag: 1, rock: 1, ruin: 1 }, TREE = { pine: 1, oak: 1, tall: 1, oldoak: 1 }, HUT = { roundhall: 3, roundhouse: 2 }, OLD = { cross: 1, menhir: 1, dolmen: 1 }, ELF = { elfhall: 3, elfhouse: 1, pavilion: 1 };
+const burns = o => !!BURN[o.t] && (ALWAYS[o.t] || o.m === 1 || !!o.lift);
 
 export function createDestroy(w) {
   const fx = createEffects(w.scene), shots = [], falls = [], fires = new Map(), spots = [];
@@ -30,12 +30,13 @@ export function createDestroy(w) {
   /* Centre, half sizes and turn of a part, for breaking it up. */
   function body(o) {
     const y = w.footY(o);
+    if (o.lift && w.up(o)) { const L = w.dragLen(o), c = (o.x2 - o.x) / L, s = (o.z2 - o.z) / L; return { x: o.x + c * .3, y: y + L / 2, z: o.z + s * .3, h: [.2, L / 2, 1.1, w.dragAng(o)] }; }
     if (o.t === 'wall' || o.t === 'bridge') { const S = o.t === 'wall' && wallOf(o), h = S ? S.crest : .8; return { x: (o.x + o.x2) / 2, y: y + h / 2, z: (o.z + o.z2) / 2, h: [w.dragLen(o) / 2, h / 2, S ? S.half - .02 : .6, w.dragAng(o)] }; }
     if (STACK[o.t]) { const c = SIZE[w.cls(o)], h = w.partH(o), k = o.t === 'roof' ? .7 : 1; return { x: o.x, y: y + h / 2, z: o.z, h: [c[0] * k, h / 2, c[1] * k, o.r * w.TURN] }; }
     const b = w.boxOf(o) || [.25, .8, .25], s = o.s || 1; return { x: o.x, y: y + b[1] * s / 2, z: o.z, h: [b[0] * s, b[1] * s / 2, b[2] * s, (o.r || 0) * w.TURN] };
   }
-  const stuff = (o, burnt) => burnt ? 'burnt' : TREE[o.t] ? 'leaf' : HUT[o.t] ? 'hut' : OLD[o.t] || o.m === 3 ? 'old' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' || o.t === 'home' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag'].includes(o.t) ? 'wood' : 'stone';
-  const BITS = { round: 34, square: 32, keep: 54, gate: 48, hall: 46, elfhall: 56, elfhouse: 34, pavilion: 22, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10, tall: 20, oldoak: 20, roundhall: 46, roundhouse: 28, cross: 9, menhir: 8, dolmen: 12 };
+  const stuff = (o, burnt) => burnt ? 'burnt' : o.lift ? 'wood' : TREE[o.t] ? 'leaf' : HUT[o.t] ? 'hut' : OLD[o.t] || o.m === 3 ? 'old' : o.t === 'cottage' || o.t === 'townhouse' ? 'house' : o.t === 'flag' || o.t === 'banner' || o.t === 'home' ? 'cloth' : o.t === 'roof' ? ['slate', 'thatch', 'tiles'][o.m || 0] : o.m === 2 || ELF[o.t] ? 'pale' : o.m || ['torch', 'lantern', 'brazier', 'campfire', 'snag', 'stakes'].includes(o.t) ? 'wood' : 'stone';
+  const BITS = { round: 34, square: 32, keep: 54, gate: 48, hall: 46, elfhall: 56, elfhouse: 34, pavilion: 22, townhouse: 36, cottage: 28, battle: 18, roof: 22, stairs: 18, ruin: 12, pine: 9, oak: 10, tall: 20, oldoak: 20, roundhall: 46, roundhouse: 28, cross: 9, menhir: 8, dolmen: 12, stakes: 7 };
   function crumble(o, at, dir, burnt, force = 1) { const n = BITS[o.t] || 5; fx.burst(at.x, at.y, at.z, at.h, stuff(o, burnt), n, dir, force); if (n > 9 && !TREE[o.t]) fx.dust(at.x, at.y - at.h[1], at.z, at.h[0] + .4, Math.min(12, n / 3 | 0), burnt ? 0x55504a : 0xb8a88e); }
   function litter(x, z, m, s = 1) { if (!inside(x, z) || grid.wat[cellAt(x, z)]) return; if (w.objs.some(o => o.t === 'rubble' && Math.hypot(o.x - x, o.z - z) < 1)) return; w.add({ t: 'rubble', x, z, r: R(0, 24), s: s * R(1.05, 1.4), ...(m && { m: +m }) }); }
 
@@ -85,8 +86,8 @@ export function createDestroy(w) {
       const d = w.onWall(o, at.x, at.z), L = d.L; o.h = o.h || []; o.h.push([at.x, at.z, amount].map(v => Math.round(v * 100) / 100));
       const close = o.h.filter(q => { const e = w.onWall(o, q[0], q[1]); return Math.abs(e.u - d.u) * L < 1.9; });
       if (close.reduce((s, q) => s + q[2], 0) >= hp) { const u = close.reduce((s, q) => s + w.onWall(o, q[0], q[1]).u, 0) / close.length * L; o.h = o.h.filter(q => !close.includes(q)); return breach(o, u, 1.9, dir); }
-    } else { o.d = Math.round(((o.d || 0) + amount) * 100) / 100; if (o.d >= hp) return smash(o, dir); }
-    if (at.n && Math.abs(at.n[1]) < .5 && !TREE[o.t]) { (o.sc = o.sc || []).push([at.x, at.z, at.y - w.footY(o), Math.atan2(at.n[0], at.n[2]), R(.8, 1.25)].map(v => Math.round(v * 1000) / 1000)); if (o.sc.length > 8) o.sc.shift(); stale = true; }
+    } else { o.d = Math.round(((o.d || 0) + amount) * 100) / 100; if (o.d >= hp) { if (o.lift && w.up(o)) { o.d = 0; return w.fell(o); } /* the chains break and it comes down */ return smash(o, dir); } }
+    if (at.n && Math.abs(at.n[1]) < .5 && !TREE[o.t] && o.t !== 'stakes') { (o.sc = o.sc || []).push([at.x, at.z, at.y - w.footY(o), Math.atan2(at.n[0], at.n[2]), R(.8, 1.25)].map(v => Math.round(v * 1000) / 1000)); if (o.sc.length > 8) o.sc.shift(); stale = true; }
   }
 
   // ---------- falling ----------
@@ -131,12 +132,12 @@ export function createDestroy(w) {
   }
   const smoke = (x, y, z, s) => fx.puff(x, y, z, s, fx.shade(w.evening() ? 0xa89c90 : 0x8d867d, .18), [R(.1, .7), R(1.3, 2.6), R(-.3, .3)], R(1.3, 2.6));
   function burnOut(o) {
-    const b = body(o); fires.delete(o.id); mark(b.x, Math.max(.5, w.footY(o)) + .4, b.z, TREE[o.t] ? 1 : Math.max(b.h[0], b.h[2]) + .9, TREE[o.t] ? .5 : .75);
+    if (o.lift && w.up(o)) { fires.delete(o.id); o.ch = .9; stale = true; return w.fell(o); } const b = body(o); fires.delete(o.id); mark(b.x, Math.max(.5, w.footY(o)) + .4, b.z, TREE[o.t] ? 1 : Math.max(b.h[0], b.h[2]) + .9, TREE[o.t] ? .5 : .75);
     if (TREE[o.t]) { for (let i = 0; i < 4; i++) smoke(b.x, b.y, b.z, .35); w.drop(family(o)); w.add({ t: 'snag', x: o.x, z: o.z, r: o.r, s: o.s }); stale = true; } else smash(o, [0, 0], true);
   }
   function blaze(dt) {
     tick += dt; const spread = tick > .5; if (spread) tick = 0; const crowd = Math.min(1, 9 / (fires.size + 1));
-    const around2 = (x, y, z, hot) => { for (const [o, d] of near(x, y, z, 3.4)) if (burns(o) && !fires.has(o.id) && Math.random() < (d < hot ? .22 : .01) * (w.siege?.() ? .35 : 1)) ignite(o, x, z); };
+    const around2 = (x, y, z, hot) => { for (const [o, d] of near(x, y, z, 3.4)) if (burns(o) && o.t !== 'stakes' /* they only burn when something hot lands on them */ && !fires.has(o.id) && Math.random() < (d < hot ? .22 : .01) * (w.siege?.() ? .35 : 1)) ignite(o, x, z); };
     for (const f of [...fires.values()]) {
       const o = f.o; if (!alive(o)) { fires.delete(o.id); continue; } f.t += dt; const u = f.t / f.dur; if (u >= 1) { burnOut(o); continue; }
       if (spread && u > .08) { const b = f.b || body(o); if (Math.max(b.h[0], b.h[2]) < 2.6) hit(b.x, b.y - b.h[1] + .8, b.z, Math.max(b.h[0], b.h[2]) * .8 + .5, 13); else for (let i = 0; i < 3; i++) { const q = pointOn(o); hit(q[0], q[1], q[2], 1.1, 26); } }
@@ -158,13 +159,16 @@ export function createDestroy(w) {
     shots.push({ p, hot, t: 0, T, vx: (h.x - x) / T, vz: (h.z - z) / T, vy: (h.y - y + .5 * G * T * T) / T, puff: 0 });
   }
   /* A boulder from a catapult on the table: from one point to another. */
-  function hurl(a, b, hot, small, power, spell) {
+  function hurl(a, b, hot, small, power, spell, side) {
     const d = Math.hypot(b.x - a.x, b.z - a.z), T = Math.min(2.7, Math.max(1.1, d / 13)), p = fx.pools.rock.add({ held: 1, x: a.x, y: a.y, z: a.z, sx: spell ? .13 : small ? .19 : .3, sy: spell ? .13 : small ? .19 : .3, sz: spell ? .13 : small ? .19 : .3, k: 1, c: hot ? new THREE.Color(0x4a2a18) : new THREE.Color(1, 1, 1), life: 9, q: new THREE.Quaternion() });
-    shots.push({ p, hot, small, spell, t: 0, T, k: power || (small ? .25 : .55), vx: (b.x - a.x) / T, vz: (b.z - a.z) / T, vy: (b.y - a.y + .5 * G * T * T) / T, puff: 0 });
+    shots.push({ p, hot, small, spell, side, t: 0, T, k: power || (small ? .25 : .55), vx: (b.x - a.x) / T, vz: (b.z - a.z) / T, vy: (b.y - a.y + .5 * G * T * T) / T, puff: 0 });
   }
   const axis = new THREE.Vector3(), turn = new THREE.Quaternion(), vel = new THREE.Vector3();
   function fly(s, dt) {
     const p = s.p; s.t += dt; s.vy -= G * dt; vel.set(s.vx, s.vy, s.vz); const v = vel.length();
+    if (s.k && s.t > .25 && w.struck(p.x, p.y, p.z, s.side)) { // a siege tower in the way
+      delete p.held; p.life = 0; thump(p.x, p.y, p.z, .05 * s.k); hit(p.x, p.y, p.z, s.spell ? SPELL.r : .8, s.spell ? SPELL.hurt : s.small ? 95 : 125); fx.dust(p.x, p.y, p.z, .7, 6); if (!s.spell) fx.solid('rock', p.x, p.y, p.z, [-s.vx * .12 + R(-1, 1), R(.5, 2), -s.vz * .12 + R(-1, 1)], s.small ? [.19, .19, .19] : [.3, .3, .3], fx.WHITE, 3); if (s.hot) for (let i = 0; i < 16; i++) fx.lick(p.x + R(-.6, .6), p.y + R(-.6, .6), p.z + R(-.6, .6), R(.4, 1)); return false;
+    }
     if (s.t > (s.k ? .3 : s.T - .12)) { const h = w.cast(new THREE.Vector3(p.x, p.y, p.z), vel.clone().divideScalar(v)); if (h && h.t <= v * dt + .45) { land(s, h); return false; } }
     p.x += s.vx * dt; p.y += s.vy * dt; p.z += s.vz * dt; p.q.premultiply(turn.setFromAxisAngle(axis.set(s.vz, 0, -s.vx).normalize(), 6 * dt));
     s.puff += dt; if (s.hot && s.puff > .022) { s.puff = 0; for (let i = 0; i < 2; i++) fx.lick(p.x + R(-.15, .15), p.y + R(-.1, .2), p.z + R(-.15, .15), R(.5, .95), .3); if (Math.random() < .55) smoke(p.x - s.vx * .02, p.y, p.z - s.vz * .02, R(.2, .4)); flare(p.x, p.y, p.z, 1.1); }
@@ -191,6 +195,8 @@ export function createDestroy(w) {
   function hammer(h) { const o = h.o, dir = straight(h); if (o.t === 'wall') { const d = w.onWall(o, h.x, h.z); breach(o, d.u * d.L, 1.9, dir); } else if (LITTER[o.t]) { crumble(o, body(o), dir, false); w.drop(family(o)); stale = true; } else smash(o, dir); thump(h.x, h.y, h.z, .04); }
   /* What a pick does to a wall: chips, and now and then (amount) a piece comes out. n: which way is out. */
   function chip(o, x, z, y, n, amount) { if (!alive(o)) return; fx.burst(x, y, z, [.25, .25, .25, 0], stuff(o), amount ? 9 : 3, n, .6); if (amount) { fx.dust(x, y - .3, z, .5, 4); hurt(o, amount, { x, y, z, n: [n[0], 0, n[1]] }, [-n[0] * .6, -n[1] * .6]); } }
+  /* A troll or a siege engine goes over sharpened stakes. */
+  function crush(x, z, r = 1.3) { for (const o of w.objs.filter(o => o.t === 'stakes' && Math.hypot(o.x - x, o.z - z) < r)) smash(o); }
   function fireball(x, y, z, r) {
     flare(x, y + 1.6, z, 2 + r * .6); thump(x, y, z, .1 + r * .03); mark(x, y + .3, z, r * .95, .9); for (let i = 0; i < 26 + r * 9; i++) { const a = R(0, 6.28), d = Math.sqrt(Math.random()) * r * .7; fx.lick(x + Math.cos(a) * d, y + R(0, 1.5), z + Math.sin(a) * d, R(.7, 1.9), 2.4); }
     fx.dust(x, y, z, r * .8, 22 + r * 5, 0x8d8172); if (!grid.wat[cellAt(x, z)]) fx.burst(x, y + .3, z, [r * .4, .3, r * .4, 0], 'earth', 20, [0, 0], 2);
@@ -224,5 +230,5 @@ export function createDestroy(w) {
   const kick = f => (...a) => { busy = true; f(...a); };
   /* Fires light what is around them, like torches do. */
   const lights = () => { const k = w.evening() ? 1.5 : 4, l = [...fires.values()].map(f => { const b = f.b || body(f.o); return { x: b.x, y: b.y + b.h[1] + .2, z: b.z, r: 5 + Math.min(3, b.h[0]), p: k * (TREE[f.o.t] || f.o.t === 'flag' ? .6 : 1) }; }); for (const s of spots) l.push({ x: s.x, y: s.y + .6, z: s.z, r: 5, p: k * .8 }); return l; };
-  return { bang: kick(bang), chip: kick(chip), throw: kick(hurl), burn: kick(burn), jolt: kick(k => thump(0, 0, 0, k)), get fx() { busy = true; return fx; }, shoot: kick(shoot), hammer: kick(hammer), blast: kick(blast), douse: kick(douse), stop, update, lights, get shake() { return shake; }, get burning() { return fires.size + spots.length; }, get state() { return { shots: shots.length, falls: falls.length, fires: fires.size, spots: spots.length }; } };
+  return { bang: kick(bang), chip: kick(chip), crush: kick(crush), throw: kick(hurl), burn: kick(burn), jolt: kick(k => thump(0, 0, 0, k)), get fx() { busy = true; return fx; }, shoot: kick(shoot), hammer: kick(hammer), blast: kick(blast), douse: kick(douse), stop, update, lights, get shake() { return shake; }, get burning() { return fires.size + spots.length; }, get state() { return { shots: shots.length, falls: falls.length, fires: fires.size, spots: spots.length }; } };
 }

@@ -2,7 +2,7 @@
 // place (a wall walk, a tower, a window), men who are cut off run to the others, and men on the far side, where no enemy comes, go in.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers.
 import { MEN, GUARD } from './units.js';
-import { N, W, D, nav, WALK, HUT, GATE, cx, cz, field, nearest } from './paths.js';
+import { N, W, D, nav, WALK, HUT, GATE, cx, cz, field, nearest, inGate, follows } from './paths.js';
 import { HX, HZ, SIZE } from './parts.js';
 import { WORTH } from './ride.js';
 
@@ -102,8 +102,8 @@ export function createGuard(A, war, h) {
   /* A shut gate in his way: 0 if there is none, else its number, minus if it stays shut because too many enemies are in front of it. */
   function gateFor(m, f) {
     for (let n = 0; n < nav.doors.length; n++) {
-      const d = nav.doors[n], x = m.x - d.x, z = m.z - d.z; if (Math.abs(x) > 5 || Math.abs(z) > 5 || Math.abs(m.y - d.y) > 2) continue; const inn = Math.abs(x * d.nz - z * d.nx) < 1.2 && Math.abs(x * d.nx + z * d.nz) < 1.4; let on = inn; for (let k = m.k, i = 0; !on && k >= 0 && i < 20; i++, k = f.next[k]) on = k >= N && nav.shut[k - N] === n + 1; if (!on) continue;
-      if (!inn) { let a = 0, b = 0; for (const q of h.live[1 - m.s]) if (Math.hypot(q.x - d.x, q.z - d.z) < 4 && Math.abs(q.y - d.y) < 2 && q.k >= 0 && !h.within(q.k)) a += WORTH[q.t]; for (const q of h.live[m.s]) if (Math.hypot(q.x - d.x, q.z - d.z) < 6 && Math.abs(q.y - d.y) < 2) b += WORTH[q.t]; if (a > Math.max(1, b * .8)) return -n - 1; }
+      const d = nav.doors[n], x = m.x - d.x, z = m.z - d.z; if (follows(n) || Math.abs(x) > 5 + d.long || Math.abs(z) > 5 + d.long || Math.abs(m.y - d.y) > 2) continue; const inn = inGate(d, m.x, m.z); let on = inn; for (let k = m.k, i = 0; !on && k >= 0 && i < 20; i++, k = f.next[k]) on = k >= N && nav.key[nav.shut[k - N]] === n + 1; if (!on) continue;
+      if (!inn) { let a = 0, b = 0; for (const q of h.live[1 - m.s]) if (Math.hypot(q.x - d.ox, q.z - d.oz) < 4 && Math.abs(q.y - d.y) < 2 && q.k >= 0 && !h.within(q.k)) a += WORTH[q.t]; for (const q of h.live[m.s]) if (Math.hypot(q.x - d.ox, q.z - d.oz) < 6 && Math.abs(q.y - d.y) < 2) b += WORTH[q.t]; if (a > Math.max(1, b * .8)) return -n - 1; }
       lastAsk.set(d.id, war.t); return n + 1;
     } return 0;
   }
@@ -117,7 +117,7 @@ export function createGuard(A, war, h) {
     }
     const f = run && (m.low ? run.flat : run.f); if (!f || !(f.dist[m.k] < Infinity) || war.t - t.t > 60) { stop(m); return false; } if (f.dist[m.k] < 2.2) { stop(m); return false; }
     if ((A.ticks + i) % 8 === 0) h.look(m); const q = m.foe; if (q) { const dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz) || .01; if (q.dead || q.up || (q.on && !q.post) || l > 4.5 || Math.abs(q.y - m.y) > 1.5) m.foe = null; else if (l < MEN[m.t].reach + q.big) { if (m.cool <= 0) h.strike(m, q, dx / l, dz / l); if (m.stuck > 1) { h.stand(m, Math.atan2(dx, dz), dt); return true; } } }
-    const g = nav.doors.length ? gateFor(m, f) : 0; if (g < 0) { const d = nav.doors[-g - 1]; if (Math.hypot(d.x - m.x, d.z - m.z) < 2.6) { if (!h.melee(m, i, dt)) h.stand(m, Math.atan2(m.x - d.x, m.z - d.z), dt); return true; } }
+    const g = nav.doors.length ? gateFor(m, f) : 0; if (g < 0) { const d = nav.doors[-g - 1]; if (Math.hypot(d.ox - m.x, d.oz - m.z) < 2.6) { if (!h.melee(m, i, dt)) h.stand(m, Math.atan2(m.x - d.ox, m.z - d.oz), dt); return true; } }
     nav.pass = g > 0 && w.get(nav.doors[g - 1].id)?.op ? g : 0; h.follow(m, f, dt, i, GUARD.haste); nav.pass = 0; return true;
   }
 

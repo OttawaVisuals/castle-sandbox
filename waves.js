@@ -11,7 +11,7 @@ const cap = (v, top) => Math.min(top, Math.max(0, Math.floor(v)));
 /* The same wave of the same map is always the same. */
 function dice(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-/* Wave n. has: { walls, gates, burns }: what the castle has. Returns men: [kind, how many] from the front rank to the back,
+/* Wave n. has: { walls, gates, tall, burns }: what the castle has (tall: walls of the tall kind). Returns men: [kind, how many] from the front rank to the back,
    big: the same for those who need room, engines: kinds as in engines.js. */
 export function compose(n, style, level, has) {
   const size = Math.min(MOST, Math.round(FIRST[level] * (1 + GROW * (n - 1)))), hard = Math.min(1.4, (n - 1) / 8), late = n + level; let mix, big = [], k = 1;
@@ -20,14 +20,14 @@ export function compose(n, style, level, has) {
   else { mix = [[3, 5 + 15 * hard], [5, 18], [20, 6 + 4 * hard], [21, has.walls && n > 2 ? 6 : 0], [0, 28 - 12 * hard], [22, n > 1 ? 1.4 : 0], [1, 27 - 6 * hard], [4, 11]]; big = [[19, n > 1 ? cap(late * .8, 12) : 0]]; }
   const all = mix.reduce((a, [, v]) => a + v, 0), men = mix.map(([t, v]) => [t, Math.round(size * k * v / all)]).filter(q => q[1]), engines = [];
   if (has.gates) for (let i = 0; i < (n > 5 ? 2 : 1); i++) engines.push(1);
-  if (has.walls) { for (let i = 0; i < Math.min(6, 1 + Math.floor(size / 45)); i++) engines.push(0); const c = cap(late / 2, 4); for (let i = 0; i < c; i++) engines.push(i === 1 && n > 2 && has.burns ? 3 : 2); }
+  if (has.walls) { for (let i = 0; i < Math.min(6, 1 + Math.floor(size / 45)); i++) engines.push(0); const c = cap(late / 2, 4); for (let i = 0; i < c; i++) engines.push(i === 1 && n > 2 && has.burns ? 3 : 2); if (style !== 2) for (let i = has.tall ? 3 : 5; i <= Math.min(n, 9); i += 3) engines.push(7); /* warbands have no siege towers */ }
   return { n, men, big: big.filter(q => q[1]), engines, who: style === 1 ? n % 3 ? n > 1 ? 'orcs and goblins' : 'orcs' : 'elves and dwarves' : style === 2 ? n % 2 ? n > 2 ? 'a warband with boars' : 'a warband' : 'a warband with wolves' : 'knights and foot soldiers' };
 }
 export const many = n => n.replace(/f$/, 've').replace(/man$/, 'men').replace(/men$|$/, v => v || 's').toLowerCase();
-const CREW = [4, 6, 3, 3];   // who carries a ladder, pushes a ram, works a catapult
+const CREW = { 0: 4, 1: 6, 2: 3, 3: 3, 7: 6 };   // who carries a ladder, pushes a ram, works a catapult, pushes a siege tower
 /* "106 soldiers, 2 trolls, 3 ladders and a ram" */
 export function tell(v) {
-  const l = [[v.men.reduce((a, [, c]) => a + c, 0) + v.engines.reduce((a, e) => a + CREW[e], 0), 'Soldier'], ...v.big.map(([t, c]) => [c, MEN[t].n]), ...[0, 1, 2, 3].map(k => [v.engines.filter(e => e === k).length, ENAMES[k]])].filter(q => q[0]).map(([c, n]) => c > 1 ? `${c} ${many(n)}` : `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n.toLowerCase()}`);
+  const l = [[v.men.reduce((a, [, c]) => a + c, 0) + v.engines.reduce((a, e) => a + CREW[e], 0), 'Soldier'], ...v.big.map(([t, c]) => [c, MEN[t].n]), ...[0, 1, 7, 2, 3].map(k => [v.engines.filter(e => e === k).length, ENAMES[k]])].filter(q => q[0]).map(([c, n]) => c > 1 ? `${c} ${many(n)}` : `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n.toLowerCase()}`);
   return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
 }
 
@@ -58,7 +58,7 @@ export function muster(army, v, spots) {
     const part = q => Math.floor(q / L) + (i < q % L ? 1 : 0), s = Math.sin(c.a), o = Math.cos(c.a), at = (x, z) => { const X = c.x + o * x + s * z, Z = c.z - s * x + o * z; return inside(X, Z) ? { s: 0, x: X, z: Z, y: heightAt(X, Z), a: c.a } : null; };
     // ladders and rams in front, catapults behind, and big ones between them
     const put = (row, gap, fn) => { for (let q = 0; q < 90; q++) { const p = at(zig(q % 9) * gap, row + (row < 0 ? -1 : 1) * Math.floor(q / 9) * 2.4); if (p && fn(p)) return true; } return false; };
-    for (const kind of v.engines.filter((e, j) => j % L === i)) put(kind < 2 ? 4.5 : -4.5, kind ? 3.2 : 2.2, p => army.engine({ ...p, kind }));
+    for (const kind of v.engines.filter((e, j) => (e === 7 && !spots[j % L].tow ? spots.findIndex(q => q.tow) : j % L) === i)) put(kind < 2 || kind === 7 ? 4.5 : -4.5, kind ? 3.2 : 2.2, p => army.engine({ ...p, kind }));
     for (const [t, q] of v.big) for (let j = 0; j < part(q); j++) if (put(3, 2.4, p => army.add({ ...p, t }))) n++;
     const kinds = v.men.flatMap(([t, q]) => Array(part(q)).fill(t)), l = army.block(c, Math.ceil(kinds.length * 1.35) + 12, c.a); let j = 0; for (const p of l) { if (j >= kinds.length) break; if (army.add({ s: 0, t: kinds[j], x: p.x, y: p.y, z: p.z, a: c.a })) { j++; n++; } }
   });

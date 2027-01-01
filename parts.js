@@ -367,6 +367,13 @@ function buildBridge(len, ya, yb, low, m) {
   const p = new THREE.Shape(); for (let i = 0; i <= 20; i++) p[i ? 'lineTo' : 'moveTo'](X(i / 20), top(i / 20) - .2); for (let i = 20; i >= 0; i--) p.lineTo(X(i / 20), top(i / 20) + .5); p.closePath();
   for (const k of [-1, 1]) put('stone', extrude(p, .26), 0, 0, k * (W / 2 - .05));
 }
+/* A drawbridge: the hinge is at 0 0 0 and the planks reach len along x. Its chain is 4 long, along x. */
+function buildLeaf(len) {
+  const n = Math.round(len / .32), W = 2.3, H = Math.PI / 2, dark = 0x3a3632; for (let i = 0; i < n; i++) put('timber', box(len / n * .93, .12, W - rr(0, .07)), (i + .5) * len / n, .04, 0, { c: rnd() < .5 ? 0xe8d6ba : 0xcdb592 });
+  for (const k of [-1, 1]) { put('timber', box(len - .1, .17, .2), len / 2, -.1, k * .74, { c: OAK }); put('iron', box(len - .2, .03, .08), len / 2, .11, k * .98, { c: dark }); put('iron', new THREE.TorusGeometry(.09, .03, 5, 10), len * .8, .17, k * 1.02, { c: dark }); }
+  for (const u of [.18, .5, .82]) put('timber', box(.2, .13, W - .1), len * u, -.13, 0, { c: DARKWOOD }); put('iron', box(.09, .2, W + .06), len - .04, .01, 0, { c: dark }); put('timber', cyl(.12, .12, W + .3, 10), 0, -.03, 0, { rx: H, c: DARKWOOD });
+}
+const buildChain = () => { for (let i = 0; i < 16; i++) put('iron', box(.29, .045, .12), (i + .5) * .25, 0, 0, { rx: i % 2 ? Math.PI / 2 : 0, c: 0x57524b }); };
 const SIZE = { round: [2, 2], square: [1.85, 1.85], keep: [3.3, 3.3], gate: [1.9, 1.7] };
 const FLOOR_H = { round: 3.2, square: 3.2, keep: 3.7, gate: 6 };
 function floor(kind, m, root) {
@@ -529,6 +536,23 @@ const ENGINE = {
     for (const z of [-1.05, 1.05]) PT(B3(1.05, .14, .14), 0x7a5a38, 0, .44, z); PT(B3(1.12, .16, .2), 0x6b4a2b, 0, 1.6, .3); PT(C3(.12, .12, .5, 8), 0xb8a582, 0, 1.6, .22, { rz: Math.PI / 2 }); PT(C3(.12, .12, .86, 10), 0xc9b48a, 0, .5, .05, { rz: Math.PI / 2 });
     PT(C3(.02, .02, .7, 5), 0x5a4028, .46, 1.9, .3); PT(B3(.03, .22, .4), s ? BLUE : RED, .46, 2.12, .1); for (const k of [-1, 1]) PT(B3(.03, .22, .5), s ? BLUE : RED, k * .545, .45, 0);
   },
+  /* A siege tower in four pieces: the frame on wheels, the shaft (1 high, drawn as high as the wall asks), the top floor, and the gangway that falls on the wall. */
+  towbed() { for (let r = 0; r < 4; r++) for (let i = 0; i < 7; i++) { const q = -1.14 + i * .38, c = [0x6b4a2b, 0x7a5633, 0x5d4025][(i * 2 + r) % 3]; r % 2 ? PT(C3(.17, .17, 2.5, 6), c, q, r * .25 + .125, 0, { rx: Math.PI / 2 }) : PT(C3(.17, .17, 2.6, 6), c, 0, r * .25 + .125, q, { rz: Math.PI / 2 }); } },
+  towbase() { for (const x of [-.86, .86]) for (const z of [-.8, .8]) wheel(x, z, .36); for (const k of [-1, 1]) { PT(B3(.16, .2, 2.4), 0x6b4a2b, k * .7, .5, 0); PT(B3(1.56, .2, .16), 0x6b4a2b, 0, .5, k * 1.08); } PT(C3(.05, .05, 1.9, 6), 0x8a6a48, 0, .78, -1.3, { rz: Math.PI / 2 }); },
+  tow() {
+    const wood = [0x8a6a48, 0x7d5c3c, 0x94734e, 0x765637]; for (const x of [-.94, .94]) for (const z of [-1.02, 1.02]) PT(B3(.15, 1, .15), 0x5f4229, x, .5, z);
+    for (const k of [-1, 1]) for (let i = 0; i < 6; i++) PT(B3(.05, rr(.985, 1), .31), wood[rnd() * 4 | 0], k * .95, .5, -.82 + i * .33); for (let i = 0; i < 6; i++) PT(B3(.3, rr(.985, 1), .05), wood[rnd() * 4 | 0], -.8 + i * .32, .5, 1.05);
+    for (const y of [.02, .34, .67]) { for (const k of [-1, 1]) PT(B3(.07, .022, 2.16), 0x4f3722, k * .99, y, 0); PT(B3(2, .022, .07), 0x4f3722, 0, y, 1.1); PT(B3(2, .018, .1), 0x5f4229, 0, y, -1.02); }
+    for (const [x, y, w, h] of [[-.42, .2, .8, .24], [.44, .24, .74, .22], [-.4, .51, .84, .25], [.42, .5, .78, .28], [-.44, .82, .76, .24], [.4, .83, .8, .25]]) PT(B3(w, h, .03), [0x9a7a58, 0x8f6c4c, 0xa58564][rnd() * 3 | 0], x, y, 1.1 + rnd() * .015, { rz: rr(-.05, .05) });   // wet hides against fire
+    for (const k of [-1, 1]) { for (const y of [.5, .8]) PT(B3(.02, .07, .09), 0x17120d, k * 1.0, y, .3); for (const x of [-.24, .24]) PT(B3(.06, 1, .07), 0x9a7448, k * .45 + x, .5, -.72); for (let i = 1; i < 15; i++) PT(B3(.46, .009, .05), 0xb58d5c, k * .45, i / 15, -.74); }
+  },
+  towtop(s) {
+    const wood = [0x8a6a48, 0x7d5c3c, 0x94734e]; for (let i = 0; i < 6; i++) PT(B3(2.06, .08, .27), wood[i % 3], 0, -.05, -.28 + i * .28);
+    for (const k of [-1, 1]) { PT(B3(.15, 1.05, .15), 0x5f4229, k * .94, .48, 1.02); PT(B3(.13, .8, .13), 0x5f4229, k * .94, .36, -1.02); for (let i = 0; i < 6; i++) PT(B3(.06, i % 2 ? .6 : .74, .33), wood[i % 3], k * .97, i % 2 ? .28 : .35, -.84 + i * .33); }
+    for (let i = 0; i < 6; i++) PT(B3(.32, i % 2 ? .6 : .74, .06), wood[i % 3], -.8 + i * .32, i % 2 ? .28 : .35, -1.05); PT(C3(.022, .022, 1.3, 5), 0x5a4028, .94, 1.2, -1.02); PT(B3(.03, .3, .56), s ? BLUE : RED, .94, 1.66, -1.3);
+  },
+  /* from its hinge forwards */
+  towflap() { for (const k of [-1, 1]) { for (const [z, h] of [[.2, .62], [.56, .5], [.9, .56]]) PT(B3(.05, h, .35), h > .55 ? 0x8a6a48 : 0x765637, k * .84, h / 2, z); PT(B3(.07, .06, 1.1), 0x4f3722, k * .85, .4, .58); } for (let i = 0; i < 5; i++) PT(B3(.33, .06, 1.34), i % 2 ? 0x94734e : 0x7d5c3c, -.68 + i * .34, 0, .67); for (const z of [.14, .7, 1.24]) PT(B3(1.72, .05, .1), 0x4f3722, 0, -.05, z); for (const k of [-.6, 0, .6]) PT(B3(.07, .05, .2), 0x3a3632, k, -.02, 1.4); },
   /* from its hinge upwards */
   catarm() { PT(B3(.13, 1.75, .13), 0x9a7448, 0, .85, 0); PT(C3(.08, .08, .3, 6), 0x5a4028, 0, 0, 0, { rz: Math.PI / 2 }); PT(C3(.27, .15, .14, 10), 0x6b4a2b, 0, 1.78, .06, { rx: Math.PI / 2 }); },
   catball() { put('vc', blob(.21), 0, 1.78, .24, { c: 0xa39a8a }); },
@@ -548,6 +572,15 @@ const ENGINE = {
   },
   mangarm() { PT(B3(.085, 1.08, .085), 0x9a7448, 0, .52, 0); PT(C3(.17, .09, .09, 10), 0x6b4a2b, 0, 1.1, .04, { rx: Math.PI / 2 }); },
   mangball() { put('vc', blob(.13), 0, 1.1, .14, { c: 0xa39a8a }); },
+  /* The cauldron of oil: a fire on a stone plate under two posts, and the pot that tips over between them. */
+  oilpot(s) {
+    PT(C3(.4, .44, .09, 12), 0x8d867a, 0, .05, 0); for (let i = 0; i < 4; i++) PT(C3(.045, .05, .5, 6), 0x5a3f28, 0, .13, 0, { ry: i * .8, rx: 1.4 }); for (const [x, z, k] of [[0, 0, 1.25], [.13, .06, .9], [-.12, -.05, 1]]) flame(x, .1, z, k);
+    for (const k of [-1, 1]) { PT(B3(.08, 1.02, .1), 0x6b4a2b, k * .46, .5, 0); PT(B3(.07, .08, .7), 0x7a5a38, k * .46, .06, 0); for (const z of [-1, 1]) PT(B3(.05, .5, .05), 0x7a5a38, k * .46, .27, z * .16, { rx: z * -.6 }); PT(B3(.02, .2, .22), s ? BLUE : RED, k * .512, .78, 0); }
+  },
+  /* hangs on its axle */
+  oilcup() { PT(C3(.035, .035, .92, 6), 0x3a3632, 0, 0, 0, { rz: Math.PI / 2 }); PT(C3(.31, .33, .24, 14), 0x45423d, 0, -.1, 0); PT(C3(.33, .2, .17, 14), 0x45423d, 0, -.3, 0); PT(new THREE.TorusGeometry(.31, .035, 6, 16), 0x57534c, 0, .03, 0, { rx: Math.PI / 2 }); PT(B3(.16, .06, .14), 0x57534c, 0, .02, .34); },
+  oilfill() { PT(C3(.285, .285, .02, 14), 0xb87a1c, 0, .01, 0); for (const [x, z, r] of [[.1, .08, .05], [-.12, -.03, .07], [.02, -.14, .04]]) PT(new THREE.SphereGeometry(r, 7, 4), 0xe0a63a, x, .012, z); },
+  rope() { const g = C3(.022, .022, 1, 4); PT(g, 0xcdb68c, 0, 0, .5, { rx: Math.PI / 2 }); },
   arrow() { PT(C3(.017, .017, .62, 4), 0x9a7448, 0, 0, 0, { rx: Math.PI / 2 }); PT(C3(0, .035, .12, 4), 0x8d9094, 0, 0, .36, { rx: Math.PI / 2 }); PT(B3(.09, .012, .14), 0xe9e4da, 0, 0, -.27); PT(B3(.012, .09, .14), 0xe9e4da, 0, 0, -.27); },
 };
 /* The doors of a shut gate, in the gate's own space. stage 1: battered. */
@@ -587,6 +620,12 @@ const BUILD = {
   pine() { put('vc', new THREE.CylinderGeometry(.08, .12, .9, 6), 0, .35, 0, { c: 0x5a4330 }); [[.95, 1.3, 1.15, 0x3d5236], [.76, 1.15, 1.8, 0x455c3b], [.55, 1, 2.4, 0x4e6641], [.32, .8, 2.95, 0x587148]].forEach(([r, h, y, c], i) => put('vc', cone(r, h), 0, y, 0, { ry: i, c })); },
   oak() { put('vc', new THREE.CylinderGeometry(.1, .17, 1.2, 6), 0, .5, 0, { c: 0x5f4935 }); [[.75, 0, 1.65, 0, 0x5d6b34], [.55, .55, 1.4, .2, 0x68763a], [.55, -.5, 1.45, -.2, 0x566430], [.5, .1, 2.15, .1, 0x717f40], [.45, -.1, 1.4, .6, 0x5f6d35]].forEach(([r, x, y, z, c]) => put('vc', blob(r), x, y, z, { c })); },
   rock: () => put('vc', blob(1), 0, 0, 0, { c: 0xa39a8a }),
+  /* sharpened logs that lean outwards (+z), tied to a beam; 1.2 wide, so that they stand in a line */
+  stakes() {
+    for (let i = 0; i < 5; i++) { const x = -.5 + i * .25 + rr(-.03, .03), a = rr(.66, .84), l = rr(1.15, 1.35), y0 = -.22, z0 = -.42, P = d => [x, y0 + Math.cos(a) * d, z0 + Math.sin(a) * d], rz = rr(-.07, .07); put('timber', cyl(.05, .062, l, 7), ...P(l / 2), { rx: a, rz, c: i % 2 ? 0xe2cba6 : 0xf6e4c4 }); put('plain', cyl(.004, .05, .28, 7), ...P(l + .135), { rx: a, rz, c: 0xe8cf9f }); }
+    for (const x of [-.36, .14]) { put('timber', cyl(.035, .045, .95, 6), x, .2, .2, { rx: -.5, c: 0xcdb48e }); }
+    put('timber', cyl(.05, .05, 1.26, 7), 0, .36, .02, { rz: Math.PI / 2, c: 0xd9c6a8 });
+  },
   rubble(m) {
     for (let i = 0; i < 26; i++) { const q = rnd() * 6.3, d = Math.sqrt(rnd()) * 1.35, y = Math.max(0, .55 - d * .42) * rr(.4, 1.1); if (m === 1 || (!m && i % 6 === 0)) put('timber', box(rr(.7, 1.5), .1, .13), Math.sin(q) * d * .8, y + .08, Math.cos(q) * d * .8, { ry: rnd() * 3, rz: rr(-.35, .35), c: m ? 0x3a322b : 0xa08a6c }); else put(m === 3 ? 'rag' : m ? 'pale' : 'stone', box(rr(.28, .6), rr(.22, .4), rr(.26, .5)), Math.sin(q) * d, y, Math.cos(q) * d, { ry: rnd() * 3, rx: rr(-.6, .6), rz: rr(-.5, .5), c: 0xe0dacd }); }
     if (m === 1) for (let i = 0; i < 6; i++) put('vc', blob(rr(.15, .3)), rr(-.8, .8), .02, rr(-.8, .8), { c: 0x2b2723 });
@@ -601,4 +640,4 @@ const BUILD = {
 // Where each light sits on its part, how far it reaches and how strong it is.
 const LIGHT = { torch: { y: 1.5, wy: .6, wz: .34, r: 5, p: 1 }, brazier: { y: 1.1, r: 6.5, p: 1.25 }, campfire: { y: .5, r: 7.5, p: 1.3 }, lantern: { y: 1.75, wy: -.1, wz: .5, r: 4.2, p: .75 } };
 
-export { put, at, box, cyl, rough, blob, ENGINE, LADDER, door, soldier, marker, ruin, bakeSoot, M, rr, rnd, reseed, lerp, ss, hash, vn, fbm, HX, HZ, SIZES, BIG, glowU, bakeGlow, enhance, mats, woodT, capture, buildWall, buildBridge, floor, battlements, roof, roofH, BUILD, SIZE, FLOOR_H, WALL_H, wallOf, LIGHT };
+export { put, at, box, cyl, rough, blob, ENGINE, LADDER, door, soldier, marker, ruin, bakeSoot, M, rr, rnd, reseed, lerp, ss, hash, vn, fbm, HX, HZ, SIZES, BIG, glowU, bakeGlow, enhance, mats, woodT, capture, buildWall, buildBridge, buildLeaf, buildChain, floor, battlements, roof, roofH, BUILD, SIZE, FLOOR_H, WALL_H, wallOf, LIGHT };
