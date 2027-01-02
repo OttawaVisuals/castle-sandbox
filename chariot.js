@@ -13,7 +13,7 @@ export function createChariots(A, war, h) {
   /* Are there sharpened stakes between him and that point? */
   function spikes(m, X, Z) { const dx = X - m.x, dz = Z - m.z, n = Math.ceil(Math.hypot(dx, dz) / .4); for (let i = 1; i <= n; i++) { const k = under(m.x + dx * i / n, m.z + dz * i / n, m.y); if (k >= 0 && k < N && nav.spike[k]) return true; } return false; }
   /* He is in them: that hurts, and it stops him. */
-  function caught(m, c) { const k = m.k; if (!(k >= 0 && k < N && nav.spike[k])) { c.cut = 0; return; } if (c.cut) return; c.cut = 1; if (m.v < 1) return; w.fx().burst(m.x + Math.sin(m.a) * .5, m.y + .5, m.z + Math.cos(m.a) * .5, [.3, .2, .3, 0], 'wood', 4, [-Math.sin(m.a), -Math.cos(m.a)], .6); m.v *= .12; if (Math.random() < STAKES.snap) w.crush(m.x, m.z, .75); h.harm(m, R(...STAKES.hurt), -Math.sin(m.a) * 2, -Math.cos(m.a) * 2); }
+  function caught(m, c) { const k = m.k; if (!(k >= 0 && k < N && nav.spike[k])) { c.cut = 0; return; } if (c.cut) return; c.cut = 1; if (m.v < 1) return; w.fx().burst(m.x + Math.sin(m.a) * .5, m.y + .5, m.z + Math.cos(m.a) * .5, [.3, .2, .3, 0], 'wood', 4, [-Math.sin(m.a), -Math.cos(m.a)], .6); m.v *= .12; if (Math.random() < STAKES.snap) w.crush(m.x, m.z, .75); h.harm(m, R(...STAKES.hurt), -Math.sin(m.a) * 2, -Math.cos(m.a) * 2, false, 'stakes'); }
   /* How far he can drive that way in a straight line. */
   function room(m, a, max) { let d = 0; for (let r = 1.5; r <= max; r += 1.5) { const x = m.x + Math.sin(a) * r, z = m.z + Math.cos(a) * r; if (!inside(x, z) || !sees(m.k, m.x, m.z, x, z) || (nav.spiked && spikes(m, x, z))) break; d = r; } return d; }
   function prey(m) {
@@ -30,8 +30,8 @@ export function createChariots(A, war, h) {
     const C = of(m); if (m.v < C.slow) return; const sa = Math.sin(m.a), ca = Math.cos(m.a), full = m.v / (1.8 * MEN[m.t].pace);
     A.wider(m, 3, q => {
       if (q.s === m.s || !target(q) || m.v < C.slow || war.t - q.rolled < 1 || Math.abs(q.y - m.y) > 1.2) return; const dx = q.x - m.x, dz = q.z - m.z, f = dx * sa + dz * ca, c = dx * ca - dz * sa; const k = MEN[q.t]; if (f < 0 || f > C.front + q.big + (k.brace === 2 ? .8 : 0) || Math.abs(c) > C.side + q.big) return; q.rolled = war.t;
-      const braced = k.brace && Math.sin(q.a) * sa + Math.cos(q.a) * ca < -.4; if (braced) { h.harm(m, R(...C.spear) * k.brace, -sa, -ca); q.lunge = 1; } if (m.dead) return;
-      const n = h.fallen.length; h.harm(q, R(...C.hurt) * Math.min(1.25, full) * h.fury(m) * (braced ? .75 : 1) * (1 - k.arm[0] * .5), sa * 4, ca * 4); m.v *= q.big ? .2 : braced ? .5 / k.brace : C.keep;
+      const braced = k.brace && Math.sin(q.a) * sa + Math.cos(q.a) * ca < -.4; if (braced) { h.harm(m, R(...C.spear) * k.brace, -sa, -ca, false, 'hand', q); q.lunge = 1; } if (m.dead) return;
+      const n = h.fallen.length; h.harm(q, R(...C.hurt) * Math.min(1.25, full) * h.fury(m) * (braced ? .75 : 1) * (1 - k.arm[0] * .5), sa * 4, ca * 4, false, 'hand', m); m.v *= q.big ? .2 : braced ? .5 / k.brace : C.keep;
       if (q.dead) { const o = h.fallen[h.fallen.length - 1]; if (o && (h.fallen.length > n || n > 440)) { o.y += .08; o.v = -R(2.2, 4.2); } } else if (!q.big) { const s = c < 0 ? -1 : 1, p = .7 / q.push; A.shift(q, ca * s * p, -sa * s * p); q.cool = Math.max(q.cool, R(.4, .8)); }
     });
   }

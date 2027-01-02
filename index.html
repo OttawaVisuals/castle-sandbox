@@ -87,7 +87,16 @@
   /* what you are told while you play one man */
   #danger { position: absolute; left: 50%; top: 50%; width: 84vmin; height: 84vmin; transform: translate(-50%, -50%); pointer-events: none; overflow: visible; }
   #who { position: absolute; left: 0; right: 0; top: calc(50% - 52px); text-align: center; pointer-events: none; font-weight: 600; color: #ffd58a; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
-  #notes { position: absolute; left: 0; right: 0; bottom: 134px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; } #notes .panel { position: static; padding: 6px 12px; font-weight: 600; } #notes .panel[hidden] { display: none; } #aimed { color: #ffb59c; } #goal { color: #f4dc9a; } #goal.done { color: #bdf09c; }
+  /* his health, and the weapon he works */
+  #health { position: absolute; left: 50%; bottom: 128px; width: min(340px, 40vw); margin-left: calc(min(340px, 40vw) / -2); display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 5px 10px 8px; pointer-events: none; font-size: 14px; } #hname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #hnum { font-variant-numeric: tabular-nums; }
+  #health .hbar { grid-column: 1 / 3; position: relative; height: 12px; border-radius: 3px; overflow: hidden; background: #120d09; box-shadow: 0 0 0 1px var(--line); } #health .hbar i { position: absolute; inset: 0; transform-origin: left; } #hlost { background: #e8d9bd; } #hleft { background: #6fae4f; } #health.mid #hleft { background: #e0a93a; } #health.low #hleft { background: #e2442c; } #health.low #hnum { color: #ff9c86; }
+  #weakness { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse at center, transparent 52%, rgba(160, 18, 8, .8)); } .weak #weakness { opacity: .55; animation: beat 1.1s ease-in-out infinite; } @keyframes beat { 50% { opacity: .3; } } @media (prefers-reduced-motion: reduce) { .weak #weakness { animation: none; } }
+  .sword.arms #cross i { display: block; } .touch.arms #duck, .touch.arms #third, .touch.arms #shield { display: none; } .arms #arrows, .sword:not(.arms) #closer { display: none; } .touch.sword.arms #closer { display: block; } #use { color: #f4dc9a; } #wrap { color: #bdf09c; }
+  #report { left: 14px; top: 66px; width: min(410px, calc(100vw - 28px)); max-height: calc(100vh - 170px); overflow: auto; padding: 12px 16px 14px; font-size: 14.5px; line-height: 1.4; } #report .head { display: flex; align-items: flex-start; gap: 10px; } #report h2 { flex: 1; font-size: 19px; margin: 2px 0 6px; } #report .key { border: 1px solid var(--line); padding: 5px 10px; } #report p { margin: 4px 0; } #report h3, #men h3 { font-size: 14px; margin: 13px 0 4px; color: var(--gold); }
+  #report table { border-collapse: collapse; width: 100%; } #report td { padding: 2px 0; vertical-align: top; } #report td:first-child { white-space: nowrap; padding-right: 12px; color: var(--dim); width: 1%; font-variant-numeric: tabular-nums; } .dot.s0 { background: #9a4238; } .dot.s1 { background: #4a6386; }
+  .gifts .ask { font-weight: 600; margin: 10px 0 6px !important; color: var(--ink) !important; font-size: 14.5px !important; } .gifts .pick { display: flex; flex-direction: column; gap: 5px; } .gifts button { display: flex; flex-direction: column; text-align: left; padding: 8px 12px; border: 1px solid #a8863a; } .gifts button b { color: #f4dc9a; } .gifts button:hover { background: rgba(224, 180, 92, .16); }
+  #mymen.new { color: #1d1712; background: var(--gold); } #men { width: min(520px, 94vw); } #men section { border-top: 1px solid var(--line); padding: 12px 0 14px; } #men .who { display: flex; align-items: center; gap: 10px; } #men .who input { background: #1d1712; border: 1px solid var(--line); border-radius: 5px; padding: 6px 9px; width: 190px; font-weight: 600; } #men .who span { color: var(--dim); } #men p { margin: 7px 0; } #men .bar { height: 8px; border-radius: 3px; background: #120d09; overflow: hidden; } #men .bar i { display: block; height: 100%; background: var(--gold); }
+  #notes { position: absolute; left: 0; right: 0; bottom: 184px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; } #notes .panel { position: static; padding: 6px 12px; font-weight: 600; } #notes .panel[hidden] { display: none; } #aimed { color: #ffb59c; } #goal { color: #f4dc9a; } #goal.done { color: #bdf09c; }
   #duck, #third { display: none; } .touch #duck, .touch #third { display: block; position: absolute; width: 84px; height: 84px; border-radius: 50%; background: rgba(206, 190, 164, .8); color: #1d1712; font-weight: 600; touch-action: none; } .touch #duck { right: 148px; bottom: 132px; } .touch.sword #duck { right: 148px; bottom: 206px; } .touch #third { right: 40px; bottom: 242px; } #third.dim { opacity: .45; }
   #result { font-size: 17px; font-weight: 600; padding: 0 12px 0 4px; }
   dialog { border: 1px solid var(--line); border-radius: 10px; background: #2a211a; color: var(--ink); width: min(760px, 94vw); max-height: 86vh; padding: 18px 20px; }
@@ -118,6 +127,7 @@
   <button id="undo" title="Ctrl+Z">Undo</button>
   <button id="redo" title="Ctrl+Y">Redo</button>
   <button id="evening" aria-pressed="false">Evening</button>
+  <button id="mymen" title="Your own archer and fighter: ranks and gifts">Your men</button>
   <button id="maps" title="Open, copy or start a map">Map: <span id="mapname"></span></button>
 </div>
 <div id="dock" class="panel" hidden>
@@ -154,13 +164,21 @@
   <button id="scorekey" aria-expanded="true" aria-controls="scores">Who is left <span>Hide</span></button>
   <table id="scores"><thead><tr><th></th><th>Red</th><th>Blue</th></tr></thead><tbody></tbody></table>
 </div>
+<div id="report" class="panel" role="region" aria-label="What happened in the battle" hidden></div>
 <div id="pickbox" hidden></div>
 <div id="sight" hidden>
-  <div id="dark"></div><div id="hurt"></div><svg id="danger" viewBox="-100 -100 200 200" aria-hidden="true"></svg><div id="who"></div><div id="notes"><div id="aimed" class="panel" role="status" hidden></div><div id="goal" class="panel" role="status" hidden></div></div>
+  <div id="dark"></div><div id="hurt"></div><div id="weakness"></div><svg id="danger" viewBox="-100 -100 200 200" aria-hidden="true"></svg><div id="who"></div><div id="notes"><div id="aimed" class="panel" role="status" hidden></div><div id="goal" class="panel" role="status" hidden></div></div>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b><u></u></div><div id="crossword" role="status"></div>
   <div id="pad" aria-label="Walk"><i></i></div><button id="loose">Shoot</button><button id="shield">Shield</button><button id="duck">Duck</button><button id="third">Stone</button>
-  <div id="eyebar" class="panel"><span id="mine"></span><button id="arrows" class="key" title="Key R" hidden>Arrow<kbd> R</kbd></button><button id="closer" class="key" aria-pressed="false">Look closer</button><button id="goup" class="key" title="Key F" hidden>Up<kbd> F</kbd></button><button id="godown" class="key" title="Key C" hidden>Down<kbd> C</kbd></button><button id="nexteye" class="key" title="Key Q">Next man<kbd> Q</kbd></button><button id="outeye" class="key" title="Key E or Escape">Leave<kbd> Esc</kbd></button></div>
+  <div id="health" class="panel" role="img"><span id="hname"></span><b id="hnum"></b><div class="hbar"><i id="hlost"></i><i id="hleft"></i></div></div>
+  <div id="eyebar" class="panel"><span id="mine"></span><button id="arrows" class="key" title="Key R" hidden>Arrow<kbd> R</kbd></button><button id="closer" class="key" aria-pressed="false">Look closer</button><button id="goup" class="key" title="Key F" hidden>Up<kbd> F</kbd></button><button id="godown" class="key" title="Key C" hidden>Down<kbd> C</kbd></button><button id="use" class="key" title="Key V" hidden>Weapon<kbd> V</kbd></button><button id="wrap" class="key" title="Key B" hidden>Bandage<kbd> B</kbd></button><button id="nexteye" class="key" title="Key Q">Next man<kbd> Q</kbd></button><button id="outeye" class="key" title="Key E or Escape">Leave<kbd> Esc</kbd></button></div>
 </div>
+<dialog id="men" aria-labelledby="menh">
+  <h2 id="menh">Your men</h2>
+  <p>The first archer and the first fighter you play in a battle are these two. Battles they live through bring ranks, and each rank a gift. If one falls, he is gone for good.</p>
+  <div id="menlist"></div>
+  <div class="row"><button id="menclose" autofocus>Close</button></div>
+</dialog>
 <dialog id="dlg" aria-labelledby="dlgh">
   <h2 id="dlgh">Your maps</h2>
   <table id="maplist"></table>

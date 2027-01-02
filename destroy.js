@@ -142,7 +142,7 @@ export function createDestroy(w) {
     const around2 = (x, y, z, hot) => { for (const [o, d] of near(x, y, z, 3.4)) if (burns(o) && o.t !== 'stakes' /* they only burn when something hot lands on them */ && !fires.has(o.id) && Math.random() < (d < hot ? .22 : .01) * (w.siege?.() ? .35 : 1)) ignite(o, x, z); };
     for (const f of [...fires.values()]) {
       const o = f.o; if (!alive(o)) { fires.delete(o.id); continue; } f.t += dt; const u = f.t / f.dur; if (u >= 1) { burnOut(o); continue; }
-      if (spread && u > .08) { const b = f.b || body(o); if (Math.max(b.h[0], b.h[2]) < 2.6) hit(b.x, b.y - b.h[1] + .8, b.z, Math.max(b.h[0], b.h[2]) * .8 + .5, 13); else for (let i = 0; i < 3; i++) { const q = pointOn(o); hit(q[0], q[1], q[2], 1.1, 26); } }
+      if (spread && u > .08) { const b = f.b || body(o); if (Math.max(b.h[0], b.h[2]) < 2.6) hit(b.x, b.y - b.h[1] + .8, b.z, Math.max(b.h[0], b.h[2]) * .8 + .5, 13, null, 'fire'); else for (let i = 0; i < 3; i++) { const q = pointOn(o); hit(q[0], q[1], q[2], 1.1, 26, null, 'fire'); } }
       const c = Math.round(Math.min(1, u * 1.1) * 20) / 20; if (c !== o.ch) { o.ch = c; f.soot = true; }
       const b = f.b = f.b || body(o), big = Math.min(3, Math.max(.5, b.h[0] * b.h[1] / 1.5)) * ss(0, .15, u); f.out += dt * 36 * big * (.15 + .85 * crowd);
       // flames keep to a few hot spots that wander, so they read as tongues of fire
@@ -150,7 +150,7 @@ export function createDestroy(w) {
       while (f.out > 1) { f.out--; const [x, y, z] = f.hot[Math.random() * f.hot.length | 0], s = o.t === 'flag' || o.t === 'banner' ? .4 : 1; fx.lick(x + R(-.28, .28) * s, y + R(-.1, .25), z + R(-.28, .28) * s, R(.35, .85) * s); if (Math.random() < .05) smoke(x, y + .9, z, R(.14, .34)); }
       if (spread && u > .12) for (let i = 0; i < 2; i++) around2(...pointOn(o), 1.25 + u * .6);
     }
-    for (let i = spots.length - 1; i >= 0; i--) { const s = spots[i]; s.t += dt; if (s.t > s.dur) { spots.splice(i, 1); stale = true; continue; } const k = 1 - s.t / s.dur; if (Math.random() < dt * 26 * k) fx.lick(s.x + R(-.7, .7), s.y, s.z + R(-.7, .7), R(.3, .7) * (.4 + k)); if (Math.random() < dt * 3) smoke(s.x, s.y + .5, s.z, R(.2, .4)); if (spread) { around2(s.x, s.y + .4, s.z, 1.3); hit(s.x, s.y + .4, s.z, .9, 24 * k); } }
+    for (let i = spots.length - 1; i >= 0; i--) { const s = spots[i]; s.t += dt; if (s.t > s.dur) { spots.splice(i, 1); stale = true; continue; } const k = 1 - s.t / s.dur; if (Math.random() < dt * 26 * k) fx.lick(s.x + R(-.7, .7), s.y, s.z + R(-.7, .7), R(.3, .7) * (.4 + k)); if (Math.random() < dt * 3) smoke(s.x, s.y + .5, s.z, R(.2, .4)); if (spread) { around2(s.x, s.y + .4, s.z, 1.3); hit(s.x, s.y + .4, s.z, .9, 24 * k, null, 'fire'); } }
   }
 
   // ---------- shots ----------
@@ -161,15 +161,15 @@ export function createDestroy(w) {
     shots.push({ p, hot, t: 0, T, vx: (h.x - x) / T, vz: (h.z - z) / T, vy: (h.y - y + .5 * G * T * T) / T, puff: 0 });
   }
   /* A boulder from a catapult on the table: from one point to another. */
-  function hurl(a, b, hot, small, power, spell, side) {
+  function hurl(a, b, hot, small, power, spell, side, by) {
     const d = Math.hypot(b.x - a.x, b.z - a.z), T = Math.min(2.7, Math.max(1.1, d / 13)), p = fx.pools.rock.add({ held: 1, x: a.x, y: a.y, z: a.z, sx: spell ? .13 : small ? .19 : .3, sy: spell ? .13 : small ? .19 : .3, sz: spell ? .13 : small ? .19 : .3, k: 1, c: hot ? new THREE.Color(0x4a2a18) : new THREE.Color(1, 1, 1), life: 9, q: new THREE.Quaternion() });
-    shots.push({ p, hot, small, spell, side, t: 0, T, k: power || (small ? .25 : .55), vx: (b.x - a.x) / T, vz: (b.z - a.z) / T, vy: (b.y - a.y + .5 * G * T * T) / T, puff: 0 });
+    shots.push({ p, hot, small, spell, side, by, t: 0, T, k: power || (small ? .25 : .55), vx: (b.x - a.x) / T, vz: (b.z - a.z) / T, vy: (b.y - a.y + .5 * G * T * T) / T, puff: 0 });
   }
   const axis = new THREE.Vector3(), turn = new THREE.Quaternion(), vel = new THREE.Vector3();
   function fly(s, dt) {
     const p = s.p; s.t += dt; s.vy -= G * dt; vel.set(s.vx, s.vy, s.vz); const v = vel.length();
     if (s.k && s.t > .25 && w.struck(p.x, p.y, p.z, s.side)) { // a siege tower in the way
-      delete p.held; p.life = 0; thump(p.x, p.y, p.z, .05 * s.k); hit(p.x, p.y, p.z, s.spell ? SPELL.r : .8, s.spell ? SPELL.hurt : s.small ? 95 : 125); fx.dust(p.x, p.y, p.z, .7, 6); if (!s.spell) fx.solid('rock', p.x, p.y, p.z, [-s.vx * .12 + R(-1, 1), R(.5, 2), -s.vz * .12 + R(-1, 1)], s.small ? [.19, .19, .19] : [.3, .3, .3], fx.WHITE, 3); if (s.hot) for (let i = 0; i < 16; i++) fx.lick(p.x + R(-.6, .6), p.y + R(-.6, .6), p.z + R(-.6, .6), R(.4, 1)); return false;
+      delete p.held; p.life = 0; thump(p.x, p.y, p.z, .05 * s.k); hit(p.x, p.y, p.z, s.spell ? SPELL.r : .8, s.spell ? SPELL.hurt : s.small ? 95 : 125, s.by, s.spell ? 'magic' : 'stone'); fx.dust(p.x, p.y, p.z, .7, 6); if (!s.spell) fx.solid('rock', p.x, p.y, p.z, [-s.vx * .12 + R(-1, 1), R(.5, 2), -s.vz * .12 + R(-1, 1)], s.small ? [.19, .19, .19] : [.3, .3, .3], fx.WHITE, 3); if (s.hot) for (let i = 0; i < 16; i++) fx.lick(p.x + R(-.6, .6), p.y + R(-.6, .6), p.z + R(-.6, .6), R(.4, 1)); return false;
     }
     if (s.t > (s.k ? .3 : s.T - .12)) { const h = w.cast(new THREE.Vector3(p.x, p.y, p.z), vel.clone().divideScalar(v)); if (h && h.t <= v * dt + .45) { land(s, h); return false; } }
     p.x += s.vx * dt; p.y += s.vy * dt; p.z += s.vz * dt; p.q.premultiply(turn.setFromAxisAngle(axis.set(s.vz, 0, -s.vx).normalize(), 6 * dt));
@@ -177,7 +177,7 @@ export function createDestroy(w) {
     if (p.y < -3.2 || s.t > 6) { p.life = 0; delete p.held; fx.dust(p.x, -3.2, p.z, .5, 5); return false; } return true;
   }
   function land(s, h) {
-    const n = Math.hypot(s.vx, s.vz) || 1, dir = [s.vx / n, s.vz / n], p = s.p, wt = !h.o && grid.wat[cellAt(h.x, h.z)]; delete p.held; p.life = 0; const f = s.k || 1; thump(h.x, h.y, h.z, .07 * f); hit(h.x + h.n[0] * .3, h.y + .3, h.z + h.n[2] * .3, s.spell ? SPELL.r : s.small ? .62 : s.k ? s.hot ? 1.15 : .8 : 1.4, s.spell ? SPELL.hurt : s.small ? 95 : s.k ? 125 : 170);
+    const n = Math.hypot(s.vx, s.vz) || 1, dir = [s.vx / n, s.vz / n], p = s.p, wt = !h.o && grid.wat[cellAt(h.x, h.z)]; delete p.held; p.life = 0; const f = s.k || 1; thump(h.x, h.y, h.z, .07 * f); hit(h.x + h.n[0] * .3, h.y + .3, h.z + h.n[2] * .3, s.spell ? SPELL.r : s.small ? .62 : s.k ? s.hot ? 1.15 : .8 : 1.4, s.spell ? SPELL.hurt : s.small ? 95 : s.k ? 125 : 170, s.by, s.spell ? 'magic' : 'stone');
     if (wt) { fx.splash(h.x, waterY(wt), h.z, 26); if (s.hot) for (let i = 0; i < 6; i++) fx.puff(h.x, h.y + .4, h.z, .5, fx.shade(0xd8d8d4)); return; }
     if (!s.spell) fx.solid('rock', h.x + h.n[0] * .5, h.y + h.n[1] * .5, h.z + h.n[2] * .5, [-dir[0] * R(1, 3) + R(-1, 1), R(2, 4), -dir[1] * R(1, 3) + R(-1, 1)], s.small ? [.19, .19, .19] : s.k ? [.3, .3, .3] : [.42, .42, .42], s.hot ? new THREE.Color(0x4a3a30) : fx.WHITE, 3);
     if (h.o) { const b = body(h.o); fx.burst(h.x + h.n[0] * .2, h.y, h.z + h.n[2] * .2, [.4, .4, .4, 0], stuff(h.o), 9, [-dir[0], -dir[1]], .8); fx.dust(h.x, h.y - .3, h.z, .5, 5); if (LITTER[h.o.t] && h.o.t !== 'ruin') { crumble(h.o, b, dir, false); w.drop([h.o]); stale = true; } else hurt(h.o, (s.hot && !burns(h.o) ? .8 : s.hot ? .4 : 1) * f, h, dir); }
@@ -205,7 +205,7 @@ export function createDestroy(w) {
   }
   /* A powder barrel somebody carried here (POWDER): bad for men, and two of them for a wall. */
   function bang(x, y, z, P) {
-    fireball(x, y, z, P.r); hit(x, y + .5, z, P.r, P.hurt); let wall = null, d = P.r + .2; for (const o of w.objs) if (o.t === 'wall' && Math.abs(w.footY(o) - y) < 3.5) { const e = w.onWall(o, x, z), l = Math.hypot(e.x - x, e.z - z), q = l - wallOf(o).half + .62; if (q < d) { d = q; wall = [o, e, l]; } }
+    fireball(x, y, z, P.r); hit(x, y + .5, z, P.r, P.hurt, null, 'powder'); let wall = null, d = P.r + .2; for (const o of w.objs) if (o.t === 'wall' && Math.abs(w.footY(o) - y) < 3.5) { const e = w.onWall(o, x, z), l = Math.hypot(e.x - x, e.z - z), q = l - wallOf(o).half + .62; if (q < d) { d = q; wall = [o, e, l]; } }
     const l = [...near(x, y + 1, z, 1.7).keys()].filter(o => STACK[o.t] && o.t !== 'ruin' && !o.on); if (wall) { const [o, e, l] = wall, n = [(x - e.x) / (l || 1), (z - e.z) / (l || 1)]; const r = wallOf(o).half + .04; hurt(o, P.wall, { x: e.x + n[0] * r, y: y + .9, z: e.z + n[1] * r, n: [n[0], 0, n[1]] }, [-n[0] * .9, -n[1] * .9]); }
     for (const o of l) hurt(o, P.tower, { x, y: y + 1, z }, [0, 0]); for (const [o] of near(x, y + .6, z, 1.9)) if (alive(o) && Math.random() < .6) ignite(o, x, z); stale = true;
   }

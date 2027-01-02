@@ -32,7 +32,7 @@ export function createArcher(A, war, h, news, did) {
   }
 
   // ---------- being noticed ----------
-  function shot(m) { const S = ARCHER.notice; if (!spot || Math.hypot(m.x - spot.x, m.z - spot.z) > S.spot || Math.abs(m.y - spot.y) > 2) { spot = { x: m.x, y: m.y, z: m.z }; seen *= .3; } seen = Math.min(1.7, seen + (m.post || war.rampart.shelter(m) ? .6 : 1) / S.shots); }
+  function shot(m) { const S = ARCHER.notice; if (!spot || Math.hypot(m.x - spot.x, m.z - spot.z) > S.spot || Math.abs(m.y - spot.y) > 2) { spot = { x: m.x, y: m.y, z: m.z }; seen *= .3; } seen = Math.min(1.7, seen + (m.post || war.rampart.shelter(m) ? .6 : 1) / S.shots / (m.gift?.sly || 1)); }
   /* Is he the one that archer q of the other side should aim at? */
   const prey = q => hunted && me && q.s !== me.s && !me.up && Math.random() < ARCHER.notice.share && danger.reduce((n, a) => n + (!a.hurt && a.t > war.t ? 1 : 0), 0) < ARCHER.notice.most ? me : null;
   function watch(m, dt) {
@@ -57,7 +57,7 @@ export function createArcher(A, war, h, news, did) {
   function toss(m) {
     if (!high(m) && !m.post) return 'You need to be up on a wall, a gate or a tower to drop a stone.'; if (war.t < rest) return ''; const l = below(m); if (!l.length) return 'Nobody stands below you here.'; rest = war.t + ARCHER.stone.every; const sa = Math.sin(m.look), ca = Math.cos(m.look); let q = null, b = -1e9;
     for (const o of l) { const x = o.x - m.x, z = o.z - m.z, d = Math.hypot(x, z) || 1; let v = (x * sa + z * ca) / d * 1.5 + (o.hop ? 1 : 0) + (worth(o) ? .8 : 0); for (const p of l) if (p !== o && Math.hypot(p.x - o.x, p.z - o.z) < .9) v += .6; if (v > b) { b = v; q = o; } }
-    const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz) || 1, x = m.x + dx / d * Math.min(1, d * .5), z = m.z + dz / d * Math.min(1, d * .5), y = m.y + 1; m.lunge = 1; war.rampart.hurl({ x, y, z, to: q, s: m.s, tell(n, k) { news.push(k ? 'stonekill' : n ? 'stone' : 'miss'); for (let i = 0; i < k; i++) did('down', q, 'stone'); if (n) did('stone', q, n); } }); shot(m); return '';
+    const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz) || 1, x = m.x + dx / d * Math.min(1, d * .5), z = m.z + dz / d * Math.min(1, d * .5), y = m.y + 1; m.lunge = 1; war.rampart.hurl({ x, y, z, to: q, s: m.s, by: m, tell(n, k) { news.push(k ? 'stonekill' : n ? 'stone' : 'miss'); for (let i = 0; i < k; i++) did('down', q, 'stone'); if (n) did('stone', q, n); } }); shot(m); return '';
   }
 
   /* One step. */

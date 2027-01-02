@@ -21,7 +21,7 @@ export function createPits(A, war, h) {
     if (m.sunk) { if (war.t < m.sunk) { m.v = 0; m.go = false; h.stand(m, null, dt); return true; } m.sunk = 0; m.stuck = 0; }
     if (!nav.pits.size || m.k >= N) return false; const id = nav.pits.get(m.k); if (!id) { m.pit = 0; return false; } if (m.pit === id || !foe(m.s)) return false; m.pit = id;
     const rides = MEN[m.t].charge, heavy = rides || m.big > .4; if (!heavy && Math.random() > PIT.foot) return false;
-    open(id, m.x, m.y, m.z); m.sunk = war.t + R(...(heavy && !rides ? PIT.long : PIT.hold)); m.foe = m.shot = null; m.v = 0; if (m.ch) m.ch.st = ''; down.add(m); if (heavy) w.jolt(.03); h.harm(m, R(...(rides ? PIT.rider : heavy ? PIT.big : PIT.man)), 0, 0); return !m.dead;
+    open(id, m.x, m.y, m.z); m.sunk = war.t + R(...(heavy && !rides ? PIT.long : PIT.hold)); m.foe = m.shot = null; m.v = 0; if (m.ch) m.ch.st = ''; down.add(m); if (heavy) w.jolt(.03); h.harm(m, R(...(rides ? PIT.rider : heavy ? PIT.big : PIT.man)), 0, 0, false, 'pit'); return !m.dead;
   }
   /* The same for a siege engine. */
   function cart(e) { if (!nav.pits.size || e.k >= N || !foe(e.s)) return; const id = nav.pits.get(e.k); if (!id) return; open(id, e.x, e.y, e.z); e.held = war.t + PIT.cart; e.v = 0; w.jolt(.05); h.tell(`${A.SIDES[e.s]}'s ${ENAMES[e.kind]} is stuck in a pit.`); }

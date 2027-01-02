@@ -58,7 +58,7 @@ export function createBreach(A, war, h) {
   }
 
   // ---------- powder ----------
-  const go = m => { m.lit = 1; h.harm(m, 1e6); };
+  const go = m => { m.lit = 1; h.harm(m, 1e6, 0, 0, false, 'self'); };
   /* In a crowd of enemies he does not wait for a wall. Returns true if he went off. */
   function fuse(m, i) {
     if ((A.ticks + i) % 6 || (m.s === war.holder && m.k >= N)) return false; let n = 0, near = 9; for (const q of live[1 - m.s]) { const dx = Math.abs(q.x - m.x), dz = Math.abs(q.z - m.z); if (dx > 4 || dz > 4 || q.dead || q.up || Math.abs(q.y - m.y) > 1.4) continue; const d = Math.hypot(dx, dz) - q.big; if (d < 1.7) n++; if (d < near) near = d; }

@@ -32,7 +32,7 @@ export function createBlade(A, war, h, news, did) {
   // ---------- a quick step, and the kick ----------
   /* A quick step to x z (or back): while it lasts no blow gets him. */
   function dash(m, x, z) {
-    if (m.hop || m.up || m.air || m.inside > war.t || m.down > war.t || m.sunk || m.dash || war.t < (m.dashed || 0)) return false; let l = Math.hypot(x, z); if (l < .05) { x = -Math.sin(m.look); z = -Math.cos(m.look); l = 1; } m.dash = { t: FIGHT.dodge.time, x: x / l, z: z / l }; m.dashed = war.t + FIGHT.dodge.every; m.safe = war.t + FIGHT.dodge.safe; m.swing = null; m.wind = 0; m.v = A.SPEED * FIGHT.dodge.pace; w.fx().dust(m.x, m.y + .1, m.z, .3, 2); return true;
+    if (m.hop || m.up || m.air || m.inside > war.t || m.down > war.t || m.sunk || m.dash || war.t < (m.dashed || 0)) return false; let l = Math.hypot(x, z); if (l < .05) { x = -Math.sin(m.look); z = -Math.cos(m.look); l = 1; } m.dash = { t: FIGHT.dodge.time, x: x / l, z: z / l }; m.dashed = war.t + FIGHT.dodge.every * (m.gift?.step || 1); m.safe = war.t + FIGHT.dodge.safe; m.swing = null; m.wind = 0; m.v = A.SPEED * FIGHT.dodge.pace; w.fx().dust(m.x, m.y + .1, m.z, .3, 2); return true;
   }
   /* Where somebody at o falls to if he is pushed in direction x z: { k the square, x z }, or null if there is no edge. */
   function edge(o, x, z) {
@@ -45,7 +45,7 @@ export function createBlade(A, war, h, news, did) {
     for (const o of live[1 - m.s]) { if (o.dead || o.up || o.deep || o.air || o.fall > 0 || Math.abs(o.y - m.y) > 1.7 || ((o.on || 0) !== (m.on || 0) && !o.hop && !o.post)) continue; const dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || .01; if (d > FIGHT.kick.reach + o.big || (d > .45 && (dx * sa + dz * ca) / d < .35)) continue; if (d < b) { b = d; q = o; } }
     const lad = A.eng.list.find(e => e.kind === 0 && e.st === 'up' && e.s !== m.s && Math.hypot(e.site.tx - m.x, e.site.tz - m.z) < 1.7 && Math.abs(e.site.top - m.y) < 1.2); if (lad && (!q || q.hop)) { lad.push = (lad.push || 0) + FIGHT.kick.ladder; news.push('ladder'); if (!q) return ''; }
     if (!q) { news.push('air'); return ''; } const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz) || 1, X = dx / d * .5 + sa * .5, Z = dz / d * .5 + ca * .5, L = Math.hypot(X, Z) || 1, x = X / L, z = Z / L; spark(q, x, z, 3, 0xd8cfc0); w.jolt(.012);
-    if (q.big > .5 || q.wheels) { reel(q, .35); news.push('big'); return ''; } q.was = q.e; h.harm(q, R(...FIGHT.kick.hurt), x * 2, z * 2); if (q.dead) { news.push('kill'); did('down', q, 'kick'); did('kick', q); return ''; }
+    if (q.big > .5 || q.wheels) { reel(q, .35); news.push('big'); return ''; } q.was = q.e; h.harm(q, R(...FIGHT.kick.hurt), x * 2, z * 2, 'hand', m); if (q.dead) { news.push('kill'); did('down', q, 'kick'); did('kick', q); return ''; }
     if (q.hop) { const k = under(q.x + x * .5, q.z + z * .5, q.y - 1.6); if (k >= 0) { over(q, { k, x: cx(k), z: cz(k) }); return ''; } } const e = (q.on || (q.k >= N && nav.kind[q.k - N] === WALK)) && edge(q, x, z); if (e) { over(q, e); return ''; }
     for (let i = 0; i < 6; i++) if (!q.on) A.shift(q, x * FIGHT.kick.push / 6 / (q.push || 1), z * FIGHT.kick.push / 6 / (q.push || 1)); stop(q); const t = FIGHT.kick.down * (hero(q) ? .5 : 1); q.down = war.t + t; q.fell = Math.atan2(x, z); q.fellAt = war.t; q.cool = Math.max(q.cool, t + .3); did('kick', q); news.push('kick'); return '';
   }
@@ -57,7 +57,7 @@ export function createBlade(A, war, h, news, did) {
     l.sort((a, b) => a[0] - b[0]); const most = (stab ? k ? 2 : 1 : k ? 4 : 2) + (own.sweep || 1) - 1, power = (hero(m) ? FIGHT.hero : FIGHT.man)[k ? 1 : 0] * (k ? .6 + .4 * k : 1) * h.fury(m);
     l.slice(0, most).forEach(([, o, dx, dz], i) => {
       const his = MEN[o.t], open = o.reel > war.t || o.down > war.t, face = Math.sin(o.a) * dx + Math.cos(o.a) * dz; o.was = o.e; if (his.block && !open && !o.hop && face < -.3 && Math.random() < his.block * (k ? .3 : 1)) { spark(o, dx, dz, 4, 0xaeb6c2); news.push('stop'); o.cool = Math.max(o.cool, R(.2, .5)); return; }
-      h.harm(o, R(...own.hurt) * power * (open ? FIGHT.open : 1) * (i ? .7 : 1) * (own.pike && (o.big || his.charge) ? own.pike : 1) * (1 - his.arm[0] * (k ? .5 : 1)), dx * (k ? 4 : 1), dz * (k ? 4 : 1)); spark(o, dx, dz, k ? 7 : 4, 0xffe2a0); news.push(o.dead ? 'kill' : 'hit'); did('hit', o); if (o.dead) return did('down', o, 'blow'); if (open && o.reel > war.t) o.reel = war.t;
+      h.harm(o, R(...own.hurt) * power * (open ? FIGHT.open : 1) * (i ? .7 : 1) * (own.pike && (o.big || his.charge) ? own.pike : 1) * (1 - his.arm[0] * (k ? .5 : 1)), dx * (k ? 4 : 1), dz * (k ? 4 : 1), 'hand', m); spark(o, dx, dz, k ? 7 : 4, 0xffe2a0); news.push(o.dead ? 'kill' : 'hit'); did('hit', o); if (o.dead) return did('down', o, 'blow'); if (open && o.reel > war.t) o.reel = war.t;
       if (!o.on && !o.hop) { const p = (k ? .9 : .22) / (o.push || 1); for (let j = 0; j < 4; j++) A.shift(o, dx * p * .25, dz * p * .25); } o.cool = Math.max(o.cool, k ? R(.6, 1.1) : R(.15, .4));
     });
     if (l.length) { if (k) w.jolt(.025); return; } const d = gate(m, sa, ca); if (d) { if (d.lift) { m.haul = war.t; m.hook = d; } h.door(d.id, own.door * (k ? 1.5 + 2 * k : 1.5), d.x, d.z, m.a, true); if (k) w.jolt(.02); news.push('gate'); }
@@ -79,7 +79,7 @@ export function createBlade(A, war, h, news, did) {
   /* What he feels of a blow that comes from dx dz. Behind a raised shield hardly anything; without one he can still turn part of it aside. */
   function took(m, dmg, dx, dz) {
     if (m.safe > war.t) { news.push('dodge'); return 0; } const l = Math.hypot(dx, dz), own = MEN[m.t]; if (m.guard && l > .01 && (Math.sin(m.a) * dx + Math.cos(m.a) * dz) / l < -.2) {
-      if (hitter && war.t - m.raised < FIGHT.timed[0]) { const o = hitter; reel(o, o.big ? FIGHT.timed[2] : FIGHT.timed[1]); if (!o.big) for (let i = 0; i < 3; i++) A.shift(o, -dx * .1, -dz * .1); spark(m, dx / l, dz / l, 11, 0xfff0b8); w.jolt(.02); news.push('perfect'); did('perfect', o); return o.big ? dmg * .1 : 0; } news.push('parry'); spark(m, dx / l, dz / l, 4, 0xaeb6c2); dmg *= dmg > 60 ? FIGHT.shield[2] : own.block >= .1 ? FIGHT.shield[0] : FIGHT.shield[1]; } return dmg * FIGHT.take[hero(m) ? 1 : 0];
+      if (hitter && war.t - m.raised < FIGHT.timed[0] * (m.gift?.shield || 1)) { const o = hitter; reel(o, o.big ? FIGHT.timed[2] : FIGHT.timed[1]); if (!o.big) for (let i = 0; i < 3; i++) A.shift(o, -dx * .1, -dz * .1); spark(m, dx / l, dz / l, 11, 0xfff0b8); w.jolt(.02); news.push('perfect'); did('perfect', o); return o.big ? dmg * .1 : 0; } news.push('parry'); spark(m, dx / l, dz / l, 4, 0xaeb6c2); dmg *= dmg > 60 ? FIGHT.shield[2] : own.block >= .1 ? FIGHT.shield[0] : FIGHT.shield[1]; } return dmg * FIGHT.take[hero(m) ? 1 : 0];
   }
   /* Walking at the foot of his side's ladder, or off the wall where one leans, for a moment: he climbs. x z: where he wants to go. */
   function ladder(m, dt, x, z) {

@@ -18,10 +18,11 @@ export function createHeroes(A, war, h) {
 
   // ---------- what it does to a man ----------
   /* How much harder he hits, how much of a blow gets through to him, how much faster he runs, how long between his blows. */
-  const hit = m => (until(m, 'grief') ? HERO.fall.hit : until(m, 'aura') ? HERO.hit : 1) * (until(m, 'cry') ? POWERS.cry.hit : until(m, 'rage') ? POWERS.rage.hit : 1) * (until(m, 'hex') ? POWERS.curse.hit : 1) * (until(m, 'amb') ? WOODS.hit : 1) * (until(m, 'proud') ? POWERS.dare.hit : 1);
-  const take = m => (until(m, 'aura') ? HERO.take : 1) * (until(m, 'shell') ? POWERS.wall.take : 1) * (until(m, 'proud') ? POWERS.dare.take : 1);
-  const load = m => until(m, 'swift') ? POWERS.hail.load : 1, aim = m => until(m, 'swift') ? POWERS.hail.aim : 1;
-  const pace = m => until(m, 'root') ? 0 : Math.max(until(m, 'amb') ? WOODS.haste : 1, until(m, 'loud') ? HORN.haste : 1, until(m, 'cry') ? POWERS.cry.pace : 1, until(m, 'rage') ? POWERS.rage.pace : 1) * (until(m, 'hex') ? POWERS.curse.pace : 1), cool = m => until(m, 'rage') ? POWERS.rage.cool : 1;
+  /* m.gift: what your own man has learned (own.js). */
+  const hit = m => (m.gift?.hit || 1) * (until(m, 'grief') ? HERO.fall.hit : until(m, 'aura') ? HERO.hit : 1) * (until(m, 'cry') ? POWERS.cry.hit : until(m, 'rage') ? POWERS.rage.hit : 1) * (until(m, 'hex') ? POWERS.curse.hit : 1) * (until(m, 'amb') ? WOODS.hit : 1) * (until(m, 'proud') ? POWERS.dare.hit : 1);
+  const take = m => (m.gift?.take || 1) * (until(m, 'aura') ? HERO.take : 1) * (until(m, 'shell') ? POWERS.wall.take : 1) * (until(m, 'proud') ? POWERS.dare.take : 1);
+  const load = m => (m.gift?.load || 1) * (until(m, 'swift') ? POWERS.hail.load : 1), aim = m => until(m, 'swift') ? POWERS.hail.aim : 1;
+  const pace = m => until(m, 'root') ? 0 : (m.gift?.pace || 1) * Math.max(until(m, 'amb') ? WOODS.haste : 1, until(m, 'loud') ? HORN.haste : 1, until(m, 'cry') ? POWERS.cry.pace : 1, until(m, 'rage') ? POWERS.rage.pace : 1) * (until(m, 'hex') ? POWERS.curse.pace : 1), cool = m => (m.gift?.cool || 1) * (until(m, 'rage') ? POWERS.rage.cool : 1);
 
   // ---------- to look at ----------
   const puff = (q, hex, up = 1, size = .13) => w.fx().puff(q.x + R(-.25, .25), q.y + (MEN[q.t].tall || 1) * R(.3, 1), q.z + R(-.25, .25), R(size * .7, size * 1.3), w.fx().shade(hex), [R(-.2, .2), up, R(-.2, .2)], R(.5, .95));
@@ -48,7 +49,7 @@ export function createHeroes(A, war, h) {
   /* Each returns '' when it worked, otherwise why not. asked: the player pressed the button, so he does not wait for a better moment. */
   const alone = (m, P) => count(live[m.s], m, P.r) ? '' : 'None of his men are near him.';
   /* Throws down everybody in l, away from x z. */
-  function slam(m, P, l, x, z) { for (const q of l) { const dx = q.x - x, dz = q.z - z, r = Math.hypot(dx, dz) || .01, n = h.fallen.length; h.harm(q, R(...P.hurt) * hit(m) * (1 - MEN[q.t].arm[0] * .5) * (1.1 - .5 * r / P.r), dx / r * 4, dz / r * 4); if (q.dead) { const f = h.fallen[h.fallen.length - 1]; if (f && (h.fallen.length > n || n > 440)) { f.y += .08; f.v = -R(3, 5.5); } } else if (!q.on) { const k = 1.3 / q.push; for (let i = 0; i < 4; i++) A.shift(q, dx / r * k * .25, dz / r * k * .25); if (!q.big && !q.e) { q.down = war.t + R(.8, 1.2) * P.down; q.fellAt = war.t; q.fell = Math.atan2(dx, dz); } q.cool = Math.max(q.cool, P.down); } } }
+  function slam(m, P, l, x, z) { for (const q of l) { const dx = q.x - x, dz = q.z - z, r = Math.hypot(dx, dz) || .01, n = h.fallen.length; h.harm(q, R(...P.hurt) * hit(m) * (1 - MEN[q.t].arm[0] * .5) * (1.1 - .5 * r / P.r), dx / r * 4, dz / r * 4, false, 'hand', m); if (q.dead) { const f = h.fallen[h.fallen.length - 1]; if (f && (h.fallen.length > n || n > 440)) { f.y += .08; f.v = -R(3, 5.5); } } else if (!q.on) { const k = 1.3 / q.push; for (let i = 0; i < 4; i++) A.shift(q, dx / r * k * .25, dz / r * k * .25); if (!q.big && !q.e) { q.down = war.t + R(.8, 1.2) * P.down; q.fellAt = war.t; q.fell = Math.atan2(dx, dz); } q.cool = Math.max(q.cool, P.down); } } }
   /* Where she can come down for a leap at q: an open square next to him. The castle's own queen does not jump out of the castle. */
   function ledge(m, q, P) { const d = Math.hypot(q.x - m.x, q.z - m.z), dy = q.y - m.y; if (q.on || q.hop || q.k < 0 || d < 2.2 || dy > P.up || dy < -P.up - 2) return -1; const k = nearest(q.x - (q.x - m.x) / d * .5, q.z - (q.z - m.z) / d * .5, q.y, 2, k => nav.pace[k] > .3 && !(k >= N && nav.shut[k - N])); return k < 0 || Math.abs(nav.y[k] - q.y) > 1 || (!m.mine && war.holder >= 0 && !war.attacks(m.s) && k < N && !h.within(k) && (m.k >= N || h.within(m.k))) ? -1 : k; }
   function touch(m) {
@@ -74,7 +75,7 @@ export function createHeroes(A, war, h) {
     },
     roots(m, P, asked) {
       const t = spot(m, P); if (!t || t.n < (asked ? 1 : P.foes)) return asked ? 'Nobody is within his reach.' : 'wait'; const q = t.q; m.a = Math.atan2(q.x - m.x, q.z - m.z); m.lunge = 1;
-      for (const p of [...live[1 - m.s]]) if (open(p) && !p.hop && near(q, p, P.r)) { p.root0 = war.t; p.root = war.t + P.last * (p.big > .5 ? .6 : 1) * R(.85, 1.1); p.v = 0; h.harm(p, R(...P.hurt)); for (let i = 0; i < 2; i++) puff(p, i ? GREEN : EARTH, 1.1, .15); } for (const e of A.eng.list) if (e.s !== m.s && !e.on && near(q, e, P.r)) e.held = Math.max(e.held || 0, war.t + P.last);
+      for (const p of [...live[1 - m.s]]) if (open(p) && !p.hop && near(q, p, P.r)) { p.root0 = war.t; p.root = war.t + P.last * (p.big > .5 ? .6 : 1) * R(.85, 1.1); p.v = 0; h.harm(p, R(...P.hurt), 0, 0, false, 'magic', m); for (let i = 0; i < 2; i++) puff(p, i ? GREEN : EARTH, 1.1, .15); } for (const e of A.eng.list) if (e.s !== m.s && !e.on && near(q, e, P.r)) e.held = Math.max(e.held || 0, war.t + P.last);
       w.fx().burst(q.x, q.y + .1, q.z, [P.r * .6, .1, P.r * .6, 0], 'earth', 14, [0, 0], .8); wave(q.x, q.y, q.z, P.r, EARTH, .15); for (let i = 0; i < 5; i++) puff(m, GREEN, 2.4); return '';
     },
     hammer(m, P, asked) {
@@ -119,7 +120,7 @@ export function createHeroes(A, war, h) {
   }
   /* A hero's keg spares his own side. */
   function boom(k) {
-    const P = POWERS.keg; w.bang(k.x, k.y, k.z, { ...P, hurt: 0 }); for (const q of [...live[1 - k.s]]) { if (!open(q) && !q.post) continue; const dx = q.x - k.x, dz = q.z - k.z, d = Math.max(0, Math.hypot(dx, dz) - q.big); if (d < P.r && Math.abs(q.y + .4 - k.y) < 2) h.harm(q, P.hurt * (1.2 - .6 * d / P.r), dx / (d || 1) * 4, dz / (d || 1) * 4); }
+    const P = POWERS.keg; w.bang(k.x, k.y, k.z, { ...P, hurt: 0 }); for (const q of [...live[1 - k.s]]) { if (!open(q) && !q.post) continue; const dx = q.x - k.x, dz = q.z - k.z, d = Math.max(0, Math.hypot(dx, dz) - q.big); if (d < P.r && Math.abs(q.y + .4 - k.y) < 2) h.harm(q, P.hurt * (1.2 - .6 * d / P.r), dx / (d || 1) * 4, dz / (d || 1) * 4, false, 'powder', k.by); }
     if (!A.eng.list.some(e => e.s === k.s && Math.hypot(e.x - k.x, e.z - k.z) < P.r + 1.6)) A.eng.hit(k.x, k.y, k.z, P.r, P.hurt); for (const d of nav.doors) { const o = w.get(d.id); if (o && o.sh && !o.br && !d.lift && war.attacks(k.s) && Math.abs(d.y - k.y) < 2.5 && Math.hypot(d.x - k.x, d.z - k.z) < P.r + .8) h.door(d.id, P.gate, d.x, d.z, Math.atan2(d.x - k.x, d.z - k.z)); } A.wake?.();
   }
 

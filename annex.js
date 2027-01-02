@@ -40,6 +40,11 @@ export function createAnnex(A, war, h) {
     if (war.t < next || !bells().length) return; let n = 0; for (const q of h.live[1 - s]) if (q.k >= 0 && !q.dead && (q.k < N ? h.within(q.k) : q.y > 1 && !q.hop && nav.kind[q.k - N] === 4)) n++; if (!h.broken() && n < RING.men) return; const o = bells().find(o => sound(o) && !foeNear(s, o.x, w.footY(o), o.z, RING.shy)); if (!o) return;
     war.bell = war.t + RING.time; next = war.t + RING.time + RING.rest; h.tell(`The bell rings: ${A.SIDES[s]}'s men come running.`); for (const m of h.live[s]) if (m.hold > war.t && m.hold < 1e6) m.hold = 0; h.hurry();
   }
+  /* You ring it yourself. Returns '' or why not. */
+  function toll(s) {
+    const own = bells().filter(sound); if (!own.length) return 'The bell tower burns.'; if (ringing()) return 'It is ringing already.'; if (war.t < next) return `Give them a moment: ${Math.ceil(next - war.t)} s.`; if (!h.broken() && !w.objs.some(o => o.t === 'gate' && (o.br || o.dr > 0))) return 'Not yet: ring it when they are at the gate or over the wall, and everybody comes.';
+    war.bell = war.t + RING.time; next = war.t + RING.time + RING.rest; h.tell(`You ring the bell: ${A.SIDES[s]}'s men come running.`); for (const m of h.live[s]) if (m.hold > war.t && m.hold < 1e6) m.hold = 0; h.hurry(); return '';
+  }
   function tick(dt) { if ((slow += dt) < .5) return; slow = 0; const s = war.holder; if (s < 0) { if (war.bell) war.bell = 0; return; } if (all().length) nurse(s); if (bells().length) { ring(s); if (ringing() && !bells().some(sound)) war.bell = 0; } }
   /* The bells hang in their towers all the time; they swing while they ring. */
   function draw() {
@@ -48,5 +53,5 @@ export function createAnnex(A, war, h) {
   }
   const mapped = () => { const old = wards; wards = towers = null; if (old && war.on) { const ids = new Map(old.map(b => [b.id, b.seats])); for (const b of all()) { const l = ids.get(b.id); if (l && l.length === b.seats.length) { b.seats.forEach((q, i) => { l[i].k = q.k; }); b.seats = l; } } } };
   const clear = () => { wards = towers = null; war.bell = 0; next = slow = 0; told = false; };
-  return { act, tick, draw, mapped, clear, hang() { towers = null; draw(); }, get wards() { return all(); } };
+  return { act, tick, draw, mapped, clear, toll, hang() { towers = null; draw(); }, get wards() { return all(); } };
 }

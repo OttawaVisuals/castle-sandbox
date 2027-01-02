@@ -9,7 +9,7 @@ const any = l => l[Math.random() * l.length | 0], far = (a, b) => Math.hypot(a.x
 const RAM = 1, LAD = 0, TOW = 7, NAME = { 1: 'ram', 2: 'catapult', 3: 'catapult', 7: 'siege tower' };
 
 /* `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers, news: for the view. bow: what archer.js knows of his arrows and stones. */
-export function createGoals(A, war, h, news, bow) {
+export function createGoals(A, war, h, news, bow, arms) {
   const { live } = h; let g = null /* the one he has: { id, text, need, n, left seconds or null, did(what, who, how) how much that counts, tick(m, dt) true = done, null = makes no sense any more, wants(q) is he one of those it is about? } */, rest = GOALS.first, old = [], count = 0, age = 0;
   const high = m => !!m.on || (m.k >= N && nav.kind[m.k - N] === WALK), up = q => !q.dead && !q.up && !q.air;
   const drop = (id, text, need, wants, more) => ({ id, text, need, wants, did: (what, q) => what === 'down' && wants(q) ? 1 : 0, ...more });
@@ -33,16 +33,18 @@ export function createGoals(A, war, h, news, bow) {
       if (close.length > 3) { const at = { x: m.x, z: m.z }; l.push({ id: 'ground', text: 'Hold this place', need: 0, left: GOALS.hold * .7, wants: () => false, tick(p, dt) { const d = far(p, at); this.text = d > GOALS.near ? 'Hold this place: go back' : 'Hold this place'; if (d > GOALS.near) return (this.away = (this.away || 0) + dt) > 8 ? null : 0; this.away = 0; this.left -= dt; return this.left <= 0; } }); }
       if (!defends && !high(m) && nav.hops.size) l.push({ id: 'up', text: 'Get up on the wall', need: 0, wants: () => false, tick: p => high(p) });
     }
+    if (arms.held) { const k = arms.held.kind, n = near.length + close.length, one = (id, text, need) => l.unshift({ id, tool: 1, text, need: 1, wants: () => false, did: (what, q, how, tool) => what === 'many' && how >= need && tool === id ? 1 : 0 }); if (n > 8) k === 4 ? one('bolt', 'Two men down with one bolt', 2) : k === 5 ? one('stone', 'Two men down with one stone', 2) : one('oil', 'Three men down with one pot of oil', 3);
+      return l.filter(q => q.tool); }
     return l;
   }
   function next(m, bowman) { const l = choices(m, bowman), fresh = l.filter(q => !old.includes(q.id)); if (!l.length || (!fresh.length && l.length < 2 && old.at(-1) === l[0].id)) { rest = 3; return; } g = { n: 0, left: null, ...any(fresh.length ? fresh : l) }; age = 0; old.push(g.id); if (old.length > 3) old.shift(); news.push('goal'); }
-  function win(m) { const full = MEN[m.t].hp, more = Object.entries(m.quiver || {}); m.hp = Math.min(full, (m.hp ?? full) + full * GOALS.heal); for (const [k, n] of more) m.quiver[k] = n + GOALS.arrows; count++; g = null; rest = GOALS.rest; news.push('goaldone'); }
+  function win(m) { const full = MEN[m.t].hp, more = Object.entries(m.quiver || {}); m.hp = Math.min(full, (m.hp ?? full) + full * GOALS.heal); for (const [k, n] of more) m.quiver[k] = n + GOALS.arrows; count++; g = null; rest = GOALS.rest; news.push('goaldone'); h.reached(); }
   /* What he did: 'down' with who fell, 'hit', 'miss', 'stone', 'lit', 'perfect', 'kick', 'off'. */
-  let him = null; function did(what, q, how) { if (!g || !him) return; const n = g.did?.(what, q, how) || 0; if (!n) return; g.n += n; age = 0; if (g.n >= g.need) win(him); }
+  let him = null, tool = null /* the weapon he works */; function did(what, q, how, tool) { if (!g || !him) return; const n = g.did?.(what, q, how, tool) || 0; if (!n) return; g.n += n; age = 0; if (g.n >= g.need) win(him); }
   function tick(m, dt, bowman) {
-    him = m; if (!g) { if ((rest -= dt) <= 0) next(m, bowman); return; } age += dt; const r = g.tick?.(m, dt); if (r) return win(m); if (r === null || age > GOALS.most) { g = null; rest = GOALS.rest * .6; news.push('goalgone'); }
+    him = m; if (arms.held !== tool) { tool = arms.held; if (g && (tool || g.tool)) { g = null; rest = 1; news.push('goalgone'); } } if (!g) { if ((rest -= dt) <= 0) next(m, bowman); return; } age += dt; const r = g.tick?.(m, dt); if (r) return win(m); if (r === null || age > GOALS.most) { g = null; rest = GOALS.rest * .6; news.push('goalgone'); }
   }
-  const clear = () => { g = him = null; rest = GOALS.first; old = []; count = age = 0; };
+  const clear = () => { g = him = tool = null; rest = GOALS.first; old = []; count = age = 0; };
   return { did, tick, clear, worth, get now() { return g; }, get count() { return count; }, drop() { if (g) { g = null; rest = GOALS.rest; news.push('goalgone'); } },
     /* The line on the screen. */ get line() { return !g ? '' : g.text + (g.need > 1 ? `: ${g.n} of ${g.need}` : '') + (g.left !== null && g.left !== undefined ? `: ${Math.max(0, Math.ceil(g.left))} s` : ''); }, wants: q => !!g?.wants(q) };
 }

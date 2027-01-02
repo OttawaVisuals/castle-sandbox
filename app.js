@@ -16,6 +16,7 @@ import { createArmy, SIDES } from './army.js';
 import { ENAMES } from './engines.js';
 import { FIRST, compose, camps, muster, tell as roll, many } from './waves.js';
 import { createView } from './eyes.js';
+import { createReport } from './report.js';
 import { MEN, HOST, ORCS, FAIR, WARBAND, PACK, SWARM, DWARVES, ELVES, ROYALS, POWERS, POSTERN } from './units.js';
 import * as stats from './stats.js';
 import { postsOf, HOUSES } from './posts.js';
@@ -849,7 +850,7 @@ function startBattle() {
 }
 /* b: the table as it was. banner: the one they fight for, in fortress mode. */
 function fight(b, banner) {
-  fought = b; const no = army.war.begin(banner); if (no) { fought = null; return say(no, true); } $('all0').hidden = !!wave; $('holding').hidden = true; heldShown = -1; $('all1').textContent = wave ? 'Everyone' : 'All blue'; $('wavenow').hidden = !wave; $('wavenow').textContent = wave ? `Wave ${wave.n}` : '';
+  fought = b; const no = army.war.begin(banner); if (no) { fought = null; return say(no, true); } report.badge(); $('all0').hidden = !!wave; $('holding').hidden = true; heldShown = -1; $('all1').textContent = wave ? 'Everyone' : 'All blue'; $('wavenow').hidden = !wave; $('wavenow').textContent = wave ? `Wave ${wave.n}` : '';
   const news = $('hint').textContent; showTab('Look'); setTool(ORDER); say(news); lock(true); $('ended').hidden = true; $('running').hidden = false; speed(1); showScore(true); tally();
 }
 const RATES = [1, 2, 4];
@@ -870,11 +871,11 @@ $('scores').onpointerdown = ev => {
 $('scorekey').onclick = () => { score.open = !score.open; $('scores').hidden = !score.open; $('scorekey').setAttribute('aria-expanded', score.open); $('scorekey').lastElementChild.textContent = score.open ? 'Hide' : 'Show'; };
 function tally() { showScore(); [0, 1].forEach(s => { $('left' + s).textContent = army.men.reduce((n, m) => n + (m.s === s && !m.dead), 0); }); showPicked(); }
 function battleOver(r) {
-  eyes.leave();   if (wave) return waveOver(r); $('resetwar').textContent = 'Reset the table'; $('keepwar').textContent = 'Keep the ruins'; if (stroke) endStroke(true); setTool(null); tally(); const [a, b] = r.start, line = `Red has ${r.left[0]} of ${a} left, Blue has ${r.left[1]} of ${b}.`; $('running').hidden = true; $('ended').hidden = false;
-  $('result').textContent = r.winner >= 0 ? (r.winner === r.holder ? `${SIDES[r.winner]} holds the castle.` : r.keep ? `The keep is lost. ${SIDES[r.winner]} takes the castle!` : r.holder >= 0 ? `${SIDES[r.winner]} takes the castle!` : `${SIDES[r.winner]} wins.`) : r.winner === -1 ? 'Nobody is left.' : r.winner === -2 ? (r.holder >= 0 ? `${SIDES[r.holder]} holds the castle. Nobody can reach the other side any more.` : 'Nobody can reach the other side any more.') : 'Stopped.'; say(line);
+  eyes.leave(); if (wave) return waveOver(r); $('resetwar').textContent = 'Reset the table'; $('keepwar').textContent = 'Keep the ruins'; if (stroke) endStroke(true); setTool(null); tally(); const [a, b] = r.start, line = `Red has ${r.left[0]} of ${a} left, Blue has ${r.left[1]} of ${b}.`; $('running').hidden = true; $('ended').hidden = false;
+  $('result').textContent = r.winner >= 0 ? (r.winner === r.holder ? `${SIDES[r.winner]} holds the castle.` : r.keep ? `The keep is lost. ${SIDES[r.winner]} takes the castle!` : r.holder >= 0 ? `${SIDES[r.winner]} takes the castle!` : `${SIDES[r.winner]} wins.`) : r.winner === -1 ? 'Nobody is left.' : r.winner === -2 ? (r.holder >= 0 ? `${SIDES[r.holder]} holds the castle. Nobody can reach the other side any more.` : 'Nobody can reach the other side any more.') : 'Stopped.'; say(line); report.show(r, army.war.book.data, $('result').textContent, false);
 }
 function endBattle(keep) {
-  const b = fought; if (!b || army.war.on) return; fought = null; lock(false); $('score').hidden = true; if (wave) return endWave(b, keep);
+  const b = fought; if (!b || army.war.on) return; fought = null; lock(false); report.hide(); $('score').hidden = true; if (wave) return endWave(b, keep);
   if (keep) { army.war.close(); record(b, JSON.stringify(objs, clean) === b.o && JSON.stringify(marks) === b.k ? 'troops' : 'damage'); say('The ruins stay. Undo brings back the table from before the battle.'); } else { restore(b); clearGhost(); changed(); say('Back to how it was before the battle.'); }
 }
 
@@ -901,7 +902,7 @@ function showHold() { const f = army.war.on && army.war.fort, v = f && f.hold > 
 function waveOver(r) {
   if (stroke) endStroke(true); setTool(null); tally(); showHold(); const n = wave.n, won = wave.won = r.winner === 1, t = Math.round(r.t), time = t < 60 ? `${t} seconds` : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} minutes`; if (won) fort = { ...fort, best: Math.max(fort.best, n) };
   $('running').hidden = true; $('ended').hidden = false; $('result').textContent = won ? `Wave ${n} is beaten.` : r.winner === -3 ? 'Stopped.' : `Your castle fell to wave ${n}.`; $('resetwar').textContent = `Try wave ${n} again`; $('keepwar').textContent = won ? `On to wave ${n + 1}` : 'Keep the ruins';
-  say(won ? `${r.left[1]} of your ${r.start[1]} men are still standing after ${time}.` : r.winner === -3 ? 'Try again, or keep everything as it is now.' : r.taken ? `They held your banner for ${army.war.HOLD} seconds. You lasted ${time}.` : `None of your men are left. You lasted ${time}.`);
+  say(won ? `${r.left[1]} of your ${r.start[1]} men are still standing after ${time}.` : r.winner === -3 ? 'Try again, or keep everything as it is now.' : r.taken ? `They held your banner for ${army.war.HOLD} seconds. You lasted ${time}.` : `None of your men are left. You lasted ${time}.`); report.show(r, army.war.book.data, $('result').textContent, true);
 }
 /* keep: whoever lived goes back to his post, and the attackers are gone. */
 function endWave(b, keep) {
@@ -921,7 +922,7 @@ const spotV = new THREE.Vector3(), picked = () => [...army.war.orders.picked].fi
 /* A crew is always picked as a whole. */
 function setPicked(l) { const all = new Set(l); for (const m of l) m.e?.crew.forEach(q => all.add(q)); army.war.orders.pick(all); showPicked(); army.draw(); }
 function showPicked() {
-  const l = picked(), n = new Map(), add = (k, v = 1) => n.set(k, (n.get(k) || 0) + v); $('orders').hidden = !army.war.on; { const c = army.war.on && captain(), t = c ? `Be the ${MEN[c.t].n.toLowerCase()}` : 'Be an archer'; if ($('beone').textContent !== t) $('beone').textContent = t; } for (const m of l) if (!m.e) add(MEN[m.t].n); for (const e of new Set(l.map(m => m.e).filter(Boolean))) add(ENAMES[e.kind]);
+  const l = picked(), n = new Map(), add = (k, v = 1) => n.set(k, (n.get(k) || 0) + v); $('orders').hidden = !army.war.on; { const own = army.war.eyes.own, a = army.war.on && own.man(false), f = army.war.on && own.man(true), c = army.war.on && !a && captain(), t = a ? `Be ${own.who(a).name}` : c ? `Be the ${MEN[c.t].n.toLowerCase()}` : 'Be an archer', u = f ? `Be ${own.who(f).name}` : 'Be a fighter'; if ($('beone').textContent !== t) $('beone').textContent = t; if ($('befight').textContent !== u) $('befight').textContent = u; } for (const m of l) if (!m.e) add(MEN[m.t].n); for (const e of new Set(l.map(m => m.e).filter(Boolean))) add(ENAMES[e.kind]);
   const names = [...n].sort((a, b) => b[1] - a[1]), text = names.slice(0, 3).map(([k, v]) => `${v} ${v > 1 ? many(k) : k.toLowerCase()}`).join(', ') + (names.length > 3 ? ` and ${names.slice(3).reduce((a, [, v]) => a + v, 0)} more` : '');
   $('picked').textContent = l.length ? text : words('Nobody picked. Drag a box round your men, or double-click one.'); for (const b of ['fallback', 'ownway', 'letgo']) $(b).disabled = !l.length; showPowers(l);
 }
@@ -972,13 +973,15 @@ $('fallback').onclick = () => { const l = picked(); if (l.length) command(l, { k
 
 // ---------- playing one man yourself (eyes.js, blade.js) ----------
 const eyes = createView(army.war.eyes, { camera, controls, scene, army, cast, lens, say, calm: () => calm.matches, touch: () => touch, start() { tween = null; keys.clear(); dropFinger(); setPicked([]); if (army.war.speed > 1) speed(1); camera.near = .03; ring.visible = false; }, end(b) { camera.near = .5; lens(); camera.up.set(0, 1, 0); const from = camera.position.clone(), d = new THREE.Vector3().subVectors(b.t, b.p); go(b.p.toArray(), b.t.toArray()); if (tween) { tween.p0 = from; tween.t0 = from.clone().addScaledVector(camera.getWorldDirection(new THREE.Vector3()), d.length() * .3); } army.draw(); dirty = true; } });
+/* What the castle has, for the advice in the report. */
+const report = createReport({ own: army.war.eyes.own, SIDES, say, busy: () => army.war.on, things() { const t = k => objs.some(o => o.t === k), s = army.war.over?.holder; return { oil: army.engines.list.some(e => e.kind === 6), mason: army.men.some(m => m.s === s && MEN[m.t].aid === 'mason'), lift: objs.some(o => o.lift), tall: objs.some(o => o.t === 'wall' && o.g), gallery: t('gallery') }; } });
 /* fight: a fighter, not an archer. Somebody you picked goes first, whatever he is. */
 const yours = () => picked()[0]?.s ?? (wave ? 1 : Math.max(0, army.war.holder));
 /* The hero with a bow you could be: among the men you picked, else on your side, else (not in a wave) on the other. */
 function captain() { const l = picked(), s = yours(), ok = m => !m.dead && MEN[m.t].hero && MEN[m.t].shot && !MEN[m.t].shot.fire, c = l.filter(ok); if (c.length || l.length) return c[0] || null; const a = army.men.filter(m => ok(m) && (m.s === s || !wave)); return a.find(m => m.s === s && army.war.eyes.can(m)) || a.find(m => army.war.eyes.can(m)) || a.find(m => m.s === s) || a[0] || null; }
 let soon = null; /* the captain you asked for, who is on the stairs of a tower */
 function await1() { const { c, t } = soon; if (!army.war.on || eyes.on) soon = null; else if (army.war.eyes.can(c)) { soon = null; eyes.enter(c.s, c); } else if (c.dead || army.war.t > t) { soon = null; playOne(false, true); } }
-function playOne(fight, now) { if (!army.war.on || eyes.on) return; const l = picked(), c = fight ? null : captain(); soon = null; if (c && !now && !army.war.paused && !army.war.eyes.can(c)) { soon = { c, t: army.war.t + 4 }; return say(`Your ${MEN[c.t].n.toLowerCase()} is on the stairs. One moment.`); } const one = c && army.war.eyes.can(c) ? c : l.find(m => army.war.eyes.can(m)), s = one ? one.s : yours(); let no = eyes.enter(s, one, fight); if (no && !l.length && !wave) no = eyes.enter(1 - s, null, fight); if (no) say(no, true); }
+function playOne(fight, now) { if (!army.war.on || eyes.on) return; const l = picked(), old = l.length ? null : army.war.eyes.own.man(!!fight); if (old && army.war.eyes.can(old)) return void eyes.enter(old.s, old, fight); const c = fight ? null : captain(); soon = null; if (c && !now && !army.war.paused && !army.war.eyes.can(c)) { soon = { c, t: army.war.t + 4 }; return say(`Your ${MEN[c.t].n.toLowerCase()} is on the stairs. One moment.`); } const one = c && army.war.eyes.can(c) ? c : l.find(m => army.war.eyes.can(m)), s = one ? one.s : yours(); let no = eyes.enter(s, one, fight); if (no && !l.length && !wave) no = eyes.enter(1 - s, null, fight); if (no) say(no, true); }
 $('beone').onclick = () => { $('beone').blur(); playOne(false); }; $('befight').onclick = () => { $('befight').blur(); playOne(true); };
 
 // ---------- mouse and keys ----------
