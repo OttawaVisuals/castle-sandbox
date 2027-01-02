@@ -30,10 +30,12 @@ export function createHeroes(A, war, h) {
 
   // ---------- the powers ----------
   const open = q => !q.dead && !q.up && !h.hid(q);
+  /* A hero you play yourself aims with his eyes: only who is in front of him counts. */
+  const aims = (m, q) => !m.mine || Math.cos(Math.atan2(q.x - m.x, q.z - m.z) - m.a) > .8, some = (m, l, n) => m.mine ? l.length : Math.min(l.length, n);
   /* The best spot for something that lands far away: the one with the most enemies around it. clean: and none of his own men. */
   function spot(m, P, clean) {
-    const foes = live[1 - m.s], own = live[m.s]; let best = null, bs = 0; for (let i = 0, n = Math.min(foes.length, 26), o = Math.random() * foes.length | 0; i < n; i++) {
-      const q = foes[(o + i * (1 + (foes.length / 26 | 0))) % foes.length]; if (!open(q)) continue; const d = Math.hypot(q.x - m.x, q.z - m.z), at = (p, r) => Math.abs(p.x - q.x) < r && Math.abs(p.z - q.z) < r && Math.abs(p.y - q.y) < 1.6; if (d > P.far + Math.max(-4, Math.min(6, (m.y - q.y) * .8)) || (clean && d < P.r + 1)) continue;
+    const foes = live[1 - m.s], own = live[m.s]; let best = null, bs = 0; for (let i = 0, n = some(m, foes, 26), o = Math.random() * foes.length | 0; i < n; i++) {
+      const q = foes[(o + i * (m.mine ? 1 : 1 + (foes.length / 26 | 0))) % foes.length]; if (!open(q) || !aims(m, q)) continue; const d = Math.hypot(q.x - m.x, q.z - m.z), at = (p, r) => Math.abs(p.x - q.x) < r && Math.abs(p.z - q.z) < r && Math.abs(p.y - q.y) < 1.6; if (d > P.far + Math.max(-4, Math.min(6, (m.y - q.y) * .8)) || (clean && d < P.r + 1)) continue;
       let v = 0; for (const p of foes) if (open(p) && at(p, P.r)) v += p.big > .5 ? 3 : p.big || p.e ? 1.5 : 1; if (clean) for (const p of own) if (at(p, P.r + .5)) v -= 3; if (v > bs) { bs = v; best = q; }
     } return best && { q: best, n: bs };
   }
@@ -48,7 +50,7 @@ export function createHeroes(A, war, h) {
   /* Throws down everybody in l, away from x z. */
   function slam(m, P, l, x, z) { for (const q of l) { const dx = q.x - x, dz = q.z - z, r = Math.hypot(dx, dz) || .01, n = h.fallen.length; h.harm(q, R(...P.hurt) * hit(m) * (1 - MEN[q.t].arm[0] * .5) * (1.1 - .5 * r / P.r), dx / r * 4, dz / r * 4); if (q.dead) { const f = h.fallen[h.fallen.length - 1]; if (f && (h.fallen.length > n || n > 440)) { f.y += .08; f.v = -R(3, 5.5); } } else if (!q.on) { const k = 1.3 / q.push; for (let i = 0; i < 4; i++) A.shift(q, dx / r * k * .25, dz / r * k * .25); if (!q.big && !q.e) { q.down = war.t + R(.8, 1.2) * P.down; q.fellAt = war.t; q.fell = Math.atan2(dx, dz); } q.cool = Math.max(q.cool, P.down); } } }
   /* Where she can come down for a leap at q: an open square next to him. The castle's own queen does not jump out of the castle. */
-  function ledge(m, q, P) { const d = Math.hypot(q.x - m.x, q.z - m.z), dy = q.y - m.y; if (q.on || q.hop || q.k < 0 || d < 2.2 || dy > P.up || dy < -P.up - 2) return -1; const k = nearest(q.x - (q.x - m.x) / d * .5, q.z - (q.z - m.z) / d * .5, q.y, 2, k => nav.pace[k] > .3 && !(k >= N && nav.shut[k - N])); return k < 0 || Math.abs(nav.y[k] - q.y) > 1 || (war.holder >= 0 && !war.attacks(m.s) && k < N && !h.within(k) && (m.k >= N || h.within(m.k))) ? -1 : k; }
+  function ledge(m, q, P) { const d = Math.hypot(q.x - m.x, q.z - m.z), dy = q.y - m.y; if (q.on || q.hop || q.k < 0 || d < 2.2 || dy > P.up || dy < -P.up - 2) return -1; const k = nearest(q.x - (q.x - m.x) / d * .5, q.z - (q.z - m.z) / d * .5, q.y, 2, k => nav.pace[k] > .3 && !(k >= N && nav.shut[k - N])); return k < 0 || Math.abs(nav.y[k] - q.y) > 1 || (!m.mine && war.holder >= 0 && !war.attacks(m.s) && k < N && !h.within(k) && (m.k >= N || h.within(m.k))) ? -1 : k; }
   function touch(m) {
     const a = m.air, P = POWERS.leap; m.air = null; let k = under(a.X, a.Z, a.Y); if (k < 0) k = nearest(a.X, a.Z, a.Y, 1); if (k < 0) return; m.k = k; m.x = m.hx = a.X; m.z = m.hz = a.Z; m.y = yAt(k, m.x, m.z); m.f = m.foe = null; m.go = false; m.lunge = 1; m.cool = .3; if (!war.on) return;
     slam(m, P, live[1 - m.s].filter(q => open(q) && !q.hop && !q.on && Math.abs(q.y - m.y) < 1.5 && Math.hypot(q.x - m.x, q.z - m.z) < P.r + q.big), m.x, m.z); w.jolt(.06); w.fx().burst(m.x, m.y + .1, m.z, [.5, .1, .5, 0], 'earth', 9, [0, 0], .9); wave(m.x, m.y, m.z, P.r, GOLD, .15);
@@ -63,9 +65,11 @@ export function createHeroes(A, war, h) {
       m.lunge = -.6; for (const q of l) { q.swift = war.t + P.last; q.cool = Math.min(q.cool, R(0, .9)); for (let i = 0; i < 2; i++) puff(q, i ? GOLD : LIGHT, 2); } wave(m.x, m.y, m.z, P.r, GOLD); return '';
     },
     leap(m, P, asked) {
-      if (m.on || m.k < 0) return asked ? 'She cannot leap from in here.' : 'wait'; if (until(m, 'root')) return asked ? 'Roots hold her.' : 'wait'; let best = null, bs = 0; const foes = live[1 - m.s]; for (let i = 0, n = Math.min(foes.length, 30), o = Math.random() * foes.length | 0; i < n; i++) {
-        const q = foes[(o + i * (1 + (foes.length / 30 | 0))) % foes.length]; if (!open(q) || Math.hypot(q.x - m.x, q.z - m.z) > P.far) continue; let v = (q.k >= N && war.attacks(m.s) && m.k < N ? 2.5 : 0) + (MEN[q.t].shot ? 1 : 0); for (const p of foes) if (open(p) && near(q, p, P.r)) v += p.big > .5 ? 2 : 1; if (v > bs) { const k = ledge(m, q, P); if (k >= 0) { bs = v; best = { q, k }; } }
-      } if (!best || bs < (asked ? 1 : P.foes)) return asked ? 'Nobody is within her reach.' : 'wait';
+      if (m.on || m.k < 0) return asked ? 'She cannot leap from in here.' : 'wait'; if (until(m, 'root')) return asked ? 'Roots hold her.' : 'wait'; let best = null, bs = 0; const foes = live[1 - m.s]; for (let i = 0, n = some(m, foes, 30), o = Math.random() * foes.length | 0; i < n; i++) {
+        const q = foes[(o + i * (m.mine ? 1 : 1 + (foes.length / 30 | 0))) % foes.length]; if (!open(q) || !aims(m, q) || Math.hypot(q.x - m.x, q.z - m.z) > P.far) continue; let v = (q.k >= N && war.attacks(m.s) && m.k < N ? 2.5 : 0) + (MEN[q.t].shot ? 1 : 0); for (const p of foes) if (open(p) && near(q, p, P.r)) v += p.big > .5 ? 2 : 1; if (v > bs) { const k = ledge(m, q, P); if (k >= 0) { bs = v; best = { q, k }; } }
+      }
+      for (let d = 5.5; m.mine && !best && d > 2; d -= .7) { const k = under(m.x + Math.sin(m.a) * d, m.z + Math.cos(m.a) * d, m.y); if (k >= 0 && nav.pace[k] > .3 && !(k >= N && nav.shut[k - N]) && Math.abs(nav.y[k] - m.y) < 3) { best = { k }; bs = 1; } } // played: she also jumps where nobody stands
+      if (!best || bs < (asked ? 1 : P.foes)) return asked ? m.mine ? 'There is no room to leap there.' : 'Nobody is within her reach.' : 'wait';
       const k = best.k, X = cx(k), Z = cz(k), Y = yAt(k, X, Z), d = Math.hypot(X - m.x, Z - m.z), up = Math.max(0, Y - m.y); m.a = Math.atan2(X - m.x, Z - m.z); m.air = { t: 0, T: .55 + d * .045 + up * .05, x: m.x, y: m.y, z: m.z, X, Y, Z, high: 1.5 + d * .1 + up * .18 }; m.foe = m.f = m.slot = null; m.lunge = -.6; w.fx().burst(m.x, m.y + .1, m.z, [.3, .1, .3, 0], 'earth', 6, [0, 0], .6); return '';
     },
     roots(m, P, asked) {
@@ -126,7 +130,7 @@ export function createHeroes(A, war, h) {
     slow += dt; if (slow < .4) return; slow = 0;
     for (const s of [0, 1]) {
       const l = all[s] = live[s].filter(m => is(m) && !m.dead), at = l.filter(m => !m.up); if (at.length) for (const q of live[s]) if (at.some(m => m !== q && near(m, q, HERO.r))) q.aura = war.t + .9;
-      if (war.t > HERO.first) for (const m of l) if (can(m) && !left(m) && !h.runs(s)) power(m, false);
+      if (war.t > HERO.first) for (const m of l) if (can(m) && !m.mine && !left(m) && !h.runs(s)) power(m, false);
       for (const q of live[s]) { const c = until(q, 'cry') ? GOLD : until(q, 'rage') ? RED : until(q, 'shell') ? PALE : until(q, 'hex') ? GREEN : until(q, 'proud') ? GOLD : until(q, 'swift') ? LIGHT : 0; if (c && Math.random() < .16) puff(q, c); }
     }
     const eng = [0, 1].map(s => all[s].filter(m => MEN[m.t].hero === 'keg' && !m.up)); for (const e of A.eng.list) e.quick = eng[e.s].some(m => near(m, e, POWERS.keg.near)) ? POWERS.keg.load : 1;

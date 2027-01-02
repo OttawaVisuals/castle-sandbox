@@ -39,8 +39,9 @@ export function createEngines(A) {
     const h = e.crew.length && e.st !== 'make' ? .8 : .08; return rod(e.x - Math.sin(e.a) * 2.7 * Math.cos(e.rx), e.y + h + Math.sin(e.rx) * 2.7, e.z - Math.cos(e.a) * 2.7 * Math.cos(e.rx), e.a, Math.PI / 2 + e.rx);
   }
   function draw(solid) {
+    const shown = list.filter(e => !e.unseen); // unseen: it stands between your own man and the camera (eyes.js)
     for (let s = 0; s < 2; s++) {
-      const by = k => list.filter(e => e.s === s && e.kind === k), body = e => M(e.x, e.y, e.z, e.a, e.rx), lad = [], cats = list.filter(e => e.s === s && rolls(e)), arm = e => body(e).multiply(M(0, .5, .05, 0, -e.arm));
+      const by = k => shown.filter(e => e.s === s && e.kind === k), body = e => M(e.x, e.y, e.z, e.a, e.rx), lad = [], cats = shown.filter(e => e.s === s && rolls(e)), arm = e => body(e).multiply(M(0, .5, .05, 0, -e.arm));
       for (const e of by(LAD)) { lad.push(ladderAt(e)); if (e.inner && e.st === 'up') lad.push(inside2(e)); }
       const tow = by(TOW), on = e => body(e).multiply(M(0, e.high, 0)); for (const e of tow) if (e.inner && e.st === 'up') lad.push(inside2(e)); put('towbase', s, tow.map(body), solid); put('towbed', s, tow.filter(e => e.bed?.h > .15 && e.bed.n > .05).map(({ bed: b }) => M(b.x, b.low, b.z, b.a).multiply(new THREE.Matrix4().makeScale(1, (b.h + .04) * b.n, 1))), solid); put('tow', s, tow.map(e => body(e).multiply(M(0, .5, 0)).multiply(new THREE.Matrix4().makeScale(1, e.high - .5, 1))), solid); put('towtop', s, tow.map(on), solid); put('towflap', s, tow.map(e => on(e).multiply(M(0, .02, 1.1, 0, -1.5 * e.flap))), solid);
       put('ladder', s, lad, solid); put('ram', s, by(RAM).map(body), solid); put('ramlog', s, by(RAM).map(e => body(e).multiply(M(0, 0, e.log))), solid);

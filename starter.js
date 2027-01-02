@@ -6,7 +6,7 @@ import { NX, NZ } from './land.js';
 
 const POLY = [[-20, -3], [-10, 1.4], [3, 1], [9, -4.8], [9, -11.2], [4, -17], [-9, -18.5], [-20, -14]];
 /* How far a point is outside a ring of walls (below 0: inside). */
-function polyDist(x, z, P = POLY) {
+export function polyDist(x, z, P = POLY) {
   let d = 1e9, inside = false;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
     const [ax, az] = P[i], [bx, bz] = P[j], ex = bx - ax, ez = bz - az, wx = x - ax, wz = z - az;
@@ -20,7 +20,7 @@ const riverZ = x => 9.5 + 2.6 * Math.sin(x * .085 + .4) + .8 * Math.sin(x * .21)
 const riverDist = (x, z) => Math.abs(z - riverZ(x)) / Math.hypot(1, .221 * Math.cos(x * .085 + .4) + .168 * Math.cos(x * .21));
 const road = new THREE.CatmullRomCurve3([[4, 8, -8], [11.5, 8, -8], [17, 6.7, -9.3], [23, 5.2, -7], [26.3, 3.7, -1], [24, 2.5, 4], [20.3, 2.1, 7], [20, 2.1, 11], [20, 2.05, 15], [18, 2, 20.5], [14, 2, 29]].map(p => new THREE.Vector3(...p)), false, 'centripetal');
 const roadPts = road.getSpacedPoints(150);
-function roadNear(x, z, pts = roadPts) {
+export function roadNear(x, z, pts = roadPts) {
   let d = 1e9, y = 0;
   for (const p of pts) { const q = (p.x - x) ** 2 + (p.z - z) ** 2; if (q < d) { d = q; y = p.y; } }
   return [Math.sqrt(d), y];
@@ -72,7 +72,7 @@ export function cliffCastle(presets) {
 const INNER = [[-9.2, 8], [-2.8, 8], [5, 7.5], [11, 2], [10.5, -6.5], [3, -12], [-8, -12.5], [-15, -6], [-14.4, 4]];
 const OUTER = [[27, 4.2], [27, -2.2], [23, -14.4], [9, -22.5], [-7, -24.5], [-22, -20], [-31, -8], [-30, 6], [-23, 18], [-9, 23], [6, 22.5], [19, 17]];
 const FIELD = 2, WARD = 7, TOP = 13, BACK = [16, -18.45];   // heights in steps, and where the back gate is
-const path = (n, p) => new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(...q)), false, 'centripetal').getSpacedPoints(n);
+export const path = (n, p) => new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(...q)), false, 'centripetal').getSpacedPoints(n);
 
 export function hillCastle(presets) {
   reseed(5);

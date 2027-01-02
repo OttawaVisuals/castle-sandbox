@@ -21,16 +21,16 @@ export function createSiege(A, war, h) {
   /* The open squares on the attackers' side, one in four. v: how far out of reach of the nearest archer, n: how far from the nearest enemy, a: the same as an archer down there feels it. */
   function squares(s) {
     const foes = new Map(), own = new Set(); for (const m of live[s]) if (m.k >= 0) own.add(nav.comp[m.k]); for (const q of live[1 - s]) if (!q.up) { const r = range(q), key = Math.round(q.x / 2.5) + '|' + Math.round(q.z / 2.5) + '|' + r; if (!foes.has(key)) foes.set(key, [q.x, q.z, q.y, r]); }
-    const l = [...foes.values()].slice(0, 80), out = []; for (let j = 2; j < D - 2; j += 2) for (let i = 2; i < W - 2; i += 2) {
+    const l = [...foes.values()].slice(0, 80), L = l.length, FX = l.map(f => f[0]), FZ = l.map(f => f[1]), FY = l.map(f => f[2]), FR = l.map(f => f[3]), out = []; for (let j = 2; j < D - 2; j += 2) for (let i = 2; i < W - 2; i += 2) {
       const k = j * W + i; if (!(nav.pace[k] > .55) || !own.has(nav.comp[k]) || h.within(k) || grid.wat[cellAt(cx(k), cz(k))]) continue; const x = cx(k), z = cz(k), y = nav.y[k]; let v = 1e9, n = 1e9, a = 1e9;
-      for (const [X, Z, Y, r] of l) { const d = Math.hypot(X - x, Z - z); if (d < n) n = d; if (r) v = Math.min(v, d - r - lift(Y - y)); a = Math.min(a, d - lift(y - Y)); } out.push({ k, v, n, a });
+      for (let f = 0; f < L; f++) { const X = FX[f] - x, Z = FZ[f] - z, r = FR[f], d = Math.sqrt(X * X + Z * Z); if (d < n) n = d; if (r) v = Math.min(v, d - r - lift(FY[f] - y)); a = Math.min(a, d - lift(y - FY[f])); } out.push({ k, v, n, a });
     } return out;
   }
-  const PX = Math.ceil(W / 4), patch = k => { const g = k % N; return (g / W >> 2) * PX + (g % W >> 2); };
+  const patches = [null, null] /* the open squares, kept for the three parts of one plan */, PX = Math.ceil(W / 4), patch = k => { const g = k % N; return (g / W >> 2) * PX + (g % W >> 2); };
   /* How far each patch of ground is out of reach of the castle's archers (less than 0: they can hit a man there). */
   function risk(s) {
     const r = RISK[s] ||= new Float32Array(PX * Math.ceil(D / 4)), l = new Map(); for (const q of live[1 - s]) { const a = !q.up && !q.out && range(q); if (a) l.set(Math.round(q.x / 2) + '|' + Math.round(q.z / 2) + '|' + a, [q.x, q.z, q.y, a]); } const foes = [...l.values()];
-    for (let j = 0; j * 4 + 2 < D; j++) for (let i = 0; i * 4 + 2 < W; i++) { const g = (j * 4 + 2) * W + i * 4 + 2, x = cx(g), z = cz(g), y = nav.pace[g] > 0 ? nav.y[g] : nav.pace[g + N] > 0 ? nav.y[g + N] : heightAt(x, z); let v = 99; for (const [X, Z, Y, a] of foes) v = Math.min(v, Math.hypot(X - x, Z - z) - a - lift(Y - y)); r[j * PX + i] = v; }
+    for (let j = 0; j * 4 + 2 < D; j++) for (let i = 0; i * 4 + 2 < W; i++) { const g = (j * 4 + 2) * W + i * 4 + 2, x = cx(g), z = cz(g), y = nav.pace[g] > 0 ? nav.y[g] : nav.pace[g + N] > 0 ? nav.y[g + N] : heightAt(x, z); let v = 99; for (const [X, Z, Y, a] of foes) v = Math.min(v, Math.sqrt((X - x) ** 2 + (Z - z) ** 2) - a - lift(Y - y)); r[j * PX + i] = v; }
   }
   /* The ram the others walk behind, the way it goes, and whether they keep up with it. */
   function lead(s) {
@@ -47,7 +47,7 @@ export function createSiege(A, war, h) {
   }
   const spread = l => { const g = []; for (const { k } of l) for (const q of [k, k + 1, k + W, k + W + 1]) if (nav.pace[q] > 0) g.push(q); return g; };
   function plan(s) {
-    const all = squares(s), men = live[s].filter(m => m.k >= 0), need = men.map(m => m.k), p = part[s]++ % 3; if (!all.length || !men.length) return;
+    const men = live[s].filter(m => m.k >= 0), need = men.map(m => m.k), p = part[s]++ % 3; if (!p || !patches[s] || patches[s].nav !== nav.doors) patches[s] = { nav: nav.doors, l: squares(s) }; const all = [...patches[s].l]; if (p === 2) patches[s] = null; if (!all.length || !men.length) return;
     if (p) { const reach = p === 1 ? 12 : 8.5, l = men.some(m => range(m) && far(m) === p - 1) ? all.filter(q => q.a < reach - 1.2 && q.a > reach - 4.5 && h.away(q.k) > 2.5) : []; AIM[s][p - 1] = l.length ? field(spread(l), 1e9, null, { need }) : null; return; }
     let l; if (war.holder < 0) l = all.sort((a, b) => a.n - b.n).slice(0, Math.ceil(men.length * .8) + 15);   // a river in between: to the bank
     else { const room = Math.ceil(men.length * 1.5) + 30; l = all.filter(q => q.v > 1.2 && h.away(q.k) > 6); l = l.length >= room ? l.sort((a, b) => Math.min(a.v, h.away(a.k) - 6) - Math.min(b.v, h.away(b.k) - 6)).slice(0, room) : all.sort((a, b) => b.v - a.v).slice(0, room); }

@@ -10,6 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { door, ENGINE, M, rr, rnd, reseed, ss, hash, HX, HZ, SIZES, BIG, glowU, bakeGlow, bakeSoot, ruin, marker, enhance, mats, woodT, capture, buildWall, buildBridge, buildHigh, notch, buildLeaf, buildChain, floor, battlements, roof, roofH, BUILD, SIZE, FLOOR_H, WALL_H, wallOf, LIGHT } from './parts.js';
 import { NX, NZ, MAXL, SURF, grid, cell, cellAt, inside, topAt, waterY, land, edge, water, reeds, updateLand, heightAt, rayLand } from './land.js';
 import { cliffCastle, hillCastle, elvenValley, ringFort } from './starter.js';
+import { walledTown, lakeCastle, threeRings, mountainCity, mountainHold, forestCity, hillFort } from './grand.js';
 import { createDestroy } from './destroy.js';
 import { createArmy, SIDES } from './army.js';
 import { ENAMES } from './engines.js';
@@ -345,8 +346,10 @@ const newHill = () => addMap('Hill castle', () => { setMap(hillCastle(PRESET)); 
 const newElven = () => addMap('Elven valley', () => { setMap(elvenValley(PRESET)); setLight(false); });
 const newCelt = () => addMap('Ring fort', () => { setMap(ringFort(PRESET)); setLight(false); });
 const newFlat = () => addMap('New map', () => { const N = NX * NZ; setMap({ grid: { lev: new Uint8Array(N).fill(2), wat: new Uint8Array(N), ford: new Uint8Array(N), surf: new Uint8Array(N) }, objs: [] }); setLight(false); });
+/* The big castles, all on the Huge table. */
+const GRAND = { town: ['Walled town', walledTown], lake: ['Lake castle', lakeCastle], rings: ['Three rings', threeRings], city: ['Mountain city', mountainCity], hold: ['Mountain hold', mountainHold], forest: ['Forest city', forestCity], fort: ['Great hill fort', hillFort] };
 /* What was asked for just before the page loaded for another table size. */
-const NEW = { flat: newFlat, cliff: newCliff, hill: newHill, elven: newElven, celt: newCelt }, makeNew = (kind, s) => { if (s === BIG) return NEW[kind](); if (saveTimer) save(); sessionStorage.setItem('castle.new', JSON.stringify({ kind, s })); location.reload(); };
+const NEW = { flat: newFlat, cliff: newCliff, hill: newHill, elven: newElven, celt: newCelt, ...Object.fromEntries(Object.entries(GRAND).map(([k, [n, f]]) => [k, () => addMap(n, () => { setMap(f()); setLight(false); })])) }, makeNew = (kind, s) => { if (s === BIG) return NEW[kind](); if (saveTimer) save(); sessionStorage.setItem('castle.new', JSON.stringify({ kind, s })); location.reload(); };
 
 // ---------- ready-made pieces: lists of ordinary parts; `on` counts from 1 within the list ----------
 const tower = (kind, n, caps) => (x, z, r, m) => { const l = []; for (let i = 0; i < n; i++) l.push({ t: kind, x, z, r, m, ...(i && { on: i }) }); for (const t of caps) l.push(t === 'flag' ? { t, x, z, r: 0, on: l.length, dy: l.at(-1).t === 'roof' ? roofH(kind, true) - (kind === 'keep' ? .95 : 0) : .1 } : { t, x, z, r, m, on: l.length }); return l; };
@@ -967,10 +970,11 @@ function command(l, c) {
 $('fallback').onclick = () => { const l = picked(); if (l.length) command(l, { kind: 'back', ...army.war.refuge(l[0].s) }); }; $('ownway').onclick = () => { const l = picked(); if (l.length) command(l, { kind: 'free' }); }; $('letgo').onclick = () => setPicked([]);
 [0, 1].forEach(s => { $('all' + s).onclick = () => setPicked(army.men.filter(m => m.s === s && !m.dead)); });
 
-// ---------- playing one archer yourself (eyes.js) ----------
+// ---------- playing one man yourself (eyes.js, blade.js) ----------
 const eyes = createView(army.war.eyes, { camera, controls, scene, army, cast, lens, say, calm: () => calm.matches, touch: () => touch, start() { tween = null; keys.clear(); dropFinger(); setPicked([]); if (army.war.speed > 1) speed(1); camera.near = .03; ring.visible = false; }, end(b) { camera.near = .5; lens(); camera.up.set(0, 1, 0); const from = camera.position.clone(), d = new THREE.Vector3().subVectors(b.t, b.p); go(b.p.toArray(), b.t.toArray()); if (tween) { tween.p0 = from; tween.t0 = from.clone().addScaledVector(camera.getWorldDirection(new THREE.Vector3()), d.length() * .3); } army.draw(); dirty = true; } });
-function playArcher() { if (!army.war.on || eyes.on) return; const l = picked(), s = l[0]?.s ?? (wave ? 1 : Math.max(0, army.war.holder)); let no = eyes.enter(s, l.find(m => army.war.eyes.can(m))); if (no && !l.length && !wave) no = eyes.enter(1 - s); if (no) say(no, true); }
-$('beone').onclick = () => { $('beone').blur(); playArcher(); };
+/* fight: a fighter, not an archer. Somebody you picked goes first, whatever he is. */
+function playOne(fight) { if (!army.war.on || eyes.on) return; const l = picked(), s = l[0]?.s ?? (wave ? 1 : Math.max(0, army.war.holder)); let no = eyes.enter(s, l.find(m => army.war.eyes.can(m)), fight); if (no && !l.length && !wave) no = eyes.enter(1 - s, null, fight); if (no) say(no, true); }
+$('beone').onclick = () => { $('beone').blur(); playOne(false); }; $('befight').onclick = () => { $('befight').blur(); playOne(true); };
 
 // ---------- mouse and keys ----------
 function press(ev) {
@@ -1035,7 +1039,7 @@ addEventListener('keydown', ev => {
   if ((ev.ctrlKey || ev.metaKey) && (k === 'z' || k === 'y')) { ev.preventDefault(); k === 'y' || ev.shiftKey ? step(redo, undo) : step(undo, redo); return; }
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (fought && (k === ' ' || '124'.includes(k))) { if (ev.target.tagName !== 'BUTTON' || k !== ' ') { ev.preventDefault(); speed(k === ' ' ? 0 : +k); } return; }
-  if (fought) { if (k === 'escape') setPicked([]); else if (k === 'f') $('fallback').click(); else if (k === 'g') $('powers').firstElementChild?.click(); else if (k === 'e') playArcher(); }
+  if (fought) { if (k === 'escape') setPicked([]); else if (k === 'f') $('fallback').click(); else if (k === 'g') $('powers').firstElementChild?.click(); else if (k === 'e' || k === 'r') playOne(k === 'r'); }
   if (k === 'escape') { if (stroke && tool.drag) { stroke = null; clearGhost(); } else if (!stroke && !fought) tab === 'Remove' ? showTab('Look') : setTool(null); }
   else if (k === 'r' && tool && !tool.order) { turnTool(ev.shiftKey, lastEv); if (lastEv) stroke?.from && tool.drag ? showGhost(plan(lastEv)) : refreshGhost(); }
   else if ('wasd'.includes(k) || k.startsWith('arrow')) keys.add(k);
@@ -1071,7 +1075,8 @@ function listMaps() {
 }
 $('kind').onchange = () => { kind = +$('kind').value; drawStats(); }; $('onenormal').onclick = () => { walk(stats.reset(kind)); drawStats(); changed(); }; $('allnormal').onclick = () => { walk(stats.reset()); drawStats(); changed(); }; $('closenumbers').onclick = () => $('numbers').close();
 $('maps').onclick = () => { if (saveTimer) save(); listMaps(); $('dlg').showModal(); }; $('close').onclick = () => $('dlg').close();
-$('newcliff').onclick = () => { $('dlg').close(); makeNew('cliff', 0); }; $('newhill').onclick = () => { $('dlg').close(); makeNew('hill', 1); }; $('newelven').onclick = () => { $('dlg').close(); makeNew('elven', 0); }; $('newcelt').onclick = () => { $('dlg').close(); makeNew('celt', 0); }; SIZES.forEach(([n, a, b], s) => { $('new' + s).textContent = `${n} (${4 * a} x ${4 * b} m)`; $('new' + s).onclick = () => { $('dlg').close(); makeNew('flat', s); }; }); $('import').onclick = () => $('file').click();
+$('newcliff').onclick = () => { $('dlg').close(); makeNew('cliff', 0); }; $('newhill').onclick = () => { $('dlg').close(); makeNew('hill', 1); }; $('newelven').onclick = () => { $('dlg').close(); makeNew('elven', 0); }; $('newcelt').onclick = () => { $('dlg').close(); makeNew('celt', 0); }; for (const k in GRAND) { const b = document.createElement('button'); b.id = 'new' + k; b.textContent = GRAND[k][0]; b.onclick = () => { $('dlg').close(); makeNew(k, 2); }; $('grand').append(b); }
+SIZES.forEach(([n, a, b], s) => { $('new' + s).textContent = `${n} (${4 * a} x ${4 * b} m)`; $('new' + s).onclick = () => { $('dlg').close(); makeNew('flat', s); }; }); $('import').onclick = () => $('file').click();
 $('file').onchange = async () => { const f = $('file').files[0]; $('file').value = ''; if (!f) return; const back = pack(); try { const d = JSON.parse(await f.text()), s = sizeOf(d); if (s >= 0 && s !== BIG) { adopt(String(d.name || 'Opened map').slice(0, 60), d, s); return; } unpack(d); const good = pack(); unpack(back); addMap(String(d.name || 'Opened map').slice(0, 60), () => unpack(good)); $('dlg').close(); } catch { unpack(back); $('dlgh').textContent = 'That file is not a castle map'; setTimeout(() => $('dlgh').textContent = 'Your maps', 4000); } };
 
 // ---------- picture ----------
