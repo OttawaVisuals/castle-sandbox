@@ -168,7 +168,7 @@ export const STAKES = { hurt: [75, 125], pace: .4, detour: 60, blind: .45, snap:
 /* Masons. brace: how much of every blow on a gate each of them takes away while he works behind it, gate: how much of it he mends in a second (it has 900), wall: the same for a wall or a tower (a boulder does 0.16 to 0.42),
    men: how many work at one place, least: damage to a gate and to a wall worth walking to, shy: how near an enemy inside the walls may be. */
 export const MASON = { brace: .18, gate: 5, wall: .014, men: 3, least: [30, .12], shy: 5 };
-/* A covered gallery on a wall. cover: share of the arrows that miss the men in it, every: seconds between two stones from one man (most: as many as `most` men help), reach: how far from the wall they fall, far: and with a sloped
+/* A covered gallery on a wall. cover: share of the arrows from outside that miss the men in it, both rows of them, every: seconds between two stones from one man (most: as many as `most` men help), reach: how far from the wall they fall, far: and with a sloped
    foot under it, where they bounce outwards, r: how wide they hurt, hook: seconds for four men to tear a piece down, shy: how many steps farther attackers go for a ladder place without one, climb, round: the same for goblins, who break up through the floor: their speed, and how far they go round. */
 export const GALLERY = { cover: .7, every: 5, most: 2, reach: 2.2, far: 3.4, r: .9, hurt: [34, 58], hook: 8, shy: 12, climb: .25, round: 40 }, TURRETS = { cover: .5 };
 /* A sloped foot. stop: what is left of damage low on the wall, raise: how much longer a ladder takes, push: how much sooner it is pushed over, shy: see above, climb: speed of goblins. */

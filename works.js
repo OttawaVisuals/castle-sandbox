@@ -8,8 +8,8 @@ const OAK = 0x9a7a58, DARK = 0x6b5138, IVORY = 0xf6eedb, GOLD = 0xdcb55c, PALE =
 // ---------- sizes ----------
 /* Parts that hang on a wall: `on` is the wall, and they move, break and disappear with it. A gallery and a sloped foot have a length l and their x z in the middle of the wall; a turret has its own middle. */
 export const HANG = { gallery: 1, turret: 1, talus: 1 };
-/* Seen across the wall S (wallOf), + is outside. A gallery: from where its roof starts to its front. A sloped foot: how far it sticks out at the bottom, and how high it goes. */
-export const galleryOf = S => ({ lo: S.walk[1] - .6, hi: S.half + .95, head: 2.05 }), talusOf = S => S.half > 1 ? { out: 1, h: 1.9 } : { out: .75, h: 1.35 };
+/* Seen across the wall S (wallOf), + is outside. A gallery: from its posts at the inner edge of the walkway to its front, where the ridge of its roof is and how high: the roof covers both rows. A sloped foot: how far it sticks out at the bottom, and how high it goes. */
+export const galleryOf = S => ({ lo: S.walk[0] + .02, hi: S.half + .95, ridge: S.walk[1] - .35, head: S.half > 1 ? 2.4 : 2.2 }), talusOf = S => S.half > 1 ? { out: 1, h: 1.9 } : { out: .75, h: 1.35 };
 /* A turret: how wide, and how far its middle is from the face of the wall. places: where men stand in it. */
 export const TURRET = { r: 1.02, off: .3, places: [[-.42, .5], [.42, .5], [-.62, -.25], [.62, -.25]] };
 /* Places for men inside a barracks, and for the hurt in an infirmary, seen from the middle. */
@@ -25,18 +25,20 @@ const bank = (pts, l) => { const g = along(pts, l), p = g.attributes.position, n
 const strut = (x, y0, z0, y1, z1, w, c, mt = 'timber') => put(mt, box(w, Math.hypot(y1 - y0, z1 - z0), w), x, (y0 + y1) / 2, (z0 + z1) / 2, { rx: Math.atan2(z1 - z0, y1 - y0), c });
 
 // ---------- on a wall ----------
+const EAVE = 1.62;   // how high a gallery is at its open back
 function gallery(m, q) {
-  const { S, l } = sizes(m, q), T = S.top, { lo, hi, head } = galleryOf(S), fair = m === 2, old = m === 3, wood = fair ? 0xcbbb95 : old ? 0xbba485 : 0xdcc8a2, wood2 = fair ? 0xbcab84 : old ? 0xa58f72 : 0xc8b189, beam = fair ? 0x9d8c69 : old ? 0x6d543b : DARK, tm = fair ? 'plain' : 'timber';
+  const { S, l } = sizes(m, q), T = S.top, { lo, hi, ridge, head } = galleryOf(S), fair = m === 2, old = m === 3, wood = fair ? 0xcbbb95 : old ? 0xbba485 : 0xdcc8a2, wood2 = fair ? 0xbcab84 : old ? 0xa58f72 : 0xc8b189, beam = fair ? 0x9d8c69 : old ? 0x6d543b : DARK, tm = fair ? 'plain' : 'timber';
   const fl = S.walk[1] - .06; put(tm, box(l, .1, hi - fl), 0, T - .035, (hi + fl) / 2, { c: wood2 });
   const n = Math.max(2, Math.round(l / .85)); for (let i = 0; i < n; i++) { const x = -l / 2 + (i + .5) * l / n; put(tm, box(.13, .15, hi - S.half + .5), x, T - .15, (hi + S.half - .5) / 2, { c: beam }); strut(x, T - 1.15, S.half - .02, T - .2, hi - .18, .11, beam, tm); }
   put(tm, box(l, .14, .12), 0, T - .15, hi - .03, { c: beam });
   // the front: boards to lean over, with a taller one now and then, and an open strip to shoot through
   const b = Math.max(3, Math.round(l / .24)), w = l / b; for (let i = 0; i < b; i++) { const x = -l / 2 + (i + .5) * w, tall = i % 4 === 0 || i === b - 1, top = tall ? 1.1 : .6 + rr(-.03, .03); put(tm, box(w * .95, top + .34, .07), x, T + (top - .34) / 2, hi + rr(-.012, .012), { c: i % 2 ? wood : wood2 }); }
   put(tm, box(l, .07, .13), 0, T + .62, hi, { c: beam }); put(tm, box(l, .24, .08), 0, T + 1.17, hi, { c: fair ? IVORY : wood2 }); if (fair) put('gold', box(l, .05, .1), 0, T + 1.07, hi + .01, { c: GOLD });
-  for (const k of [-1, 1]) { put(fair ? 'pale' : tm, fair ? cyl(.045, .06, head - .1, 7) : box(.1, head - .1, .1), k * (l / 2 - .07), T + head / 2 - .05, lo + .06, { c: fair ? IVORY : beam }); put(tm, box(.1, 1.5, .1), k * (l / 2 - .06), T + .55, hi - .07, { c: beam }); strut(k * (l / 2 - .07), T + head - .14, lo + .06, T + 1.2, hi, .08, beam, tm); }
-  put(tm, box(l, .1, .1), 0, T + head - .06, lo + .06, { c: beam });
-  // the roof slopes outwards
-  const y0 = T + head + .05, y1 = T + 1.3, z1 = hi + .28, a = Math.atan2(y0 - y1, z1 - lo), L = Math.hypot(y0 - y1, z1 - lo); put(fair ? 'leaf' : old ? 'thatch' : 'slate', box(l + .03, old ? .2 : .09, L), 0, (y0 + y1) / 2 + .05, (lo + z1) / 2, { rx: a, c: fair ? 0xffffff : old ? 0xe6d3a4 : 0xa98560 }); if (fair) put('gold', box(l + .03, .05, .06), 0, y1 + .05, z1, { c: GOLD });
+  for (const k of [-1, 1]) { const x = k * (l / 2 - .07); put(fair ? 'pale' : tm, fair ? cyl(.045, .06, EAVE, 7) : box(.1, EAVE, .1), x, T + EAVE / 2, lo + .06, { c: fair ? IVORY : beam }); put(tm, box(.1, 1.5, .1), k * (l / 2 - .06), T + .55, hi - .07, { c: beam }); strut(x, T + EAVE, lo, T + head - .06, ridge, .08, beam, tm); strut(x, T + head - .06, ridge, T + 1.2, hi, .08, beam, tm); strut(x, T + EAVE - .04, lo + .06, T + 1.24, hi - .05, .07, beam, tm); }
+  put(tm, box(l, .1, .1), 0, T + EAVE, lo + .06, { c: beam });
+  // the roof: from the ridge down to the front, and down to the posts at the back
+  const y0 = T + head + .05; for (const [y1, z1] of [[T + 1.3, hi + .28], [T + EAVE - .01, lo - .16]]) { const Y = y0 - y1, Z = z1 - ridge; put(fair ? 'leaf' : old ? 'thatch' : 'slate', box(l + .03, old ? .2 : .09, Math.hypot(Y, Z) + .04), 0, (y0 + y1) / 2 + .05, (ridge + z1) / 2, { rx: Math.sign(Z) * Math.atan2(Y, Math.abs(Z)), c: fair ? 0xffffff : old ? 0xe6d3a4 : 0xa98560 }); if (fair) put('gold', box(l + .03, .05, .06), 0, y1 + .05, z1, { c: GOLD }); }
+  put(fair ? 'gold' : old ? 'thatch' : tm, box(l + .03, old ? .16 : .08, old ? .34 : .17), 0, y0 + (old ? .14 : .1), ridge, { c: fair ? GOLD : old ? 0xcdb98a : beam });
 }
 function turret(m, q) {
   const S = wallOf({ m: m === 1 ? 1 : 0, g: q }), T = S.top, R = TURRET.r, off = TURRET.off, fair = m === 2, old = m === 3, mt = fair ? 'pale' : old ? 'rag' : 'stone', trim = fair ? IVORY : old ? 0xece6d8 : 0xe8e2d6, wall = fair ? IVORY : 0xffffff;

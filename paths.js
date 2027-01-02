@@ -63,7 +63,7 @@ export function buildNav(w) {
       deck(x, z, a, len / 2 + .3, .8, BRIDGE, .95, f);
     } else if (o.t === 'gallery' || o.t === 'turret') { // more room to stand on next to a wall walk
       const p = w.get(o.on), a = o.r * w.TURN; if (p?.t !== 'wall') continue; const S = wallOf(p), h = w.footY(o) + S.top; if (o.t === 'turret') { deck(o.x, o.z, 0, TURRET.r, TURRET.r, WALK, .9, () => h, (lx, lz) => Math.hypot(lx, lz) < TURRET.r - .08); disc(o.x, o.z, TURRET.r - .08, k => { nav.cover[k] = 2; }); continue; }
-      const q = S.walk[1] - .3, e = galleryOf(S).hi - .12; deck(o.x, o.z, a, o.l / 2 + .05, e, WALK, .9, () => h, (lx, lz) => lz > q); stamp(o.x, o.z, a, o.l / 2, e, (k, lx, lz) => { if (lz > S.lanes[0] - .2) nav.cover[k] = 1; });
+      const q = S.walk[1] - .3, e = galleryOf(S).hi - .12; deck(o.x, o.z, a, o.l / 2 + .05, e, WALK, .9, () => h, (lx, lz) => lz > q); stamp(o.x, o.z, a, o.l / 2, e, (k, lx, lz) => { if (lz > S.walk[0] - .1) nav.cover[k] = 1; });
     } else if (o.t === 'talus') { const p = w.get(o.on); if (p?.t !== 'wall') continue; const S = wallOf(p), e = S.half + talusOf(S).out + .1; stamp(o.x, o.z, o.r * w.TURN, o.l / 2 + .05, e, (k, lx, lz) => { if (lz > 0) close(k); }); }
     else if (o.on) continue;
     else if (FLOORS[o.t] || o.t === 'ruin') {

@@ -66,7 +66,7 @@ export function createArms(A, war, h, news, did, { under, tall, roam, bow, PASS,
   const reach = (e, y) => SMALLCAT.range + Math.max(-7, Math.min(8, e.y - y));
   /* Every picture: you look from o in direction d. */
   function look(o, d, a, every) {
-    eye.copy(o); dir.copy(d); yaw = a; const e = held; if (!e || e.kind === SCO || !every) return; const c = w.cast(eye, dir, q => !PASS.has(q.t)), sx = Math.sin(a), sz = Math.cos(a); let l = c ? (c.x - e.x) * sx + (c.z - e.z) * sz : 99;
+    eye.copy(o); dir.copy(d); yaw = a; const e = held; if (!e || e.kind === SCO || !every) return; const c = w.cast(eye, dir, q => !PASS.has(q.t), true), sx = Math.sin(a), sz = Math.cos(a); let l = c ? (c.x - e.x) * sx + (c.z - e.z) * sz : 99;
     if (e.kind === POT) { l = Math.max(.9, Math.min(HOT.reach, l)); const x = e.x + sx * l, z = e.z + sz * l, k = inside(x, z) ? at(x, z) : -1, y = k >= 0 ? ground(x, z) : 0; spot = { x, y, z, ok: k >= 0 && e.y - y > HOT.drop && nav.pace[k] > 0 }; return; }
     if (c && inside(c.x, c.z) && l >= SMALLCAT.near - .5 && l <= reach(e, c.y)) { spot = { x: c.x, y: c.y, z: c.z, ok: true }; return; } const close = c && l < SMALLCAT.near - .5; l = Math.max(SMALLCAT.near, l); let x, z, y, far = 0; for (let i = 0; i < 4; i++) { x = e.x + sx * l; z = e.z + sz * l; if (!inside(x, z)) { l *= .85; continue; } const k = at(x, z); y = nav.pace[k + N] > 0 && (!c || c.y > nav.y[k + N] - 1) ? nav.y[k + N] : ground(x, z); far = reach(e, y); if (l <= far) break; l = far - .01; } spot = { x, y, z, ok: !close && inside(x, z) && l <= far + .5 };
   }

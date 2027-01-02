@@ -52,7 +52,7 @@ export function createEyes(A, war, h) {
   function under(o, d) {
     let t = Infinity, who = null; for (const q of live[1 - me.s]) { if (q.dead || q.up || q.deep || q.air) continue; const H = tall(q), x = q.x - o.x, y = q.y + H / 2 - o.y, z = q.z - o.z, s = x * d.x + y * d.y + z * d.z; if (s < .4 || s > t) continue; const ex = x - d.x * s, ey = y - d.y * s, ez = z - d.z * s, r = .32 + q.big * .6; if (ex * ex + ez * ez < r * r && Math.abs(ey) < H / 2 + .08) { t = s; who = q; } }
     /* their siege engines */ for (const e of A.eng.list) { const b = BODY[e.kind]; if (e.s === me.s || e.dead || !b) continue; const H = b[1] || (e.high || 4) + .8, x = e.x - o.x, z = e.z - o.z, f = Math.hypot(d.x, d.z); if (f < .05) continue; const s = (x * d.x + z * d.z) / f; if (s < .5 || Math.abs(x * d.z - z * d.x) / f > b[0]) continue; const k = (s - b[0] * .6) / f, y = o.y + d.y * k; if (k < t && y > e.y && y < e.y + H) { t = k; who = { e }; } }
-    const c = w.cast(o, d, p => !PASS.has(p.t)); if (c && c.t < t - (who?.post ? .9 : who?.e ? .5 : 0)) { t = c.t; who = null; } return t < 400 ? { t, x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t, q: who } : null;
+    const c = w.cast(o, d, p => !PASS.has(p.t), true); if (c && c.t < t - (who?.post ? .9 : who?.e ? .5 : 0)) { t = c.t; who = null; } return t < 400 ? { t, x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t, q: who } : null;
   }
   /* Lets an arrow go from o, pulled back this far (0 to 1), towards what is under the cross: as high as it needs to get there. Too far away, it falls short. */
   function shoot(o, d, pull) {
@@ -85,7 +85,7 @@ export function createEyes(A, war, h) {
   /* It met a man. His shield, the roof over him or the wall in front of him may still stop it. */
   function struck(a, q) {
     const l = Math.hypot(a.vx, a.vz) || 1, x = a.vx / l, z = a.vz / l, his = MEN[q.t], face = Math.sin(q.a) * x + Math.cos(q.a) * z, below = a.y0 < q.y - .4;
-    const shield = his.block && face < -.2 && !a.head ? (his.block + .1) * (a.bolt ? .5 : 1) * (a.heavy ? ARCHER.heavy.shield : 1) : 0, wall = q.post ? .3 : war.rampart.shelter(q) || (below && high(q) && !q.hop ? .35 : 0), cart = q.e ? q.e.kind === 1 ? RAMS.roof : q.e.kind === 7 ? TOWER.cover : 0 : 0;
+    const shield = his.block && face < -.2 && !a.head ? (his.block + .1) * (a.bolt ? .5 : 1) * (a.heavy ? ARCHER.heavy.shield : 1) : 0, wall = q.post ? .3 : war.rampart.shelter(q, a.vx, a.vz) || (below && high(q) && !q.hop ? .35 : 0), cart = q.e ? q.e.kind === 1 ? RAMS.roof : q.e.kind === 7 ? TOWER.cover : 0 : 0;
     if (Math.random() < war.cover.of(q, x, z, -a.vy / l) * (a.bolt ? .85 : 1) || Math.random() < shield + wall + cart) { w.fx().burst(q.x - x * .4, q.y + .7, q.z - z * .4, [.1, .2, .1, 0], 'wood', 2, [-x, -z], .5); news.push('stop'); did('miss'); return true; }
     q.was = q.e; h.harm(q, R(...a.hurt) * a.k * PLAYER.hit * (PLAYER.weak + (1 - PLAYER.weak) * a.pull) * (a.head ? PLAYER.head : 1) * (a.bolt ? his.arm[1] > .3 ? a.bolt : 1 : a.heavy ? 1 : Math.max(.2, 1 - his.arm[1] * (a.blunt || 1))), x, z, 'arrow', a.by); did('hit', q, a.head ? 'head' : ''); if (q.dead) did('down', q, a.head ? 'head' : 'arrow');
     if (a.burn && !q.dead) w.fx().lick(q.x, q.y + .6, q.z, .2, .4); news.push(q.dead ? a.head ? 'headkill' : 'kill' : a.head ? 'head' : 'hit'); return true;
