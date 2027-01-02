@@ -84,6 +84,11 @@
   .sword #cross i { display: none; } .touch.sword #closer { display: none; } .touch.sword #shield { display: block; position: absolute; right: 148px; bottom: 112px; width: 84px; height: 84px; border-radius: 50%; background: rgba(160, 176, 200, .8); color: #1d1712; font-weight: 600; touch-action: none; }
   #pad, #loose, #closer, #shield { display: none; } .touch #closer { display: block; } .touch #eyebar kbd { display: none; } .touch #pad { display: block; position: absolute; left: 26px; bottom: 120px; width: 116px; height: 116px; border-radius: 50%; background: rgba(29, 23, 18, .45); border: 1.5px solid rgba(239, 230, 214, .45); touch-action: none; } #pad i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; border-radius: 50%; background: rgba(239, 230, 214, .6); }
   .touch #loose { display: block; position: absolute; right: 26px; bottom: 120px; width: 112px; height: 112px; border-radius: 50%; background: rgba(224, 180, 92, .8); color: #1d1712; font-weight: 600; font-size: 17px; touch-action: none; }
+  /* what you are told while you play one man */
+  #danger { position: absolute; left: 50%; top: 50%; width: 84vmin; height: 84vmin; transform: translate(-50%, -50%); pointer-events: none; overflow: visible; }
+  #who { position: absolute; left: 0; right: 0; top: calc(50% - 52px); text-align: center; pointer-events: none; font-weight: 600; color: #ffd58a; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+  #notes { position: absolute; left: 0; right: 0; bottom: 134px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; } #notes .panel { position: static; padding: 6px 12px; font-weight: 600; } #notes .panel[hidden] { display: none; } #aimed { color: #ffb59c; } #goal { color: #f4dc9a; } #goal.done { color: #bdf09c; }
+  #duck, #third { display: none; } .touch #duck, .touch #third { display: block; position: absolute; width: 84px; height: 84px; border-radius: 50%; background: rgba(206, 190, 164, .8); color: #1d1712; font-weight: 600; touch-action: none; } .touch #duck { right: 148px; bottom: 132px; } .touch.sword #duck { right: 148px; bottom: 206px; } .touch #third { right: 40px; bottom: 242px; } #third.dim { opacity: .45; }
   #result { font-size: 17px; font-weight: 600; padding: 0 12px 0 4px; }
   dialog { border: 1px solid var(--line); border-radius: 10px; background: #2a211a; color: var(--ink); width: min(760px, 94vw); max-height: 86vh; padding: 18px 20px; }
   dialog::backdrop { background: rgba(0, 0, 0, .5); }
@@ -151,10 +156,10 @@
 </div>
 <div id="pickbox" hidden></div>
 <div id="sight" hidden>
-  <div id="dark"></div><div id="hurt"></div>
+  <div id="dark"></div><div id="hurt"></div><svg id="danger" viewBox="-100 -100 200 200" aria-hidden="true"></svg><div id="who"></div><div id="notes"><div id="aimed" class="panel" role="status" hidden></div><div id="goal" class="panel" role="status" hidden></div></div>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b><u></u></div><div id="crossword" role="status"></div>
-  <div id="pad" aria-label="Walk"><i></i></div><button id="loose">Shoot</button><button id="shield">Shield</button>
-  <div id="eyebar" class="panel"><span id="mine"></span><button id="closer" class="key" aria-pressed="false">Look closer</button><button id="goup" class="key" title="Key F" hidden>Up<kbd> F</kbd></button><button id="godown" class="key" title="Key C" hidden>Down<kbd> C</kbd></button><button id="nexteye" class="key" title="Key Q">Next man<kbd> Q</kbd></button><button id="outeye" class="key" title="Key E or Escape">Leave<kbd> Esc</kbd></button></div>
+  <div id="pad" aria-label="Walk"><i></i></div><button id="loose">Shoot</button><button id="shield">Shield</button><button id="duck">Duck</button><button id="third">Stone</button>
+  <div id="eyebar" class="panel"><span id="mine"></span><button id="arrows" class="key" title="Key R" hidden>Arrow<kbd> R</kbd></button><button id="closer" class="key" aria-pressed="false">Look closer</button><button id="goup" class="key" title="Key F" hidden>Up<kbd> F</kbd></button><button id="godown" class="key" title="Key C" hidden>Down<kbd> C</kbd></button><button id="nexteye" class="key" title="Key Q">Next man<kbd> Q</kbd></button><button id="outeye" class="key" title="Key E or Escape">Leave<kbd> Esc</kbd></button></div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgh">
   <h2 id="dlgh">Your maps</h2>

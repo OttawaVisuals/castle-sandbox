@@ -1,7 +1,7 @@
 // Castle sandbox: masons. During a battle they mend what the attackers damage: a gate that is being rammed, a cracked wall, a tower that was hit.
 // They only work for the side that holds the castle, from the inside, and they cannot rebuild what has already fallen.
 // `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers. The numbers are in units.js (MASON).
-import { MEN, MASON } from './units.js';
+import { MEN, MASON, LENGTH } from './units.js';
 import { N, nav, WALK, cx, cz, field, sees, under, nearest, bar } from './paths.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), is = m => MEN[m.t].aid === 'mason';
@@ -50,7 +50,7 @@ export function createMasons(A, war, h) {
   function mend(m, J, dt) {
     const o = w.get(J.id); if (!o) return quit(m); m.busy = war.t; say(J.kind, J.kind === 'gate' ? `${A.SIDES[m.s]}'s masons shore up the gate.` : `${A.SIDES[m.s]}'s masons mend the ${J.kind}.`);
     if (m.cool <= 0) { m.cool = R(.6, .95); m.lunge = 1; w.fx().burst(m.x + Math.sin(J.a) * .5, m.y + .55, m.z + Math.cos(J.a) * .5, [.1, .1, .1, 0], J.kind === 'gate' || o.m === 1 ? 'wood' : 'stone', 2, [-Math.sin(J.a) * .4, -Math.cos(J.a) * .4], .3); }
-    if (J.kind === 'gate') o.dr = Math.max(0, (o.dr || 0) - MASON.gate * dt); else if (J.kind === 'wall') { let n = MASON.wall * dt; for (const q of o.h || []) if (n > 0 && Math.hypot(q[0] - J.x, q[1] - J.z) < 1.9) { const v = Math.min(n, q[2]); q[2] -= v; n -= v; } } else o.d = Math.max(0, (o.d || 0) - MASON.wall * dt);
+    if (J.kind === 'gate') o.dr = Math.max(0, (o.dr || 0) - MASON.gate / LENGTH.gate[war.length] * dt); else if (J.kind === 'wall') { let n = MASON.wall * dt; for (const q of o.h || []) if (n > 0 && Math.hypot(q[0] - J.x, q[1] - J.z) < 1.9) { const v = Math.min(n, q[2]); q[2] -= v; n -= v; } } else o.d = Math.max(0, (o.d || 0) - MASON.wall * dt);
   }
   /* What is mended looks whole again. */
   function whole(J) {

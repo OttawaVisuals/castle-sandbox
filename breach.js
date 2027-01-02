@@ -67,7 +67,7 @@ export function createBreach(A, war, h) {
   /* He fell. Lit, or hit by fire, stones or another blast (hot), the barrel goes off. */
   function fell(m, hot) { quit(m); if (!MEN[m.t].boom || !(m.lit || hot)) return false; bangs.push({ x: m.x, y: m.y, z: m.z, s: m.s, t: hot ? R(.06, .3) : 0 }); return true; }
   function bang(b) {
-    const P = POWDER; war.last = war.t; w.bang(b.x, b.y, b.z, P); for (const d of nav.doors) { const o = w.get(d.id); if (o && o.sh && !o.br && Math.abs(d.y - b.y) < 2 && Math.hypot(d.x - b.x, d.z - b.z) < P.r + .5) h.door(d.id, P.gate, d.x, d.z, Math.atan2(d.x - b.x, d.z - b.z)); }
+    const P = POWDER; war.last = war.t; w.bang(b.x, b.y, b.z, P); for (const d of nav.doors) { const o = w.get(d.id); if (o && o.sh && !o.br && Math.abs(d.y - b.y) < 2 && Math.hypot(d.x - b.x, d.z - b.z) < P.r + .5) h.door(d.id, P.gate, d.x, d.z, Math.atan2(d.x - b.x, d.z - b.z), true); }
     say('bang' + b.s, 'A powder barrel goes off!');
   }
 

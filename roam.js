@@ -67,16 +67,16 @@ export function createRoam(A, war, h, news) {
   /* How far he has to turn aside to keep going: 0 if the way is open, NaN if it is blocked. He keeps to the side he turned to last. */
   function bend(m, x, z) { for (const l of [.8, .35]) for (const f of l < .5 ? WIDE : FAN) for (const e of f ? [m.bend < 0 ? -f : f, m.bend < 0 ? f : -f] : [0]) { const c = Math.cos(e), s = Math.sin(e); const X = m.x + (x * c - z * s) * l, Z = m.z + (x * s + z * c) * l; if (sees(m.k, m.x, m.z, X, Z) && free(m, X, Z)) return e; } return NaN; }
   /* One step in direction x z. */
-  function walk(m, dt, x, z, pace) {
+  function walk(m, dt, x, z, pace, firm /* he stays where he is when he comes to a tower */) {
     if (m.k < 0) return; m.go = true; m.f = null; m.ax = m.x + x * 2; m.az = m.z + z * 2; m.v += (A.SPEED * pace * war.heroes.pace(m) * m.sp * nav.pace[m.k] - m.v) * Math.min(1, dt * 9); const X = m.x, Z = m.z, e = bend(m, x, z); let s = m.v * dt;
     if (e === e) { m.bend = (m.bend || 0) + (e - (m.bend || 0)) * Math.min(1, dt * 12); for (const b of [m.bend, e]) { const c = Math.cos(b), q = Math.sin(b), u = x * c - z * q, v = x * q + z * c; if (free(m, m.x + u * .1, m.z + v * .1) && A.shift(m, u * s * c, v * s * c)) break; } } else { const k = step(m.k, m.x + x * s, m.z + z * s); if (k >= 0 && free(m, m.x + x * s, m.z + z * s)) { m.k = k; m.x += x * s; m.z += z * s; } }
     const on = (m.x - X) * x + (m.z - Z) * z; s = Math.hypot(m.x - X, m.z - Z); m.ph += s * 7.5; m.amp += (Math.min(1, s / dt / .7) - m.amp) * Math.min(1, dt * 8); if (on > m.v * dt * .35) { push = 0; return; } m.v *= .6;
-    if (flat(m.k) && (push += dt) > PLAYER.push[0]) { push = -.3; const t = about(m).find(t => { const X = t.o.x - m.x, Z = t.o.z - m.z; return (X * x + Z * z) / (Math.hypot(X, Z) || 1) > .3; }); if (t) go(m, onward(m, t, x, z, -.7) || (t.top && { top: t.top })); }
+    if (!firm && flat(m.k) && (push += dt) > PLAYER.push[0]) { push = -.3; const t = about(m).find(t => { const X = t.o.x - m.x, Z = t.o.z - m.z; return (X * x + Z * z) / (Math.hypot(X, Z) || 1) > .3; }); if (t) go(m, onward(m, t, x, z, -.7) || (t.top && { top: t.top })); }
   }
   /* The same on top of tower p. */
-  function roof(m, p, dt, x, z, pace) {
+  function roof(m, p, dt, x, z, pace, firm) {
     const s = A.SPEED * pace * war.heroes.pace(m) * m.sp * .9 * dt, X = m.x, Z = m.z, [a, b, over] = within(p, m.x + x * s, m.z + z * s); m.x = a; m.z = b; const d = Math.hypot(a - X, b - Z); m.ph += d * 7.5; m.amp = d > s * .2 ? .8 : 0;
-    if (over < s * .5 || (a - X) * x + (b - Z) * z > s * .6) { push = 0; return; } if ((push += dt) > PLAYER.push[1]) { push = -.3; const t = about(m)[0]; if (t) go(m, onward(m, t, x, z, .6)); }
+    if (over < s * .5 || (a - X) * x + (b - Z) * z > s * .6) { push = 0; return; } if (!firm && (push += dt) > PLAYER.push[1]) { push = -.3; const t = about(m)[0]; if (t) go(m, onward(m, t, x, z, .6)); }
   }
   return { walk, roof, doors, go, clear(m) { push = 0; at = seen = -9; m.inside = m.bend = 0; } };
 }

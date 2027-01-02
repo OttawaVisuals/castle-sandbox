@@ -41,9 +41,11 @@ export function createRampart(A, war, h) {
     const u = Math.max(-g.half + .2, Math.min(g.half - .2, along(g, q))), x = g.x + g.dx * u + g.nx * (g.out - .25), z = g.z + g.dz * u + g.nz * (g.out - .25), T = Math.sqrt(2 * Math.max(.5, g.top - q.y - .4) / FALL); stones.push({ x, y: g.top - .1, z, vx: (q.x - x) / T, vz: (q.z - z) / T, vy: 0, T, s: men[0].s, q, r: R(0, 6), slope: g.foot });
     const m = men.reduce((a, b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a); m.lunge = 1; war.last = war.t; say('stone', `${A.SIDES[m.s]}'s men drop stones from the gallery.`);
   }
+  /* A stone that somebody throws down by hand, from x y z at man `to`. tell(hits, fallen): what it did. */
+  function hurl({ x, y, z, to, s, tell }) { const T = Math.sqrt(2 * Math.max(.5, y - to.y - .4) / FALL), l = to.go && !to.hop ? to.v * T * .85 : 0; stones.push({ x, y, z, vx: (to.x + Math.sin(to.a) * l - x) / T, vz: (to.z + Math.cos(to.a) * l - z) / T, vy: 0, T, s, q: to, r: R(0, 6), tell }); war.last = war.t; }
   function land(a) {
-    const q0 = a.q, k = under(a.x, a.z, a.y), y = k >= 0 ? nav.y[k] : a.y; w.fx().burst(a.x, Math.min(a.y, y + .3), a.z, [.12, .1, .12, 0], 'stone', 3, [0, 0], .6); w.fx().dust(a.x, a.y, a.z, .25, 2); const foes = [...h.live[1 - a.s]], r = GALLERY.r * (a.slope ? 1.4 : 1);
-    for (const q of foes) { if (q.dead || q.up || q.on || Math.abs(q.y - a.y) > 1.4) continue; const dx = q.x - a.x, dz = q.z - a.z, d = Math.max(0, Math.hypot(dx, dz) - q.big); if (d > r) continue; h.harm(q, R(...GALLERY.hurt) * (q === q0 && d < .6 ? 1 : .5) * weight(q), dx, dz); }
+    const q0 = a.q, k = under(a.x, a.z, a.y), y = k >= 0 ? nav.y[k] : a.y; w.fx().burst(a.x, Math.min(a.y, y + .3), a.z, [.12, .1, .12, 0], 'stone', 3, [0, 0], .6); w.fx().dust(a.x, a.y, a.z, .25, 2); const foes = [...h.live[1 - a.s]], r = GALLERY.r * (a.slope ? 1.4 : 1); let hits = 0, down = 0;
+    for (const q of foes) { if (q.dead || q.up || q.on || Math.abs(q.y - a.y) > 1.4) continue; const dx = q.x - a.x, dz = q.z - a.z, d = Math.max(0, Math.hypot(dx, dz) - q.big); if (d > r) continue; q.was = q.e; h.harm(q, R(...GALLERY.hurt) * (q === q0 && d < .6 ? 1 : .5) * weight(q), dx, dz, !!a.tell); hits++; if (q.dead) down++; } a.tell?.(hits, down);
   }
 
   // ---------- each step ----------
@@ -62,5 +64,5 @@ export function createRampart(A, war, h) {
     if (!stones.length && !mesh) return; if (!mesh) { reseed(83); mesh = A.mesh(capture(() => put('paint', blob(.2, 1), 0, 0, 0, { c: 0xa9a296 })).paint, mats.paint, 60); } const l = stones.slice(0, 60); l.forEach((a, i) => mesh.setMatrixAt(i, M(a.x, a.y, a.z, a.r + a.T * 7, a.r))); mesh.count = l.length; mesh.instanceMatrix.needsUpdate = true;
   }
   const mapped = () => { list = places = null; }, clear = () => { stones = []; list = places = null; rest.clear(); look = slow = 0; for (const k in told) delete told[k]; };
-  return { spots, shelter, above, rip, tick, draw, mapped, clear, lit, get stones() { return stones; }, get galleries() { return all(); } };
+  return { hurl, spots, shelter, above, rip, tick, draw, mapped, clear, lit, get stones() { return stones; }, get galleries() { return all(); } };
 }
