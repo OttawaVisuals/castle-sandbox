@@ -72,6 +72,7 @@
   #pickbox { position: fixed; border: 1.5px solid var(--gold); background: rgba(224, 180, 92, .14); border-radius: 2px; pointer-events: none; z-index: 2; }
   /* playing one archer */
   #sight { position: fixed; inset: 0; touch-action: none; cursor: none; z-index: 1; } #sight[hidden] { display: none; } #hint, #top, #war, #score { z-index: 2; } .eyes #orders { display: none; }
+  #dark { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: #0d0906; } #eyebar .key[hidden] { display: none; }
   #hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 22, 12, .85)); }
   #cross { --gap: 15px; --load: 0; position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; color: #fff6e0; } #cross.foe { color: #ffa27e; }
   #cross i { position: absolute; background: currentColor; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); } #cross i:nth-child(-n+2) { width: 2px; height: 9px; left: -1px; } #cross i:nth-child(n+3) { width: 9px; height: 2px; top: -1px; }
@@ -150,10 +151,10 @@
 </div>
 <div id="pickbox" hidden></div>
 <div id="sight" hidden>
-  <div id="hurt"></div>
+  <div id="dark"></div><div id="hurt"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><b></b><u></u></div><div id="crossword" role="status"></div>
   <div id="pad" aria-label="Walk"><i></i></div><button id="loose">Shoot</button><button id="shield">Shield</button>
-  <div id="eyebar" class="panel"><span id="mine"></span><button id="closer" class="key" aria-pressed="false">Look closer</button><button id="nexteye" class="key" title="Key Q">Next man<kbd> Q</kbd></button><button id="outeye" class="key" title="Key E or Escape">Leave<kbd> Esc</kbd></button></div>
+  <div id="eyebar" class="panel"><span id="mine"></span><button id="closer" class="key" aria-pressed="false">Look closer</button><button id="goup" class="key" title="Key F" hidden>Up<kbd> F</kbd></button><button id="godown" class="key" title="Key C" hidden>Down<kbd> C</kbd></button><button id="nexteye" class="key" title="Key Q">Next man<kbd> Q</kbd></button><button id="outeye" class="key" title="Key E or Escape">Leave<kbd> Esc</kbd></button></div>
 </div>
 <dialog id="dlg" aria-labelledby="dlgh">
   <h2 id="dlgh">Your maps</h2>

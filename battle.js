@@ -435,7 +435,7 @@ export function createWar(A) {
     ropeMesh.count = l.length; ropeMesh.instanceMatrix.needsUpdate = true;
   }
   const flames = createFlame(A, war, { live, far: farOf, clear, yard: (x, z) => { const k = sq(x, z); return [0, 7, -7, 7 * W, -7 * W].some(d => k + d >= 0 && k + d < N && inner[k + d]); } });
-  const eyes = createEyes(A, war, { live, G, arrows, stuck, harm, strike, stand, door, attacks, fury: m => lead.fury(m), cool: m => heroes.cool(m), room: o => Math.min(...topSize(o)), runs: s => run[s] });
+  const eyes = createEyes(A, war, { live, G, arrows, stuck, harm, strike, stand, door, attacks, fury: m => lead.fury(m), cool: m => heroes.cool(m), size: topSize, root, windows, sit, doorsteps, runs: s => run[s] });
   const woods = createWoods(A, war, { live, within: k => inner[k], broken: () => breach });
   const rampart = createRampart(A, war, { live, tell, harm }), annex = createAnnex(A, war, { live, stand, follow, tell, within: k => inner[k], broken: () => breach, hurry: () => guards.hurry() });
   const outer = createOuter(A, war, { live, root, stand, follow, enter, tell, doorsteps, apart: outlying }), pits = createPits(A, war, { stand, tell, harm }), cover = createCover(A, war, { live, stand, archer, far: farOf, within: k => inner[k] }), druids = createDruids(A, war, { live, far: farOf }), lead = createLead(A, war, { live, tell }), heroes = createHeroes(A, war, { live, fallen, within: k => inner[k], harm, door, volley, hid, far: farOf, runs: s => run[s] }), digs = createBreach(A, war, { live, stand, follow, tell, harm, door, DOORHP }), chariots = createChariots(A, war, { live, fallen, harm, strike, fury: lead.fury });

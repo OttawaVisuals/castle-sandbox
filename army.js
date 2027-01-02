@@ -242,7 +242,7 @@ export function createArmy(w) {
   function walk(m, dt, home, haste = 1) {
     let dx = m.ax - m.x, dz = m.az - m.z; const d = Math.hypot(dx, dz); dx /= d || 1; dz /= d || 1; let f = home ? Math.min(1, d * 2.2 + .15) : 1, side = 0;
     // slow down behind the man in front, and lean past whoever is standing or coming the other way
-    around(m, q => { if (q === m || q.hop || q.up || (m.big && !q.big) || Math.abs(q.y - m.y) > .9) return; const ex = q.x - m.x, ez = q.z - m.z, a = ex * dx + ez * dz, c = ex * -dz + ez * dx; if (a <= 0 || a > .95 || Math.abs(c) > .42) return; const along = q.go && q.k >= 0 ? q.v * (Math.sin(q.a) * dx + Math.cos(q.a) * dz) / (SPEED * (nav.pace[q.k] || 1)) * 1.12 : 0; if (along < -.2) side += .9; else if (along < .45) side += c > 0 ? -.5 : .5; f = Math.min(f, Math.max(q.go && along > -.2 ? .5 : .25, along, (a - .2) * 1.7)); }); if (m.mine) { side = 0; f = Math.max(f, .7); } /* the one you play yourself goes where you want */
+    around(m, q => { if (q === m || q.hop || q.up || (m.big && !q.big) || Math.abs(q.y - m.y) > .9) return; const ex = q.x - m.x, ez = q.z - m.z, a = ex * dx + ez * dz, c = ex * -dz + ez * dx; if (a <= 0 || a > .95 || Math.abs(c) > .42) return; const along = q.go && q.k >= 0 ? q.v * (Math.sin(q.a) * dx + Math.cos(q.a) * dz) / (SPEED * (nav.pace[q.k] || 1)) * 1.12 : 0; if (along < -.2) side += .9; else if (along < .45) side += c > 0 ? -.5 : .5; f = Math.min(f, Math.max(q.go && along > -.2 ? .5 : .25, along, (a - .2) * 1.7)); });
     if (side) { side = Math.max(-1, Math.min(1, side)); const x = dx - dz * side * .7, z = dz + dx * side * .7, l = Math.hypot(x, z); dx = x / l; dz = z / l; }
     if (m.wheels) { const w = Math.atan2(dx, dz); m.a = turnTo(m.a, w, dt * m.wheels); f *= Math.max(.3, Math.cos(w - m.a)); dx = Math.sin(m.a); dz = Math.cos(m.a); }   // on wheels: only where the horses look
     const want = SPEED * haste * war.heroes.pace(m) * m.sp * nav.pace[m.k] * (m.wheels && nav.boggy && m.k < N && nav.bog[m.k] ? MARSH.ride : 1) * f; m.v += (want - m.v) * Math.min(1, dt * (m.wheels ? 1.6 : 7)); const s = Math.min(m.v * dt, d);
@@ -280,7 +280,7 @@ export function createArmy(w) {
         if (j <= i || q.k < 0 || q.esc || q.e || q.hop || q.up || m.big || q.big) return; let dx = q.x - m.x, dz = q.z - m.z; const both = !m.go && !q.go, g = both ? .42 : GAP * (1 - .45 * Math.max(m.q, q.q)); if (Math.abs(dx) > g || Math.abs(dz) > g || Math.abs(q.y - m.y) > .9) return;
         let d = Math.hypot(dx, dz); if (d >= g) return; if (d < .01) { dx = R(-1, 1); dz = R(-1, 1); d = Math.hypot(dx, dz) || 1; }
         // whoever is further along the same route has right of way; standing men give a little
-        let a = both ? .5 : m.go ? q.go ? .5 : .8 : .2; if (m.go && q.go && m.o && m.o === q.o && !m.slot && !q.slot) a = m.o.f.dist[m.k] > m.o.f.dist[q.k] ? .75 : .25; if (m.push !== q.push) a = a * q.push / (a * q.push + (1 - a) * m.push);
+        let a = both ? .5 : m.go ? q.go ? .5 : .8 : .2; if (m.go && q.go && m.o && m.o === q.o && !m.slot && !q.slot) a = m.o.f.dist[m.k] > m.o.f.dist[q.k] ? .75 : .25; if (m.push !== q.push) a = a * q.push / (a * q.push + (1 - a) * m.push); if (m.s === q.s && (m.mine || q.mine)) { /* his own men step aside for the one you play yourself, and do not push him */ const u = m.mine ? m : q; a = m.mine ? 0 : 1; if (u.go) { const X = u.ax - u.x, Z = u.az - u.z, l = Math.hypot(X, Z) || 1, e = (dx * -Z + dz * X) / l < 0 ? -1 : 1; dx = dx * .4 - Z / l * e * g; dz = dz * .4 + X / l * e * g; } }
         const c = (g - d) * .5 / d; shift(m, -dx * c * a, -dz * c * a); shift(q, dx * c * (1 - a), dz * c * (1 - a));
         if (fight) return; if (both) { rest(m); rest(q); return; }
         for (const u of [m, q]) if (!u.go && Math.hypot(u.hx - u.x, u.hz - u.z) > .22) { u.go = true; u.best = 1e9; u.stuck = 0; u.ax = u.hx; u.az = u.hz; }
@@ -316,7 +316,7 @@ export function createArmy(w) {
     const t0 = performance.now(); dt = Math.min(.15, dt * (war.on ? war.speed : 1)); const n = Math.max(1, Math.ceil(dt / (war.on ? .045 : .036))); for (let i = 0; i < n; i++) tick(dt / n); if (purge) { purge = false; men = men.filter(m => !m.dead); } war.after(dt); if (war.on && !eng.think(now)) war.think(now); stats.tick = performance.now() - t0;
     const busy = war.on || war.lively() || eng.moving() || men.some(m => m.go || m.amp > 0 || (!m.e && m.a !== m.ha)); setStill(!busy); if (!war.on && !war.over && (now - lastSay > 450 || !busy)) { lastSay = now; report(now); } draw(); if (live && !busy) w.changed(); return live = busy;
   }
-  const A = { w, SIDES, wider, halt() { halt(0); halt(1); flags[0].visible = flags[1].visible = false; }, get men() { return men; }, get ticks() { return ticks; }, make, settle, seat, ahead, walk, foot, shift, around, mesh, turnTo, count, gone, ready, rooms, places, fresh() { stale = true; refresh(); }, wake() { live = true; } };
+  const A = { w, SIDES, SPEED, wider, halt() { halt(0); halt(1); flags[0].visible = flags[1].visible = false; }, get men() { return men; }, get ticks() { return ticks; }, make, settle, seat, ahead, walk, foot, shift, around, mesh, turnTo, count, gone, ready, rooms, places, fresh() { stale = true; refresh(); }, wake() { live = true; } };
   const eng = A.eng = createEngines(A), war = A.war = createWar(A);
 
   // ---------- the rest of the page ----------

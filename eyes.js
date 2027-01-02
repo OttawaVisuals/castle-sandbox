@@ -6,6 +6,7 @@ import { MEN, PLAYER, FIGHT, POWERS, RAMS, TOWER } from './units.js';
 import { heightAt, grid, cellAt, inside, waterY } from './land.js';
 import { N, WALK, nav } from './paths.js';
 import { createBlade, createShow } from './blade.js';
+import { createRoam } from './roam.js';
 
 const R = (a, b) => a + (b - a) * Math.random(), TAU = Math.PI * 2, TABLE = -3.35;
 const PASS = new Set(['torch', 'lantern', 'brazier', 'campfire', 'lamp', 'flag', 'banner', 'home', 'rubble', 'snag', 'pit', 'crater', 'stakes', 'stairs']); // nothing an arrow would stop at
@@ -15,25 +16,25 @@ const BODY = { 1: [1.05, 1.5], 2: [.9, 1.1], 3: [.9, 1.1], 4: [.45, 1.1], 5: [.5
 // ---------- the battle's half ----------
 /* `A` is what army.js shares, `war` the battle, `h` a few of battle.js's own helpers. */
 export function createEyes(A, war, h) {
-  const { w } = A, { live, G } = h, news = [] /* what your arrows did, for the view to show */, go = { x: 0, z: 0 } /* where you want to walk */, P = new THREE.Vector3(), D = new THREE.Vector3(), blade = createBlade(A, war, h, news), fights = m => blade.fights(m.t); let me = null;
-  const high = m => !!m.on || (m.k >= N && nav.kind[m.k - N] === WALK), tucked = m => m.k >= N && !!(nav.cover[m.k - N] & 1), tall = q => q.big ? MEN[q.t].tall || 1.6 : MEN[q.t].hero ? 1.25 : 1.05;
-  const can = m => { const g = MEN[m.t].shot; return (g ? !g.fire : fights(m) && !m.post) && !m.dead && !m.e && !m.up && !m.hop && !m.deep && !m.lurk && !m.air && !m.out && (m.on ? !!m.post || !w.covered(w.get(m.on)) : m.k >= 0 && !tucked(m)); };
-  /* The one of side s to play: an archer with a good view, high up, near the enemy and not in a fight; or a fighter (sword), a hero first, near the enemy and not up on a tower. */
+  const { w } = A, { live, G } = h, news = [] /* what your arrows did, for the view to show */, go = { x: 0, z: 0 } /* where you want to walk */, P = new THREE.Vector3(), D = new THREE.Vector3(), blade = createBlade(A, war, h, news), roam = createRoam(A, war, h, news), fights = m => blade.fights(m.t); let me = null;
+  const high = m => !!m.on || (m.k >= N && nav.kind[m.k - N] === WALK), tall = q => q.big ? MEN[q.t].tall || 1.6 : MEN[q.t].hero ? 1.25 : 1.05;
+  const can = m => { const g = MEN[m.t].shot; return (g ? !g.fire : fights(m) && !m.post) && !m.dead && !m.e && !m.up && !m.hop && !m.deep && !m.lurk && !m.air && !m.out && (m.on ? !!m.post || !w.covered(w.get(m.on)) : m.k >= 0); };
+  /* The one of side s to play: a hero with a bow (the archer captain) before anyone else, then an archer with a good view, high up, near the enemy and not in a fight; or a fighter (sword), a hero first, near the enemy and not up on a tower. */
   function best(s, skip, sword) {
     const foes = live[1 - s].filter(q => !q.dead && !q.up); let out = null, v = -1e9;
-    for (const m of live[s]) { if (m === me || skip?.has(m) || fights(m) !== !!sword || !can(m)) continue; let d = 60; for (const q of foes) d = Math.min(d, Math.hypot(q.x - m.x, q.z - m.z)); const n = (high(m) ? 30 : 0) - (m.post ? 8 : 0) - Math.max(d, 6) - (d < 2 ? 25 : 0) + 8 * (m.hp ?? MEN[m.t].hp) / MEN[m.t].hp; const f = sword ? (MEN[m.t].hero ? 14 : 0) - (m.on ? 50 : 0) - Math.max(d, 3) - (MEN[m.t].aid ? 9 : 0) + 8 * (m.hp ?? MEN[m.t].hp) / MEN[m.t].hp : n; if (f > v) { v = f; out = m; } }
+    for (const m of live[s]) { if (m === me || skip?.has(m) || fights(m) !== !!sword || !can(m)) continue; let d = 60; for (const q of foes) d = Math.min(d, Math.hypot(q.x - m.x, q.z - m.z)); const n = (MEN[m.t].hero ? 200 : 0) + (high(m) ? 30 : 0) - (m.post ? 8 : 0) - Math.max(d, 6) - (d < 2 ? 25 : 0) + 8 * (m.hp ?? MEN[m.t].hp) / MEN[m.t].hp; const f = sword ? (MEN[m.t].hero ? 14 : 0) - (m.on ? 50 : 0) - Math.max(d, 3) - (MEN[m.t].aid ? 9 : 0) + 8 * (m.hp ?? MEN[m.t].hp) / MEN[m.t].hp : n; if (f > v) { v = f; out = m; } }
     return out;
   }
-  function take(m) { leave(); me = m; m.mine = true; blade.clear(m); m.look = m.a; m.foe = m.shot = m.f = null; m.go = false; news.length = go.x = go.z = 0; }
-  function leave() { const m = me; me = null; go.x = go.z = 0; if (!m) return; m.unseen = m.mine = false; blade.clear(m); m.cool = R(.4, 1.2); m.hold = war.t + 6; m.blind = 0; if (!m.dead && !m.on && m.k >= 0) { m.hx = m.x; m.hz = m.z; m.go = false; } }
+  function take(m) { leave(); me = m; m.mine = true; blade.clear(m); roam.clear(m); m.look = m.a; m.foe = m.shot = m.f = null; m.go = false; news.length = go.x = go.z = 0; }
+  function leave() { const m = me; me = null; go.x = go.z = 0; if (!m) return; m.unseen = m.mine = false; blade.clear(m); roam.clear(m); m.cool = R(.4, 1.2); m.hold = war.t + 6; m.blind = 0; if (!m.dead && !m.on && m.k >= 0) { m.hx = m.x; m.hz = m.z; m.go = false; } }
 
   /* What he does in one step: he goes where you want, looks where you look, and strikes by himself at whoever comes too close. */
   function act(m, i, dt) {
-    const l = Math.hypot(go.x, go.z), sword = fights(m), pace = sword ? blade.haste(m) : PLAYER.pace; m.foe = m.shot = null; if (sword && l > .05 && !m.swing && blade.ladder(m, dt, go.x / l, go.z / l)) return;
+    if (m.inside > war.t) { m.a = m.ha = m.look; return; } /* on the stairs of a tower */ const l = Math.hypot(go.x, go.z), sword = fights(m), pace = sword ? blade.haste(m) : PLAYER.pace; m.foe = m.shot = null; if (sword && l > .05 && !m.swing && blade.ladder(m, dt, go.x / l, go.z / l)) return;
     if (m.on) {
       const p = w.get(m.on); if (!p) { m.post = null; m.deep = false; return A.settle(m); } m.amp = Math.max(0, m.amp - dt * 6);
-      if (!m.post && l > .05) { const lim = h.room(p) - .45; let x = m.x + go.x / l * dt * pace * 1.6 - p.x, z = m.z + go.z / l * dt * pace * 1.6 - p.z; const d = Math.hypot(x, z); if (d > lim) { x *= lim / d; z *= lim / d; } m.x = p.x + x; m.z = p.z + z; m.ph += dt * 9; m.amp = .8; }
-    } else if (l > .05 && !(m.down > war.t)) { m.ax = m.x + go.x / l * 2; m.az = m.z + go.z / l * 2; m.go = true; m.f = null; A.walk(m, dt, false, pace); A.foot(m, dt); } else h.stand(m, null, dt);
+      if (!m.post && l > .05) { roam.roof(m, p, dt, go.x / l, go.z / l, pace); if (m.inside > war.t) return; }
+    } else if (l > .05 && !(m.down > war.t)) { roam.walk(m, dt, go.x / l, go.z / l, pace); if (m.inside > war.t) return; A.foot(m, dt); } else h.stand(m, null, dt);
     m.a = m.ha = m.look; if (sword) return blade.tick(m, dt);
     if (m.cool > 0 || m.down > war.t) return; let q = null, b = MEN[m.t].reach + .15; for (const o of live[1 - m.s]) { if (o.dead || o.up || Math.abs(o.x - m.x) > 3 || Math.abs(o.y - m.y) > 1.3 || (o.on || 0) !== (m.on || 0)) continue; const d = Math.hypot(o.x - m.x, o.z - m.z) - o.big; if (d < b) { b = d; q = o; } }
     if (q) { const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz) || 1; h.strike(m, q, dx / d, dz / d); news.push('hand'); }
@@ -86,7 +87,7 @@ export function createEyes(A, war, h) {
   const took = (m, dmg, dx, dz) => fights(m) ? blade.took(m, dmg, dx, dz) : dmg * (MEN[m.t].hero ? PLAYER.hero : PLAYER.take);
   /* How far the camera can go from o in direction d, up to len, before something is in its way. */
   const room = (o, d, len) => { const c = w.trace(o, d, len, q => !PASS.has(q.t)); return c ? c.t : len; };
-  return { get me() { return me; }, go, news, fights, took, room, swing: k => blade.swing(me, k), way: m => blade.way(m), floor: (x, z) => inside(x, z) ? heightAt(x, z) : TABLE, can, high, best, take, leave, act, under, shoot, fly, runs: s => h.runs(s), ok: m => !m.dead && !m.e && !m.deep && (fights(m) || (!m.up && !m.hop && !m.air)) };
+  return { get me() { return me; }, go, news, fights, took, room, swing: k => blade.swing(me, k), way: m => blade.way(m), floor: (x, z) => inside(x, z) ? heightAt(x, z) : TABLE, can, high, best, take, leave, act, doors: () => roam.doors(me, !fights(me)), pass: q => roam.go(me, q), under, shoot, fly, runs: s => h.runs(s), ok: m => !m.dead && !m.e && !m.deep && (fights(m) || (!m.up && !m.hop && !m.air)) };
 }
 
 // ---------- your half ----------
@@ -117,7 +118,7 @@ function gear(t, side) {
 /* E: the battle's half. h: what the page lends: camera, controls, scene, cast, lens(angle) sets how wide you look, calm, touch() and so on. */
 export function createView(E, h) {
   const { camera, controls, scene, army } = h, $ = id => document.getElementById(id), sight = $('sight'), cross = $('cross'), word = $('crossword'), eye = new THREE.Vector3(), to = new THREE.Vector3(), dir = new THREE.Vector3(), eye0 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), keys = new Set(), kits = new Map();
-  let on = false, yaw = 0, pitch = 0, pull = 0, busy = 0, held = false, close = false, blend = 0, fov = 62, fall = 0, back = null, kit = null, locked = false, free = false /* the browser gives no pointer lock: then the view follows the mouse as it is */, was = '', hp = 0, tally = null, seen = new Set(), edge = null, frames = 0, flash = 0, lean = 0, raise = 0, loosed = 0, pad = null, sent = 0, step = 0 /* seconds he still walks to the edge by himself */, sword = false /* he fights hand to hand */, hold = 0 /* seconds the button is down */, blow = null /* a blow that waits for the last one to be over */, span = 3, back2 = FIGHT.behind, whither = null /* where the fight is */, veil = [], show = null;
+  let dark = 0, leap = false /* he came through a tower: the view follows at once, after a dark moment */, on = false, yaw = 0, pitch = 0, pull = 0, busy = 0, held = false, close = false, blend = 0, fov = 62, fall = 0, back = null, kit = null, locked = false, free = false /* the browser gives no pointer lock: then the view follows the mouse as it is */, was = '', hp = 0, tally = null, seen = new Set(), edge = null, frames = 0, flash = 0, lean = 0, raise = 0, loosed = 0, pad = null, sent = 0, step = 0 /* seconds he still walks to the edge by himself */, sword = false /* he fights hand to hand */, hold = 0 /* seconds the button is down */, blow = null /* a blow that waits for the last one to be over */, span = 3, back2 = FIGHT.behind, whither = null /* where the fight is */, veil = [], show = null;
   const g = () => MEN[E.me.t].shot, pace = () => (g().cool[0] + g().cool[1]) / 2 * army.war.heroes.load(E.me), ease = k => k * k * (3 - 2 * k), ahead = () => dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 
   // ---------- in and out ----------
@@ -126,13 +127,17 @@ export function createView(E, h) {
     const W = army.war; if (!W.on || on) return ''; const m = one && E.can(one) ? one : E.best(side, null, fight); if (!m) return fight ? 'There is nobody you could play right now who fights hand to hand. Riders, big creatures and crews cannot be played.' : 'There is no archer you could play right now. He has to stand on the ground, on a wall, on a tower or at a window.';
     on = true; back = { p: camera.position.clone(), t: controls.target.clone() }; controls.enabled = false; document.body.classList.add('eyes'); sight.hidden = false; tally = { shots: 0, hits: 0, blows: 0, down: 0 }; seen = new Set(); free = false; h.start(); be(m); grab(); return '';
   }
+  /* Turns to where the nearest enemies are. */
+  function face(m) {
+    const foes = army.men.filter(q => q.s !== m.s && !q.dead && !q.up).map(q => [Math.hypot(q.x - m.x, q.z - m.z), q]).sort((a, b) => a[0] - b[0]).slice(0, 12); if (foes.length) { const X = foes.reduce((a, [, q]) => a + q.x, 0) / foes.length - m.x, Z = foes.reduce((a, [, q]) => a + q.z, 0) / foes.length - m.z, Y = foes.reduce((a, [, q]) => a + q.y, 0) / foes.length - m.y - 1; yaw = Math.atan2(X, Z); pitch = Math.max(-.5, Math.min(.5, Math.atan2(Y, Math.hypot(X, Z)))); } else { yaw = m.a; pitch = -.15; }
+  }
   /* Looks through the eyes of m from now on. */
   function be(m) {
-    if (E.me) E.me.unseen = false; lift(); E.take(m); sword = E.fights(m); hold = 0; blow = null; close = false; span = FIGHT.behind; document.body.classList.toggle('sword', sword); $('loose').textContent = sword ? 'Strike' : 'Shoot'; (show ??= createShow(scene)).hide(); seen.add(m); blend = fall = pull = busy = lean = raise = 0; held = false; q0.copy(camera.quaternion); eye0.copy(camera.position); eye.copy(camera.position); hp = m.hp ?? MEN[m.t].hp; was = '';
-    const foes = army.men.filter(q => q.s !== m.s && !q.dead && !q.up).map(q => [Math.hypot(q.x - m.x, q.z - m.z), q]).sort((a, b) => a[0] - b[0]).slice(0, 12); if (foes.length) { const X = foes.reduce((a, [, q]) => a + q.x, 0) / foes.length - m.x, Z = foes.reduce((a, [, q]) => a + q.z, 0) / foes.length - m.z, Y = foes.reduce((a, [, q]) => a + q.y, 0) / foes.length - m.y - 1; yaw = Math.atan2(X, Z); pitch = Math.max(-.5, Math.min(.5, Math.atan2(Y, Math.hypot(X, Z)))); } else { yaw = m.a; pitch = -.15; }
+    if (E.me) E.me.unseen = false; lift(); E.take(m); sword = E.fights(m); hold = 0; blow = null; close = false; span = FIGHT.behind; document.body.classList.toggle('sword', sword); $('loose').textContent = sword ? 'Strike' : 'Shoot'; (show ??= createShow(scene)).hide(); seen.add(m); blend = fall = pull = busy = lean = raise = dark = 0; leap = false; $('dark').style.opacity = $('hurt').style.opacity = 0; held = false; q0.copy(camera.quaternion); eye0.copy(camera.position); eye.copy(camera.position); hp = m.hp ?? MEN[m.t].hp; was = '';
+    face(m);
     step = m.post || !E.high(m) ? 0 : m.on ? 1.3 : .4; if (m.post) { yaw = m.post.a; pitch = Math.min(pitch, -.1); } if (sword) { pitch = Math.max(-.5, Math.min(-.27, pitch)); whither = E.way(m); yaw = whither ?? yaw; } if (kit) scene.remove(kit.root); kit = null; if (!sword) { const key = m.t + '/' + m.s; if (!kits.has(key)) kits.set(key, gear(m.t, m.s)); kit = kits.get(key); kit.root.visible = false; scene.add(kit.root); } ring(0); say2();
   }
-  const say2 = () => { const m = E.me, hero = MEN[m.t].hero; if (sword) return h.say(h.touch() ? `You are ${an(MEN[m.t].n)}. Drag to look round. Tap Strike to hit, hold it for a heavy blow. Hold Shield to block. The arrow shows where the fight is.` : `You are ${an(MEN[m.t].n)}. Click: strike. Hold and let go: heavy blow. Right button: ${MEN[m.t].block >= .1 ? 'shield' : 'block'}. W A S D: walk, the arrow shows where the fight is.${hero ? ` G: ${POWERS[hero].n.toLowerCase()}.` : ''}`); h.say(h.touch() ? `You are ${an(MEN[m.t].n)}. Drag to look round. Hold Shoot, let go and the arrow flies.` : `You are ${an(MEN[m.t].n)}. ${g().pierce ? 'Click to shoot' : 'Hold the left button to draw, let go to shoot'}. Right button: look closer. W A S D: walk.${hero ? ` G: ${POWERS[hero].n.toLowerCase()}.` : ''}`); };
+  const say2 = () => { const m = E.me, hero = MEN[m.t].hero; if (sword) return h.say(h.touch() ? `You are ${an(MEN[m.t].n)}. Drag to look round. Tap Strike to hit, hold it for a heavy blow. Hold Shield to block. The arrow shows where the fight is.` : `You are ${an(MEN[m.t].n)}. Click: strike. Hold and let go: heavy blow. Right button: ${MEN[m.t].block >= .1 ? 'shield' : 'block'}. W A S D: walk, the arrow shows where the fight is. F and C: up and down a tower.${hero ? ` G: ${POWERS[hero].n.toLowerCase()}.` : ''}`); h.say(h.touch() ? `You are ${an(MEN[m.t].n)}. Drag to look round. Hold Shoot, let go and the arrow flies. The round pad walks, also straight through towers.${!E.high(m) && m.s === army.war.holder ? ' You are in the yard: walk to a tower to get up.' : ''}` : `You are ${an(MEN[m.t].n)}. ${g().pierce ? 'Click to shoot' : 'Hold the left button to draw, let go to shoot'}. Right button: look closer. W A S D: walk, also straight through towers. F and C: up and down.${!E.high(m) && m.s === army.war.holder ? ' You are in the yard: press F next to a tower to get up.' : ''}${hero ? ` G: ${POWERS[hero].n.toLowerCase()}.` : ''}`); };
   const an = n => (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n[0].toLowerCase() + n.slice(1);
   function leave(text) {
     if (!on) return; on = false; E.leave(); document.body.classList.remove('eyes', 'sword'); lift(); show.hide(); sight.hidden = true; if (kit) scene.remove(kit.root); kit = null; keys.clear(); held = false; controls.enabled = true; if (document.pointerLockElement === sight) document.exitPointerLock(); locked = false; h.end(back); back = null; if (text) h.say(text);
@@ -158,16 +163,20 @@ export function createView(E, h) {
     const u = $('shield'), down = () => close = true, upp = () => close = false; u.addEventListener('pointerdown', ev => { u.setPointerCapture(ev.pointerId); down(); }); u.addEventListener('pointerup', upp); u.addEventListener('pointercancel', upp); u.addEventListener('contextmenu', ev => ev.preventDefault());
     p.addEventListener('pointerdown', ev => { f = ev.pointerId; p.setPointerCapture(f); at(ev); }); p.addEventListener('pointermove', ev => { if (f === ev.pointerId) at(ev); }); p.addEventListener('pointerup', off); p.addEventListener('pointercancel', off);
   }
+  /* The buttons that take you up and down where you are. */
+  const tip = () => { const q = fall ? {} : E.doors(); for (const k of ['up', 'down']) { const b = $('go' + k), t = q[k]?.text || ''; if (b.hidden !== !t) b.hidden = !t; if (t && b.firstChild.data !== t) b.firstChild.data = t; } };
+  const stairs = k => { if (fall || army.war.paused) return; const q = E.doors(), to = q[k] || (k === 'up' ? q.down : null); if (to) { if (E.pass(to) && to !== q.down) { face(E.me); if (E.me.post) { yaw = E.me.post.a; pitch = Math.min(pitch, -.1); } } } else if (!(E.me.inside > army.war.t)) h.say('There is no door here. Stand next to a tower or a house.', true); };
   const power = () => { if (!MEN[E.me.t].hero || fall) return; const no = army.war.heroes.use(E.me); if (no) h.say(no, true); };
-  $('nexteye').onclick = () => { $('nexteye').blur(); next(); }; $('closer').onclick = () => { $('closer').blur(); close = !close; $('closer').setAttribute('aria-pressed', close); }; $('outeye').onclick = () => leave();
+  $('nexteye').onclick = () => { $('nexteye').blur(); next(); }; $('closer').onclick = () => { $('closer').blur(); close = !close; $('closer').setAttribute('aria-pressed', close); }; $('outeye').onclick = () => leave(); for (const k of ['up', 'down']) $('go' + k).onclick = () => { $('go' + k).blur(); stairs(k); };
   addEventListener('keydown', ev => {
-    if (!on || document.querySelector('dialog[open]')) return; const k = ev.key.toLowerCase(); if (ev.ctrlKey || ev.metaKey || ev.altKey || k === ' ' || '124'.includes(k) || k === 'tab' || k === 'enter') return; ev.stopImmediatePropagation(); if ('wasd'.includes(k) || k.startsWith('arrow')) { keys.add(k); ev.preventDefault(); } else if (ev.repeat) return; else if (k === 'escape' || k === 'e') leave(); else if (k === 'q' && !fall) next(); else if (k === 'g') power();
+    if (!on || document.querySelector('dialog[open]')) return; const k = ev.key.toLowerCase(); if (ev.ctrlKey || ev.metaKey || ev.altKey || k === ' ' || '124'.includes(k) || k === 'tab' || k === 'enter') return; ev.stopImmediatePropagation(); if ('wasd'.includes(k) || k.startsWith('arrow')) { keys.add(k); ev.preventDefault(); } else if (ev.repeat) return; else if (k === 'escape' || k === 'e') leave(); else if (k === 'q' && !fall) next(); else if (k === 'f') stairs('up'); else if (k === 'c') stairs('down'); else if (k === 'g') power();
   }, true);
   addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()), true); addEventListener('blur', () => { keys.clear(); held = close = false; pull = 0; });
 
   // ---------- what you see ----------
   const ring = (k, warm) => { cross.style.setProperty('--gap', `${Math.round(15 - 11 * k)}px`); cross.style.setProperty('--load', warm ?? 0); };
   function tell(what) {
+    if (what === 'stairs') { dark = 1; leap = true; lean = 0; tip(); return; }
     const good = what === 'kill' || what === 'headkill', hit = good || what === 'hit' || what === 'head' || what === 'warm' || what === 'lit'; if (hit) tally[sword ? 'blows' : 'hits']++; if (good) tally.down++; if (!WORDS[what]) return; word.textContent = WORDS[what]; word.className = good || what === 'lit' ? 'good' : hit ? '' : 'dull'; word.style.opacity = 1; flash = good ? 1.1 : .7; if (hit) { cross.classList.remove('hit'); void cross.offsetWidth; cross.classList.add('hit'); }
   }
   /* The string from one end of the bow to the hand and on to the other end. */
@@ -190,20 +199,20 @@ export function createView(E, h) {
     else if (E.runs(m.s)) return leave(`Your side runs. ${score()}`); else if (!E.ok(m)) return next();
     // where you want to go
     const has = (a, b) => keys.has(a) || keys.has(b) ? 1 : 0, S0 = has('w', 'arrowup') - has('s', 'arrowdown'), F = pad ? pad[1] : S0 || (step > 0 ? 1 : 0), S = pad ? pad[0] : has('d', 'arrowright') - has('a', 'arrowleft'), walk = (F || S) && !m.post ? 1 : 0; step = pad || S || S0 || !s ? pad || S || S0 ? 0 : step : step - s; E.go.x = Math.sin(yaw) * F - Math.cos(yaw) * S; E.go.z = Math.cos(yaw) * F + Math.sin(yaw) * S; if (!locked && free && edge) { const e = edge, t = (a, b) => a < .06 ? -1 : a > .94 ? 1 : 0; turn(t(e[0]) * dt * 620, 0); }
-    m.look = yaw; if (sword) return shoulder(dt, s, now, m, calm);
+    m.look = yaw; if (frames % 8 === 0) tip(); if (dark > 0 || leap) { dark = Math.max(0, dark - dt * 2.4); $('dark').style.opacity = Math.min(1, dark * 1.5); } if (sword) return shoulder(dt, s, now, m, calm);
     // the bow
     const all = pace(); if (!fall) { busy = Math.max(0, busy - s); if (held && !busy && !g().pierce) pull = Math.min(1, pull + s / (all * PLAYER.draw)); } ring(g().pierce ? busy ? 0 : 1 : pull, g().pierce && busy ? 1 - busy / (all * PLAYER.click) : 0);
     // the camera: his eyes, and on a wall a little forward and up, so the battlement is not in your way
     const up = m.post ? .86 : E.high(m) ? PLAYER.high : PLAYER.low * (MEN[m.t].hero ? 1.2 : 1), a = m.post ? m.post.a : yaw; let far = m.post ? .5 : E.high(m) ? PLAYER.lean : 0; if (far && !m.post && frames % 3 === 0) { v.set(m.x, m.y + up, m.z); const c = h.cast(v, to.set(Math.sin(a), 0, Math.cos(a)), o => !['flag', 'banner', 'home'].includes(o.t)); far = c ? Math.max(0, Math.min(far, c.t - .25)) : far; lean += (far - lean) * .5; } else if (!far || m.post) lean = far;
-    to.set(m.x + Math.sin(a) * lean, m.y + up - Math.min(1, fall * 1.5) * (up - .2), m.z + Math.cos(a) * lean); blend = Math.min(1, blend + dt / (calm ? .01 : .75)); if (blend < 1) { const k = ease(blend); camera.position.lerpVectors(eye0, to, k); eye.copy(to); } else { const d = eye.distanceTo(to); eye.lerp(to, d > 3 ? 1 : Math.min(1, dt * 13)); camera.position.copy(eye); if (walk && !calm) camera.position.y += Math.sin(now * .011) * .018; }
+    to.set(m.x + Math.sin(a) * lean, m.y + up - Math.min(1, fall * 1.5) * (up - .2), m.z + Math.cos(a) * lean); blend = Math.min(1, blend + dt / (calm ? .01 : .75)); if (blend < 1) { const k = ease(blend); camera.position.lerpVectors(eye0, to, k); eye.copy(to); } else { const d = eye.distanceTo(to); eye.lerp(to, d > 3 || leap ? 1 : Math.min(1, dt * 13)); leap = false; camera.position.copy(eye); if (walk && !calm) camera.position.y += Math.sin(now * .011) * .018; }
     ahead(); m4.lookAt(camera.position, v.copy(camera.position).add(dir), UP); q1.setFromRotationMatrix(m4); if (fall) q1.multiply(new THREE.Quaternion().setFromAxisAngle(v.set(0, 0, 1), Math.min(1, fall) * 1.1)); blend < 1 ? camera.quaternion.slerpQuaternions(q0, q1, ease(blend)) : camera.quaternion.copy(q1);
-    const want = close ? PLAYER.zoom : 62 - 8 * ease(pull), f = blend < 1 ? 28 + (62 - 28) * ease(blend) : fov + (want - fov) * Math.min(1, dt * 10); if (Math.abs(f - fov) > .01) { fov = f; h.lens(fov); } controls.target.copy(camera.position).addScaledVector(dir, 12); camera.updateMatrixWorld(); m.unseen = blend > .5; hands(dt, walk, now);
+    const want = close ? PLAYER.zoom : 62 - 8 * ease(pull), f = blend < 1 ? 28 + (62 - 28) * ease(blend) : fov + (want - fov) * Math.min(1, dt * 10); if (Math.abs(f - fov) > .01) { fov = f; h.lens(fov); } controls.target.copy(camera.position).addScaledVector(dir, 12); camera.updateMatrixWorld(); lift(); m.unseen = blend > .5; if (blend >= 1) for (const q of army.men) if (q !== m && !q.unseen && Math.abs(q.y - m.y) < .8 && Math.hypot(q.x - eye.x, q.z - eye.z) < (q.s === m.s ? .78 : .3)) { q.unseen = true; veil.push(q); } /* someone he brushes past would fill the whole view */ hands(dt, walk, now);
     after(dt, m);
   }
   /* The same for one who fights hand to hand: his blows, and the camera behind his shoulder. */
   function shoulder(dt, s, now, m, calm) {
     if (held) hold += s; const wind = held ? Math.max(0, Math.min(1, (hold - FIGHT.hold[0]) / FIGHT.hold[1])) : 0; m.wind = m.swing ? 0 : wind; m.guard = close && !held && !m.swing && !fall; if (blow) { if (E.swing(blow.k)) blow = null; else if ((blow.t -= s) <= 0) blow = null; } ring(0, wind);
-    const tall = FIGHT.up * (MEN[m.t].hero ? 1.12 : 1); to.set(m.x, m.y + (fall ? .8 : tall), m.z); blend = Math.min(1, blend + dt / (calm ? .01 : .75)); blend < 1 || eye.distanceTo(to) > 3 ? eye.copy(to) : eye.lerp(to, Math.min(1, dt * 16));
+    const tall = FIGHT.up * (MEN[m.t].hero ? 1.12 : 1); to.set(m.x, m.y + (fall ? .8 : tall), m.z); blend = Math.min(1, blend + dt / (calm ? .01 : .75)); blend < 1 || leap || eye.distanceTo(to) > 3 ? eye.copy(to) : eye.lerp(to, Math.min(1, dt * 16)); leap = false;
     ahead(); const want = back2 * (MEN[m.t].hero ? 1.12 : 1) + (fall ? Math.min(2.5, fall * 2) : 0); v.copy(dir).multiplyScalar(-want); v.x -= Math.cos(yaw) * FIGHT.side; v.z += Math.sin(yaw) * FIGHT.side; const len = v.length(); v.divideScalar(len); const far = Math.max(.35, Math.min(len, E.room(eye, v, len + .25) - .25)); span = far < span ? far : span + (far - span) * Math.min(1, dt * 5);
     to.copy(eye).addScaledVector(v, span); to.y = Math.max(to.y, E.floor(to.x, to.z) + .28); blend < 1 ? camera.position.lerpVectors(eye0, to, ease(blend)) : camera.position.copy(to);
     m4.lookAt(camera.position, v.copy(camera.position).add(dir), UP); q1.setFromRotationMatrix(m4); blend < 1 ? camera.quaternion.slerpQuaternions(q0, q1, ease(blend)) : camera.quaternion.copy(q1);

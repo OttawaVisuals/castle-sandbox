@@ -921,7 +921,7 @@ const spotV = new THREE.Vector3(), picked = () => [...army.war.orders.picked].fi
 /* A crew is always picked as a whole. */
 function setPicked(l) { const all = new Set(l); for (const m of l) m.e?.crew.forEach(q => all.add(q)); army.war.orders.pick(all); showPicked(); army.draw(); }
 function showPicked() {
-  const l = picked(), n = new Map(), add = (k, v = 1) => n.set(k, (n.get(k) || 0) + v); $('orders').hidden = !army.war.on; for (const m of l) if (!m.e) add(MEN[m.t].n); for (const e of new Set(l.map(m => m.e).filter(Boolean))) add(ENAMES[e.kind]);
+  const l = picked(), n = new Map(), add = (k, v = 1) => n.set(k, (n.get(k) || 0) + v); $('orders').hidden = !army.war.on; { const c = army.war.on && captain(), t = c ? `Be the ${MEN[c.t].n.toLowerCase()}` : 'Be an archer'; if ($('beone').textContent !== t) $('beone').textContent = t; } for (const m of l) if (!m.e) add(MEN[m.t].n); for (const e of new Set(l.map(m => m.e).filter(Boolean))) add(ENAMES[e.kind]);
   const names = [...n].sort((a, b) => b[1] - a[1]), text = names.slice(0, 3).map(([k, v]) => `${v} ${v > 1 ? many(k) : k.toLowerCase()}`).join(', ') + (names.length > 3 ? ` and ${names.slice(3).reduce((a, [, v]) => a + v, 0)} more` : '');
   $('picked').textContent = l.length ? text : words('Nobody picked. Drag a box round your men, or double-click one.'); for (const b of ['fallback', 'ownway', 'letgo']) $(b).disabled = !l.length; showPowers(l);
 }
@@ -973,7 +973,12 @@ $('fallback').onclick = () => { const l = picked(); if (l.length) command(l, { k
 // ---------- playing one man yourself (eyes.js, blade.js) ----------
 const eyes = createView(army.war.eyes, { camera, controls, scene, army, cast, lens, say, calm: () => calm.matches, touch: () => touch, start() { tween = null; keys.clear(); dropFinger(); setPicked([]); if (army.war.speed > 1) speed(1); camera.near = .03; ring.visible = false; }, end(b) { camera.near = .5; lens(); camera.up.set(0, 1, 0); const from = camera.position.clone(), d = new THREE.Vector3().subVectors(b.t, b.p); go(b.p.toArray(), b.t.toArray()); if (tween) { tween.p0 = from; tween.t0 = from.clone().addScaledVector(camera.getWorldDirection(new THREE.Vector3()), d.length() * .3); } army.draw(); dirty = true; } });
 /* fight: a fighter, not an archer. Somebody you picked goes first, whatever he is. */
-function playOne(fight) { if (!army.war.on || eyes.on) return; const l = picked(), s = l[0]?.s ?? (wave ? 1 : Math.max(0, army.war.holder)); let no = eyes.enter(s, l.find(m => army.war.eyes.can(m)), fight); if (no && !l.length && !wave) no = eyes.enter(1 - s, null, fight); if (no) say(no, true); }
+const yours = () => picked()[0]?.s ?? (wave ? 1 : Math.max(0, army.war.holder));
+/* The hero with a bow you could be: among the men you picked, else on your side, else (not in a wave) on the other. */
+function captain() { const l = picked(), s = yours(), ok = m => !m.dead && MEN[m.t].hero && MEN[m.t].shot && !MEN[m.t].shot.fire, c = l.filter(ok); if (c.length || l.length) return c[0] || null; const a = army.men.filter(m => ok(m) && (m.s === s || !wave)); return a.find(m => m.s === s && army.war.eyes.can(m)) || a.find(m => army.war.eyes.can(m)) || a.find(m => m.s === s) || a[0] || null; }
+let soon = null; /* the captain you asked for, who is on the stairs of a tower */
+function await1() { const { c, t } = soon; if (!army.war.on || eyes.on) soon = null; else if (army.war.eyes.can(c)) { soon = null; eyes.enter(c.s, c); } else if (c.dead || army.war.t > t) { soon = null; playOne(false, true); } }
+function playOne(fight, now) { if (!army.war.on || eyes.on) return; const l = picked(), c = fight ? null : captain(); soon = null; if (c && !now && !army.war.paused && !army.war.eyes.can(c)) { soon = { c, t: army.war.t + 4 }; return say(`Your ${MEN[c.t].n.toLowerCase()} is on the stairs. One moment.`); } const one = c && army.war.eyes.can(c) ? c : l.find(m => army.war.eyes.can(m)), s = one ? one.s : yours(); let no = eyes.enter(s, one, fight); if (no && !l.length && !wave) no = eyes.enter(1 - s, null, fight); if (no) say(no, true); }
 $('beone').onclick = () => { $('beone').blur(); playOne(false); }; $('befight').onclick = () => { $('befight').blur(); playOne(true); };
 
 // ---------- mouse and keys ----------
@@ -1162,7 +1167,7 @@ renderer.setAnimationLoop(now => {
   if (keys.size) { const f = new THREE.Vector3().subVectors(controls.target, camera.position); f.y = 0; f.normalize(); const v = new THREE.Vector3(), has = (a, b) => keys.has(a) || keys.has(b), sp = camera.position.distanceTo(controls.target) * .6 * dt; if (has('w', 'arrowup')) v.add(f); if (has('s', 'arrowdown')) v.sub(f); if (has('d', 'arrowright')) v.add(new THREE.Vector3(-f.z, 0, f.x)); if (has('a', 'arrowleft')) v.add(new THREE.Vector3(f.z, 0, -f.x)); v.multiplyScalar(sp); camera.position.add(v); controls.target.add(v); tween = null; dirty = true; }
   if (stroke && (tool.land || tool.tree)) { if ((tool.id === 'raise' || tool.id === 'lower') && now - stroke.still > 420) { stroke.seen.clear(); dab(...stroke.at); stroke.still = now - 180; } flush(now); }
   if (!eyes.on) controls.update(); const rate = army.war.on ? army.war.paused ? 0 : army.war.speed : 1, steps = Math.ceil(Math.min(.15, dt * rate) / .05); let hot = false; for (let i = 0; i < steps; i++) hot = wreck.update(Math.min(.15, dt * rate) / steps, now) || hot; if (hot) { dirty = true; glowU.glowT.value = now / 1000 % 1000; }
-  liftBridges(Math.min(.15, dt * rate)); if (army.update(dt, now)) dirty = true; if (wave) showHold(); if (eyes.on) { eyes.frame(dt, now); dirty = true; }
+  liftBridges(Math.min(.15, dt * rate)); if (army.update(dt, now)) dirty = true; if (wave) showHold(); if (soon) await1(); if (eyes.on) { eyes.frame(dt, now); dirty = true; }
   if (shadowDirty && now - lastShadow > 200) { shadowDirty = false; lastShadow = now; renderer.shadowMap.needsUpdate = true; dirty = true; }
   const flick = evening && lights && !calm.matches && now - lastFlick > 125;
   if (dirty) { dirty = false; full = false; moved = now; } else if (!full && now - moved > (tool ? 600 : 160)) full = true; else if (!flick) return;
